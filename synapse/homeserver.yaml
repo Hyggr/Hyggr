@@ -1,0 +1,29 @@
+# Synapse settings for development only. Not safe for production.
+server_name: "localhost"
+public_baseurl: "http://localhost:5173/"
+report_stats: false
+
+pid_file: /data/homeserver.pid
+signing_key_path: /data/signing.key
+media_store_path: /data/media_store
+
+listeners:
+  - port: 8008
+    type: http
+    tls: false
+    x_forwarded: true
+    bind_addresses: ["0.0.0.0"]
+    resources:
+      - names: [client, federation]
+
+database:
+  name: psycopg2
+  args:
+    host: postgres
+    user: hyggr
+    password: hyggr
+    database: synapse
+
+# Nobody can sign up directly. The Go server will create accounts.
+enable_registration: false
+suppress_key_server_warning: true

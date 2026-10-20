@@ -1,0 +1,10 @@
+# Web app
+web/node_modules/
+web/dist/
+
+# Go server
+server/hyggr
+
+# Local settings
+.env
+.env.local

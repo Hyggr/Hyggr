@@ -1,0 +1,53 @@
+# Tools and commands for working on Hyggr. Run `mise tasks` to list the commands.
+
+[tools]
+go = "1.26"
+node = "24"
+pnpm = "11"
+
+[tasks.setup]
+description = "Install the web app's packages (run once after cloning)"
+dir = "web"
+run = "pnpm install"
+
+# up and down use Podman when it is installed, and Docker otherwise.
+[tasks.up]
+description = "Start PostgreSQL, Synapse and Mailpit (Podman or Docker)"
+run = "$(command -v podman > /dev/null && echo podman || echo docker) compose up -d"
+
+[tasks.down]
+description = "Stop PostgreSQL, Synapse and Mailpit (data is kept)"
+run = "$(command -v podman > /dev/null && echo podman || echo docker) compose down"
+
+[tasks.dev]
+description = "Run the Go server and the web app together; open http://localhost:5173"
+depends = ["dev:server", "dev:web"]
+
+[tasks."dev:server"]
+description = "Run the Go server on :3000"
+dir = "server"
+run = "go run ./cmd/hyggr"
+
+[tasks."dev:web"]
+description = "Run the web app on :5173"
+dir = "web"
+run = "pnpm dev"
+
+[tasks.test]
+description = "Run the Go server's tests"
+dir = "server"
+run = "go test ./..."
+
+[tasks.check]
+description = "Check the Go code and the Svelte code for mistakes"
+run = [
+  "cd server && go vet ./...",
+  "cd web && pnpm check",
+]
+
+[tasks.build]
+description = "Build the server binary (server/hyggr) and the web app (web/dist)"
+run = [
+  "cd server && go build -o hyggr ./cmd/hyggr",
+  "cd web && pnpm build",
+]

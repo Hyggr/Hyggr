@@ -1,0 +1,54 @@
+# The services Hyggr needs during development. Start them with `mise run up`.
+# Works with Docker and Podman. The ":z" on folders shared from this repo lets
+# Podman read them on systems with SELinux (Fedora); Docker ignores it elsewhere.
+services:
+  # One PostgreSQL server with two databases: "hyggr" for our Go server and
+  # "synapse" for the Matrix homeserver (made by postgres/init.sql).
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    environment:
+      POSTGRES_USER: hyggr
+      POSTGRES_PASSWORD: hyggr # development only
+      POSTGRES_DB: hyggr
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro,z
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hyggr"]
+      interval: 2s
+      retries: 15
+
+  # The Matrix homeserver. Accounts, rooms and messages live here.
+  synapse:
+    image: docker.io/matrixdotorg/synapse:v1.162.0
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SYNAPSE_CONFIG_PATH: /config/homeserver.yaml
+    # Make Synapse's signing key on the first start, then start normally.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        chown -R 991:991 /data &&
+        gosu 991:991 python -m synapse.app.homeserver -c /config/homeserver.yaml --generate-keys &&
+        exec /start.py
+    volumes:
+      - ./synapse:/config:ro,z
+      - synapse-data:/data
+    ports:
+      - "127.0.0.1:8008:8008"
+
+  # Catches every email sent in development. Read them at http://localhost:8025.
+  mailpit:
+    image: docker.io/axllent/mailpit:v1
+    ports:
+      - "127.0.0.1:8025:8025" # web page
+      - "127.0.0.1:1025:1025" # SMTP
+
+volumes:
+  postgres-data:
+  synapse-data:

@@ -1,1 +1,85 @@
 # Hyggr
+
+Plan events with friends on Matrix. Each event is a Matrix room.
+
+Hyggr has three parts:
+
+| Part | Folder | What it is |
+|---|---|---|
+| Web app | `web/` | The website people use. Svelte 5 and Vite. |
+| Server | `server/` | Our API under `/api`. Go, using only the standard library so far. |
+| Matrix homeserver | `synapse/` (settings only) | Synapse, which stores accounts, rooms and messages. Runs in a container. |
+
+```
+Browser ──▶ Vite :5173 ──┬── /api      ──▶ Go server :3000 ──▶ PostgreSQL (hyggr)
+                         └── /_matrix  ──▶ Synapse :8008   ──▶ PostgreSQL (synapse)
+```
+
+In development, Vite serves the web app and forwards `/api` and `/_matrix`, so the browser only talks to one address. In production, Caddy will do the same job.
+
+## Getting started
+
+You need [mise](https://mise.jdx.dev) and either Podman or Docker with compose. mise installs the right Go, Node and pnpm versions.
+
+```sh
+mise trust         # once: allow this folder's mise.toml
+mise install       # Go, Node and pnpm
+mise run setup     # the web app's packages
+mise run up        # PostgreSQL, Synapse and Mailpit in containers
+mise run dev       # the Go server and the web app
+```
+
+Open http://localhost:5173. The page says "Connected to the server for localhost" when everything works.
+
+Emails sent during development show up at http://localhost:8025 (Mailpit).
+
+## Commands
+
+Run `mise tasks` to see them all.
+
+| Command | What it does |
+|---|---|
+| `mise run up` / `mise run down` | Start or stop the containers (data is kept). Uses Podman if installed, otherwise Docker. |
+| `mise run dev` | Run the Go server and the web app together |
+| `mise run test` | Run the Go server's tests |
+| `mise run check` | Check the Go and Svelte code for mistakes |
+| `mise run build` | Build `server/hyggr` and `web/dist` |
+
+## Where things are
+
+```
+compose.yml               containers for development
+postgres/init.sql         makes the "synapse" database next to "hyggr"
+synapse/homeserver.yaml   Synapse's settings (development only)
+mise.toml                 tool versions and commands
+
+server/
+  cmd/hyggr/main.go       starts the server
+  internal/config/        settings from environment variables
+  internal/api/           the /api routes
+
+web/
+  vite.config.ts          dev server and forwarding to /api and /_matrix
+  src/main.ts             puts App.svelte on the page
+  src/App.svelte          the top of the app
+  src/pages/Home.svelte   the start page
+  src/lib/api.ts          calls to the Go server
+```
+
+## Adding an API route
+
+1. Add a handler in `server/internal/api/api.go` and register it in `New`, for example `s.mux.HandleFunc("GET /api/events/{id}", s.event)`.
+2. Add a matching function to `web/src/lib/api.ts`.
+3. Call it from a page.
+
+## Server settings
+
+The server reads these environment variables. The defaults work with `compose.yml`.
+
+| Variable | Default |
+|---|---|
+| `HYGGR_ADDR` | `127.0.0.1:3000` |
+| `HYGGR_SERVER_NAME` | `localhost` |
+| `HYGGR_PUBLIC_URL` | `http://localhost:5173` |
+| `HYGGR_HOMESERVER_URL` | `http://127.0.0.1:8008` |
+| `HYGGR_DATABASE_URL` | `postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable` |
