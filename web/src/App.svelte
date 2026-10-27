@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Home from "./pages/Home.svelte";
+	import Home from './pages/Home.svelte';
 </script>
 
 <main>
-  <Home />
+	<Home />
 </main>

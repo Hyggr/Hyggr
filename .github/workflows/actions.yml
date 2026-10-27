@@ -1,0 +1,92 @@
+name: Hyggr Actions
+
+on:
+    pull_request:
+        branches:
+            - main
+
+jobs:
+    test_server:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v4
+
+            - name: Set up Go
+              uses: actions/setup-go@v5
+              with:
+                  go-version-file: server/go.mod
+
+            - name: Test Go server
+              working-directory: server
+              run: go test ./...
+
+            - name: Check, format and build
+              working-directory: server
+              run: |
+                  go vet ./...
+                  go fmt ./...
+                  go build -o hyggr ./cmd/hyggr
+
+    test_web:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v4
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+
+            - name: Set up pnpm
+              uses: pnpm/action-setup@v4
+              with:
+                  version: 11
+
+            - name: Install web dependencies
+              working-directory: web
+              run: pnpm install --frozen-lockfile
+
+            - name: Test web app
+              working-directory: web
+              run: |
+                  pnpm lint
+                  pnpm format --check
+
+    test_database:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        services:
+            postgres:
+                image: docker.io/library/postgres:17-alpine
+                env:
+                    POSTGRES_USER: hyggr
+                    POSTGRES_PASSWORD: hyggr
+                    POSTGRES_DB: hyggr
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U hyggr"
+                    --health-interval 2s
+                    --health-retries 15
+
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v4
+
+            - name: Wait for PostgreSQL to be ready
+              run: |
+                  until pg_isready -h localhost -p 5432 -U hyggr; do
+                      echo "Waiting for PostgreSQL..."
+                      sleep 1
+                  done
+
+            - name: Run database tests
+              working-directory: server
+              run: go test ./... -tags=database

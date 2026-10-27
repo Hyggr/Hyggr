@@ -33,21 +33,24 @@ description = "Run the web app on :5173"
 dir = "web"
 run = "pnpm dev"
 
-[tasks.test]
+[tasks."test:server"]
 description = "Run the Go server's tests"
 dir = "server"
 run = "go test ./..."
 
+[tasks."test:web"]
+description = "Run the web app's tests"
+dir = "web"
+run = "echo 'No tests for the web app yet :('"
+
 [tasks.check]
 description = "Check the Go code and the Svelte code for mistakes"
-run = [
-  "cd server && go vet ./...",
-  "cd web && pnpm check",
-]
+run = ["cd server && go vet ./...", "cd web && pnpm check"]
+
+[tasks.format]
+description = "Format the Go code and the Svelte code"
+run = ["cd server && go fmt ./...", "cd web && pnpm format"]
 
 [tasks.build]
 description = "Build the server binary (server/hyggr) and the web app (web/dist)"
-run = [
-  "cd server && go build -o hyggr ./cmd/hyggr",
-  "cd web && pnpm build",
-]
+run = ["cd server && go build -o hyggr ./cmd/hyggr", "cd web && pnpm build"]
