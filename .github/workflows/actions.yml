@@ -6,7 +6,7 @@ on:
             - main
 
 jobs:
-    test:
+    test_server_and_database:
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -33,6 +33,30 @@ jobs:
               with:
                   go-version-file: server/go.mod
 
+            - name: Test Go server
+              working-directory: server
+              run: go test ./...
+
+            - name: Check and build
+              run: |
+                  cd server
+                  go vet ./...
+                  go build -o hyggr ./cmd/hyggr
+
+            - name: Test PostgreSQL
+              run: |
+                  postgres_container=$(docker ps --filter 'ancestor=postgres:17-alpine' --format '{{.ID}}' | head -n 1)
+                  test -n "$postgres_container"
+                  docker exec "$postgres_container" pg_isready -U hyggr -d hyggr
+                  docker exec "$postgres_container" psql -U hyggr -d hyggr -v ON_ERROR_STOP=1 -c 'SELECT 1;'
+    test_web:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v4
+
             - name: Set up Node.js
               uses: actions/setup-node@v4
               with:
@@ -47,23 +71,8 @@ jobs:
               working-directory: web
               run: pnpm install --frozen-lockfile
 
-            - name: Test Go server
-              working-directory: server
-              run: go test ./...
-
-            - name: Check and build
+            - name: Test web app
+              working-directory: web
               run: |
-                  cd server
-                  go vet ./...
-                  go build -o hyggr ./cmd/hyggr
-
-                  cd ../web
-                  pnpm check
-                  pnpm build
-
-            - name: Test PostgreSQL
-              run: |
-                  postgres_container=$(docker ps --filter 'ancestor=postgres:17-alpine' --format '{{.ID}}' | head -n 1)
-                  test -n "$postgres_container"
-                  docker exec "$postgres_container" pg_isready -U hyggr -d hyggr
-                  docker exec "$postgres_container" psql -U hyggr -d hyggr -v ON_ERROR_STOP=1 -c 'SELECT 1;'
+                  pnpm lint
+                  pnpm format --check
