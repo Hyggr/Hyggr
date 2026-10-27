@@ -23,10 +23,11 @@ jobs:
               working-directory: server
               run: go test ./...
 
-            - name: Check and build
+            - name: Check, format and build
+              working-directory: server
               run: |
-                  cd server
                   go vet ./...
+                  go fmt ./...
                   go build -o hyggr ./cmd/hyggr
 
     test_web:
