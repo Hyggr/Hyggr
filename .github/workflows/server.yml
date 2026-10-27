@@ -1,0 +1,13 @@
+name: server Actions Workflow
+
+on:
+    pull_request:
+        branches:
+            - main
+
+jobs:
+    server_test:
+        runs-on: ubuntu-latest
+        steps:
+            - name: "test if works"
+                run: echo "Hello, world!" 

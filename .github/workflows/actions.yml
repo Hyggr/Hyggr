@@ -1,0 +1,69 @@
+name: Hyggr Actions
+
+on:
+    pull_request:
+        branches:
+            - main
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        services:
+            postgres:
+                image: postgres:17-alpine
+                env:
+                    POSTGRES_USER: hyggr
+                    POSTGRES_PASSWORD: hyggr
+                    POSTGRES_DB: hyggr
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U hyggr -d hyggr"
+                    --health-interval 2s
+                    --health-timeout 5s
+                    --health-retries 15
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v4
+
+            - name: Set up Go
+              uses: actions/setup-go@v5
+              with:
+                  go-version-file: server/go.mod
+
+            - name: Set up Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+
+            - name: Set up pnpm
+              uses: pnpm/action-setup@v4
+              with:
+                  version: 11
+
+            - name: Install web dependencies
+              working-directory: web
+              run: pnpm install --frozen-lockfile
+
+            - name: Test Go server
+              working-directory: server
+              run: go test ./...
+
+            - name: Check and build
+              run: |
+                  cd server
+                  go vet ./...
+                  go build -o hyggr ./cmd/hyggr
+
+                  cd ../web
+                  pnpm check
+                  pnpm build
+
+            - name: Test PostgreSQL
+              run: |
+                  postgres_container=$(docker ps --filter 'ancestor=postgres:17-alpine' --format '{{.ID}}' | head -n 1)
+                  test -n "$postgres_container"
+                  docker exec "$postgres_container" pg_isready -U hyggr -d hyggr
+                  docker exec "$postgres_container" psql -U hyggr -d hyggr -v ON_ERROR_STOP=1 -c 'SELECT 1;'
