@@ -1,10 +1,123 @@
+@import 'tailwindcss';
+
+/* ---------------------------------------------------------------------------
+ * Palette: the raw colors. Usable directly (bg-frost-200, text-ink-900, ...),
+ * but prefer the semantic tokens below so dark mode works automatically.
+ * `static` makes Tailwind always output these, since the dark theme refers to them.
+ * ------------------------------------------------------------------------- */
+@theme static {
+	--color-frost-50: #f6f9fc;
+	--color-frost-100: #edf2f7;
+	--color-frost-200: #dde6ef;
+	--color-frost-300: #c7d3e0;
+
+	--color-ink-300: #8c9bb0;
+	--color-ink-500: #4a5a72;
+	--color-ink-700: #26324a;
+	--color-ink-900: #151c2b;
+
+	--color-fjord-300: #9db8d9;
+	--color-fjord-500: #3e6a9e;
+
+	--color-amber-300: #f2c27b;
+	--color-amber-500: #e39b3d;
+	--color-amber-700: #a86a1e;
+
+	--color-pine-300: #a9c9be;
+	--color-pine-500: #477367;
+
+	--color-berry-300: #e39aa6;
+	--color-berry-500: #b5465a;
+}
+
+/* ---------------------------------------------------------------------------
+ * Semantic tokens (light theme). Each namespace only feeds its own utilities:
+ *   --background-color-*  ->  bg-canvas, bg-surface, bg-subtle
+ *   --text-color-*        ->  text-primary, text-secondary, text-on-accent
+ *   --border-color-*      ->  border-default
+ *   --color-*             ->  every utility (bg-accent, text-going, ring-accent, ...)
+ * ------------------------------------------------------------------------- */
+@theme static {
+	--background-color-canvas: var(--color-frost-200);
+	--background-color-surface: var(--color-frost-50);
+	--background-color-subtle: var(--color-frost-100);
+
+	--text-color-primary: var(--color-ink-900);
+	--text-color-secondary: var(--color-ink-500);
+	--text-color-on-accent: var(--color-frost-50);
+
+	--border-color-default: var(--color-frost-300);
+
+	--color-accent: var(--color-fjord-500);
+	--color-accent-glow: var(--color-amber-500);
+
+	--color-going: var(--color-pine-500);
+	--color-maybe: var(--color-amber-700);
+	--color-cant-go: var(--color-berry-500);
+}
+
+/* ---------------------------------------------------------------------------
+ * Dark theme: same token names, different values. Follows the system setting,
+ * and can be forced with <html data-theme="dark"> or <html data-theme="light">.
+ * ------------------------------------------------------------------------- */
+@layer theme {
+	@media (prefers-color-scheme: dark) {
+		:root:not([data-theme='light']) {
+			--background-color-canvas: var(--color-ink-900);
+			--background-color-surface: var(--color-ink-700);
+			--background-color-subtle: var(--color-ink-500);
+
+			--text-color-primary: var(--color-frost-50);
+			--text-color-secondary: var(--color-ink-300);
+			--text-color-on-accent: var(--color-ink-900);
+
+			--border-color-default: var(--color-ink-500);
+
+			--color-accent: var(--color-fjord-300);
+			--color-accent-glow: var(--color-amber-300);
+
+			--color-going: var(--color-pine-300);
+			--color-maybe: var(--color-amber-300);
+			--color-cant-go: var(--color-berry-300);
+		}
+	}
+
+	:root[data-theme='dark'] {
+		--background-color-canvas: var(--color-ink-900);
+		--background-color-surface: var(--color-ink-700);
+		--background-color-subtle: var(--color-ink-500);
+
+		--text-color-primary: var(--color-frost-50);
+		--text-color-secondary: var(--color-ink-300);
+		--text-color-on-accent: var(--color-ink-900);
+
+		--border-color-default: var(--color-ink-500);
+
+		--color-accent: var(--color-fjord-300);
+		--color-accent-glow: var(--color-amber-300);
+
+		--color-going: var(--color-pine-300);
+		--color-maybe: var(--color-amber-300);
+		--color-cant-go: var(--color-berry-300);
+	}
+}
+
 body {
 	margin: 0;
 	font-family: system-ui, sans-serif;
+	background-color: var(--background-color-canvas);
+	color: var(--text-color-primary);
 }
 
 main {
 	max-width: 40rem;
 	margin: 0 auto;
 	padding: 2rem 1rem;
+}
+
+dev {
+	max-width: 40rem;
+	margin: 0 auto;
+	padding: 2rem 1rem;
+	background-color: white;
 }
