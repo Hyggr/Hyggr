@@ -7,7 +7,7 @@
 
 	<!-- TODO: make symbol instead of text -->
 	<button
-		class="rounded-xl border bg-subtle p-3"
+		class="rounded-xl border-default bg-subtle p-3"
 		onclick={toggleTheme}
 		aria-label={theme.current === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
 	>
