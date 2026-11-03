@@ -15,11 +15,13 @@
 		}
 	});
 </script>
+
 <!-- main content -->
-<h1 class="text-2xl font-bold font-serif">Plan Your Events</h1>
+<h1 class="font-serif text-2xl font-bold">Plan Your Events</h1>
 
 <!--add color to button-->
-<button class="border rounded-xl p-1" onclick={() => navigate('/create-event')}>Create event</button>
+<button class="rounded-xl border p-1" onclick={() => navigate('/create-event')}>Create event</button
+>
 
 <!-- Dev box for checking server -->
 <div class="bg-gray-100">
@@ -31,12 +33,10 @@
 	{:else}
 		<p>Connecting…</p>
 	{/if}
-	
-	
+
 	<style>
 		.error {
 			color: crimson;
 		}
 	</style>
-
 </div>
