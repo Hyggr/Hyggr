@@ -12,12 +12,18 @@
 	},
 	"devDependencies": {
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
+		"@tailwindcss/vite": "^4.3.0",
 		"@tsconfig/svelte": "^5.0.8",
 		"prettier": "^3.8.3",
 		"prettier-plugin-svelte": "^4.1.0",
+		"prettier-plugin-tailwindcss": "^0.8.0",
 		"svelte": "^5.57.2",
 		"svelte-check": "^4.7.7",
+		"tailwindcss": "^4.3.0",
 		"typescript": "^6.0.3",
 		"vite": "^8.3.4"
+	},
+	"dependencies": {
+		"@iconify-svelte/akar-icons": "^1.0.2"
 	}
 }
