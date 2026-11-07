@@ -28,7 +28,12 @@
 	<EventList title="Past events" />
 
 	<!--add color to button-->
-	<Button name="Create event" ariaLabel="Create event" onClick={() => navigate('/create-event')} />
+	<Button
+		name="Create event"
+		symbol="../static/Vector.svg"
+		ariaLabel="Create event"
+		onClick={() => navigate('/create-event')}
+	/>
 </div>
 
 <!-- Dev box for checking server -->
