@@ -1,7 +1,12 @@
 <script lang="ts">
-    let { name, onClick, ariaLabel }: { name: string; onClick: () => void; ariaLabel: string } = $props();
+	let { name, onClick, ariaLabel }: { name: string; onClick: () => void; ariaLabel: string } =
+		$props();
 </script>
 
-<button onclick={onClick} class="rounded-xl border border-none text-on-accent bg-accent-primary p-2" aria-label={ariaLabel}>
-    {name}
+<button
+	onclick={onClick}
+	class="rounded-xl border border-none bg-accent-primary p-2 text-on-accent"
+	aria-label={ariaLabel}
+>
+	{name}
 </button>
