@@ -4,6 +4,8 @@
 	import { navigate } from '../lib/router.svelte.ts';
 	import ChevronDown from '@iconify-svelte/akar-icons/chevron-down';
 	import Button from '../components/button.svelte';
+	import EventList from '../components/eventList.svelte';
+	import TextField from '../components/textField.svelte';
 	// $state makes these reactive: the page updates when they change.
 	let config = $state<InstanceConfig | null>(null);
 	let error = $state('');
@@ -18,17 +20,13 @@
 </script>
 
 <!-- main content -->
-<div class="flex flex-col items-center gap-2 pb-100">
-	<h1 class="font-serif text-2xl font-bold">Plan Your Events</h1>
-	<div class="flex w-full flex-row justify-between self-start">
-		<h2 class="text-2xl font-bold">Your Events</h2>
-		<button class="border-line rounded-xl border bg-surface p-1" aria-label="Show events">
-			<ChevronDown class="h-5 w-5" />
-		</button>
-	</div>
+<div class="flex flex-col items-center gap-4 pb-100">
+	<h1 class="font-serif text-3xl font-bold">Plan Your Events</h1>
+	<TextField  searchIcon={true}/>
+	<EventList />
 
 	<!--add color to button-->
-	<Button name="Create event" onClick={() => navigate('/create-event')} />
+	<Button name="Create event" ariaLabel="Create event" onClick={() => navigate('/create-event')} />
 </div>
 
 <!-- Dev box for checking server -->
