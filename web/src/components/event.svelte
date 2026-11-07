@@ -16,10 +16,10 @@
 		sizes="auto, (max-width: 30em) 100vw, (max-width: 50em) 50vw, calc(33vw - 100px)"
 		width="100"
 		height="100"
-        class="rounded-2xl"
+		class="rounded-2xl"
 	/>
 	<div class="flex flex-col justify-around">
 		<Title {title} />
-        <p>{date}</p>
+		<p>{date}</p>
 	</div>
 </div>
