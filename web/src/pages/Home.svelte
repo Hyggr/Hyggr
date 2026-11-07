@@ -22,8 +22,9 @@
 <!-- main content -->
 <div class="flex flex-col items-center gap-4 pb-100">
 	<h1 class="font-serif text-3xl font-bold">Plan Your Events</h1>
-	<TextField  searchIcon={true}/>
-	<EventList />
+	<TextField searchIcon={true} />
+	<EventList title="Your events" />
+	<EventList title="Invited to events" />
 
 	<!--add color to button-->
 	<Button name="Create event" ariaLabel="Create event" onClick={() => navigate('/create-event')} />
