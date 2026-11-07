@@ -1,15 +1,7 @@
 <script lang="ts">
-	import Search from '@iconify-svelte/akar-icons/search';
-	let { searchIcon }: { searchIcon: boolean } = $props();
+	let { text }: { text: string } = $props();
 </script>
 
-<div class="flex w-full flex-row">
-	<input
-		type="text"
-		class="w-full rounded-xl border-default bg-subtle pl-2 text-2xl"
-		placeholder="Write here"
-	/>
-	{#if searchIcon}
-		<Search class="relative h-10 w-10 p-1" />
-	{/if}
+<div class="w-8 justify-items-center rounded-xl border-2 border-default bg-surface">
+	<h1 class="text-2xl">{text}</h1>
 </div>
