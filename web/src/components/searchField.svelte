@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Search from '@iconify-svelte/akar-icons/search';
-	let { searchIcon }: { searchIcon: boolean } = $props();
+	let { showSearchIcon }: { showSearchIcon: boolean } = $props();
 </script>
 
 <div class="flex w-full flex-row">
@@ -9,7 +9,7 @@
 		class="w-full rounded-xl border-default bg-subtle pl-2 text-2xl"
 		placeholder="Write here"
 	/>
-	{#if searchIcon}
+	{#if showSearchIcon}
 		<Search class="relative h-10 w-10 p-1" />
 	{/if}
 </div>

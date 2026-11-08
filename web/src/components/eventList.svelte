@@ -15,7 +15,7 @@
 	<div class="flex flex-row">
 		<!--TODO: Put counter in text field-->
 		<h1 class="pr-2 text-2xl font-bold">{title}</h1>
-		<TextField text={amount_of_events.toString()} />
+		<TextField text={amount_of_events.toString()} border={true} />
 	</div>
 	<button
 		class="bg-accent rounded-xl border border-none bg-none p-1"

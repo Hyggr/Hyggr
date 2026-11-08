@@ -1,12 +1,8 @@
 <script lang="ts">
 	import Title from './title.svelte';
 
-	let {
-		title,
-		alt,
-		src,
-		date
-	}: { title: string; alt: string | undefined; src: string; date: string } = $props();
+	let { title, alt, src, date }: { title: string; alt?: string; src: string; date: string } =
+		$props();
 </script>
 
 <div class="flex flex-row gap-4 rounded-2xl border border-default bg-surface p-4">

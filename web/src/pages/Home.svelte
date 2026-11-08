@@ -19,31 +19,46 @@
 	});
 </script>
 
-<!-- main content -->
-<div class="flex flex-col items-center gap-4 pb-100">
-	<Title title="Plan Your Events" size="ExtraLarge" />
-	<SearchField searchIcon={true} />
-	<EventList title="Your events" />
-	<EventList title="Invited to events" />
-	<EventList title="Past events" />
+<div class="flex w-full flex-col items-center">
+	<!-- main content -->
+	<div class="flex w-[40rem] flex-col items-center gap-4 pb-100">
+		<Title title="Plan Your Events" size="ExtraLarge" />
+		<SearchField showSearchIcon={true} />
+		<EventList title="Your events" />
+		<EventList title="Invited to events" />
+		<EventList title="Past events" />
 
-	<!--add color to button-->
-	<Button
-		name="Create event"
-		symbol="../static/Vector.svg"
-		ariaLabel="Create event"
-		onClick={() => navigate('/create-event')}
-	/>
-</div>
+		<!--add color to button-->
+		<Button
+			name="Create event"
+			symbol="../static/Vector.svg"
+			ariaLabel="Create event"
+			onClick={() => navigate('/create-event')}
+		/>
+	</div>
 
-<!-- Dev box for checking server -->
-<div class="bg-subtle">
-	<Title title="Server check" />
-	{#if config}
-		<p>Connected to the server for <strong>{config.serverName}</strong>.</p>
-	{:else if error}
-		<p class="color-crimson">Can't reach the server: {error}</p>
-	{:else}
-		<p>Connecting…</p>
-	{/if}
+	<!-- Dev box for checking server -->
+	<div class="flex w-100 flex-col gap-5 bg-subtle p-5">
+		<Title title="Server check" />
+		{#if config}
+			<p>Connected to the server for <strong>{config.serverName}</strong>.</p>
+		{:else if error}
+			<p class="color-crimson">Can't reach the server: {error}</p>
+		{:else}
+			<p>Connecting…</p>
+		{/if}
+		<Title title="Create Event" />
+		<Button
+			name="Create event"
+			symbol="../static/Vector.svg"
+			ariaLabel="Create event"
+			onClick={() => navigate('/create-event')}
+		/>
+		<Title title="Invite example" />
+		<Button
+			name="Invite example"
+			ariaLabel="Invite example"
+			onClick={() => navigate('/invitation')}
+		/>
+	</div>
 </div>

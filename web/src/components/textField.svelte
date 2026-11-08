@@ -1,7 +1,17 @@
 <script lang="ts">
-	let { text }: { text: string } = $props();
+	let {
+		text,
+		border = false,
+		symbol
+	}: { text: string; border?: boolean; symbol?: string } = $props();
 </script>
 
-<div class="w-8 justify-items-center rounded-xl border-2 border-default bg-surface">
-	<h1 class="text-2xl">{text}</h1>
+<div
+	class={'flex flex-row justify-items-center' +
+		(border ? ' rounded-xl border-2 border-default bg-surface' : '')}
+>
+	{#if symbol}
+		<img src={'../static/' + symbol} alt="" class="h-7" />
+	{/if}
+	<h1 class="pr-2 pl-2 text-xl">{text}</h1>
 </div>
