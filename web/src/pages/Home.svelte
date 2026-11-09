@@ -6,7 +6,7 @@
 	import EventList from '../components/eventList.svelte';
 	import SearchField from '../components/searchField.svelte';
 	import Title from '../components/title.svelte';
-	import SpinWheel from '../components/spin-wheel.svelte';
+	import SpinWheel from '../components/spinWheel.svelte';
 	// $state makes these reactive: the page updates when they change.
 	let config = $state<InstanceConfig | null>(null);
 	let error = $state('');
