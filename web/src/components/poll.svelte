@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Title from "./title.svelte";
+
 	let {
 		question,
 		options,
@@ -36,9 +38,9 @@
 </script>
 
 <section class="overflow-hidden rounded-2xl border border-default bg-surface">
-	<h2 class="bg-secondary px-4 py-3 text-center font-serif text-xl font-bold text-on-accent">
-		{question}
-	</h2>
+	<div class="text-center px-4 py-3 bg-accent-default">
+        <Title title={question}/>
+    </div>
 
 	<ul class="flex flex-col gap-3 p-4">
 		{#each options as option, i (i)}
