@@ -23,7 +23,7 @@
 
 <div class="flex w-full flex-col items-center">
 	<!-- main content -->
-	<div class="flex w-[40rem] flex-col items-center gap-4 pb-100">
+	<div class="flex w-160 flex-col items-center gap-4 pb-100">
 		<Title title="Plan Your Events" size="ExtraLarge" />
 		<SearchField showSearchIcon={true} />
 		<EventList title="Your events" />
