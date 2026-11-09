@@ -3,19 +3,22 @@
 		name,
 		onClick,
 		ariaLabel,
-		symbol
+		symbol,
+		disabled = false
 	}: {
 		name: string;
 		onClick: () => void;
 		ariaLabel?: string;
 		/** URL of an icon, e.g. from `import plus from '../../static/Vector.svg'` */
 		symbol?: string;
+		disabled?: boolean;
 	} = $props();
 </script>
 
 <button
 	onclick={onClick}
-	class="bg-accent flex items-center gap-2 rounded-xl bg-accent-primary p-2 text-on-accent"
+	{disabled}
+	class="bg-accent flex items-center gap-2 rounded-xl bg-secondary p-2 text-on-accent transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
 	aria-label={ariaLabel}
 >
 	{name}

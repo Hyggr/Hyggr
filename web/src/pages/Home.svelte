@@ -6,6 +6,7 @@
 	import EventList from '../components/eventList.svelte';
 	import SearchField from '../components/searchField.svelte';
 	import Title from '../components/title.svelte';
+	import SpinWheel from '../components/spin-wheel.svelte';
 	// $state makes these reactive: the page updates when they change.
 	let config = $state<InstanceConfig | null>(null);
 	let error = $state('');
@@ -59,6 +60,12 @@
 			name="Invite example"
 			ariaLabel="Invite example"
 			onClick={() => navigate('/invitation')}
+		/>
+		<SpinWheel
+			options={['Pizza', 'Sushi', 'Burgers', 'Tapas', 'Thai', 'Picnic']}
+			title="Spin the wheel"
+			subtitle="Can't decide? Let the wheel pick."
+			onResult={(choice) => console.log('Wheel picked:', choice)}
 		/>
 	</div>
 </div>
