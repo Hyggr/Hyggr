@@ -1,7 +1,7 @@
 <script lang="ts">
 	import ChevronDown from '@iconify-svelte/akar-icons/chevron-down';
 	import ChevronUp from '@iconify-svelte/akar-icons/chevron-up';
-	import Event from '../components/event.svelte';
+	import EventCard from './eventCard.svelte';
 	import TextField from './textField.svelte';
 
 	let { title }: { title: string } = $props();
@@ -33,7 +33,7 @@
 <!-- TODO: make proper date types and not just string-->
 <div class="w-full self-start">
 	{#if !closed}
-		<Event
+		<EventCard
 			src="../static/rush_hour_2.jpg"
 			title="Movie Niiight!"
 			date="Fri, 6 November at 19:00"

@@ -38,7 +38,7 @@
 </script>
 
 <section class="overflow-hidden rounded-2xl border border-default bg-surface">
-	<div class="text-center px-4 py-3 bg-accent-default">
+	<div class="text-center px-4 py-3 bg-accent-primary">
         <Title title={question}/>
     </div>
 
