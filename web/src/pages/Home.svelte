@@ -7,6 +7,7 @@
 	import SearchField from '../components/searchField.svelte';
 	import Title from '../components/title.svelte';
 	import SpinWheel from '../components/spinWheel.svelte';
+	import Poll from '../components/poll.svelte';
 	// $state makes these reactive: the page updates when they change.
 	let config = $state<InstanceConfig | null>(null);
 	let error = $state('');
@@ -62,10 +63,16 @@
 			onClick={() => navigate('/invitation')}
 		/>
 		<SpinWheel
-			options={['Pizza', 'Sushi', 'Burgers', 'Tapas', 'Thai', 'Picnic']}
+			options={['Pizza', 'Sushi', 'Burgers', 'Picnic', 'Kebab']}
 			title="Spin the wheel"
 			subtitle="Can't decide? Let the wheel pick."
 			onResult={(choice) => console.log('Wheel picked:', choice)}
+		/>
+		<Poll
+			question="Which movie to watch?"
+			options={['Rush hour', 'Rush hour 2', 'Rush hour 3']}
+			votes={[0, 0, 0]}
+			onVote={(index) => console.log('Poll vote:', index)}
 		/>
 	</div>
 </div>
