@@ -18,7 +18,7 @@
 </script>
 
 <span
-	class="inline-flex items-center rounded-full px-5 py-0.1 text-sm font-semibold whitespace-nowrap text-on-accent {variant.bg}"
+	class="py-0.1 inline-flex items-center rounded-full px-5 text-sm font-semibold whitespace-nowrap text-on-accent {variant.bg}"
 >
 	{variant.label}
 </span>
