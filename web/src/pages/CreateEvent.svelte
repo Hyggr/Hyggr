@@ -1,5 +1,7 @@
-<script lang="ts"></script>
+<script lang="ts">
+	import Title from '../components/title.svelte';
+</script>
 
 <div>
-	<h1>TODO: Create Event</h1>
+	<Title title="TODO: make event creation" />
 </div>

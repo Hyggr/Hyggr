@@ -1,6 +1,7 @@
 # Web app
 web/node_modules/
 web/dist/
+web/.vscode/
 
 # Go server
 server/hyggr
