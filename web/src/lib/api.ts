@@ -12,6 +12,11 @@ export interface InstanceConfig {
 	publicUrl: string;
 }
 
+export interface Root {
+	res: string;
+}
+
 export const api = {
-	config: () => get<InstanceConfig>('/config')
+	config: () => get<InstanceConfig>('/config'),
+	root: () => get<Root>('/')
 };
