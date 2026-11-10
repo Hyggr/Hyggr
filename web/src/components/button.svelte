@@ -18,7 +18,7 @@
 <button
 	onclick={onClick}
 	{disabled}
-	class="bg-accent flex items-center gap-2 rounded-xl bg-secondary p-2 text-on-accent transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
+	class="bg-accent flex items-center gap-2 rounded-xl bg-accent-primary p-2 text-on-accent transition-opacity disabled:cursor-not-allowed disabled:opacity-60"
 	aria-label={ariaLabel}
 >
 	{name}
