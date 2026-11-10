@@ -64,7 +64,7 @@
 					<!-- Fill layer: same content in light text on the blue bar, clipped to the
 					     percentage so text stays readable where the bar ends mid-word. -->
 					<span
-						class="fill col-start-1 row-start-1 flex items-center justify-between bg-secondary px-3 py-2 text-on-accent"
+						class="fill col-start-1 row-start-1 flex items-center justify-between bg-accent-primary px-3 py-2 text-on-accent"
 						style:clip-path="inset(0 {100 - p}% 0 0)"
 						aria-hidden="true"
 					>
