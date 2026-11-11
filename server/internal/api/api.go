@@ -21,6 +21,7 @@ func New(cfg config.Config) *Server {
 	s.mux.HandleFunc("GET /api/config", s.config)
 	s.mux.HandleFunc("GET /api/{$}", s.root)
 	s.registerUserRoutes()
+	s.registerEventRoutes()
 	return s
 }
 

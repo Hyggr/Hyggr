@@ -10,7 +10,7 @@ import (
 )
 
 type User struct {
-	ID          int64     `json:"id"`
+	ID          uint64    `json:"id"`
 	Username    string    `json:"username"`
 	DisplayName string    `json:"displayName"`
 	CreatedAt   time.Time `json:"createdAt"`
@@ -20,13 +20,13 @@ type User struct {
 // database layer, so they are lost when the server restarts.
 type userHandlers struct {
 	mu     sync.Mutex
-	nextID int64
-	byID   map[int64]User
+	nextID uint64
+	byID   map[uint64]User
 }
 
 // registerUserRoutes adds the user CRUD routes to the server's mux.
 func (s *Server) registerUserRoutes() {
-	h := &userHandlers{nextID: 1, byID: make(map[int64]User)}
+	h := &userHandlers{nextID: 1, byID: make(map[uint64]User)}
 	s.mux.HandleFunc("POST /api/users", h.create)
 	s.mux.HandleFunc("GET /api/users", h.list)
 	s.mux.HandleFunc("GET /api/users/{id}", h.get)
@@ -70,7 +70,7 @@ func (h *userHandlers) list(w http.ResponseWriter, r *http.Request) {
 	defer h.mu.Unlock()
 	// IDs are handed out in order, so walking them keeps the list sorted.
 	users := make([]User, 0, len(h.byID))
-	for id := int64(1); id < h.nextID; id++ {
+	for id := uint64(1); id < h.nextID; id++ {
 		if u, ok := h.byID[id]; ok {
 			users = append(users, u)
 		}
@@ -150,7 +150,7 @@ func (h *userHandlers) delete(w http.ResponseWriter, r *http.Request) {
 
 // usernameTaken reports whether a user other than exceptID has the name.
 // The caller must hold h.mu.
-func (h *userHandlers) usernameTaken(name string, exceptID int64) bool {
+func (h *userHandlers) usernameTaken(name string, exceptID uint64) bool {
 	for _, u := range h.byID {
 		if u.ID != exceptID && strings.EqualFold(u.Username, name) {
 			return true
@@ -160,9 +160,9 @@ func (h *userHandlers) usernameTaken(name string, exceptID int64) bool {
 }
 
 // pathID parses the {id} path value, writing a 400 if it is not a number.
-func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id < 1 {
+func pathID(w http.ResponseWriter, r *http.Request) (uint64, bool) {
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil || id == 0 {
 		writeError(w, http.StatusBadRequest, "invalid user id")
 		return 0, false
 	}
