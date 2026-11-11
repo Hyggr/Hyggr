@@ -29,7 +29,7 @@ func (s *Server) registerUserRoutes() {
 	h := &userHandlers{nextID: 1, byID: make(map[uint64]User)}
 	s.mux.HandleFunc("POST /api/users", h.create)
 	s.mux.HandleFunc("GET /api/users", h.list)
-	s.mux.HandleFunc("GET /api/users/{id}", h.get)
+	s.mux.HandleFunc("GET /api/users/{username}", h.get)
 	s.mux.HandleFunc("PATCH /api/users/{id}", h.update)
 	s.mux.HandleFunc("DELETE /api/users/{id}", h.delete)
 }
@@ -79,18 +79,29 @@ func (h *userHandlers) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *userHandlers) get(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r)
+	username, ok := pathUsername(w, r)
 	if !ok {
 		return
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	u, ok := h.byID[id]
+	u, ok := h.byUsername(username)
 	if !ok {
 		writeError(w, http.StatusNotFound, "user not found")
 		return
 	}
 	writeJSON(w, http.StatusOK, u)
+}
+
+// byUsername finds a user by name, ignoring case like usernameTaken does.
+// The caller must hold h.mu.
+func (h *userHandlers) byUsername(name string) (User, bool) {
+	for _, u := range h.byID {
+		if strings.EqualFold(u.Username, name) {
+			return u, true
+		}
+	}
+	return User{}, false
 }
 
 // update applies a partial update: fields left out of the body are unchanged.
@@ -167,6 +178,15 @@ func pathID(w http.ResponseWriter, r *http.Request) (uint64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+func pathUsername(w http.ResponseWriter, r *http.Request) (string, bool) {
+	username := r.PathValue("username")
+	if username == "" {
+		writeError(w, http.StatusBadRequest, "invalid username")
+		return "", false
+	}
+	return username, true
 }
 
 // decodeJSON reads a JSON body of at most 1 MiB into dst, writing a 400 if it
