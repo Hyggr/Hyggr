@@ -20,6 +20,7 @@ func New(cfg config.Config) *Server {
 	s.mux.HandleFunc("GET /api/health", s.health)
 	s.mux.HandleFunc("GET /api/config", s.config)
 	s.mux.HandleFunc("GET /api/{$}", s.root)
+	s.registerUserRoutes()
 	return s
 }
 
