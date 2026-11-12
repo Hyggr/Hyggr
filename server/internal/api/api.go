@@ -19,6 +19,9 @@ func New(cfg config.Config) *Server {
 	s := &Server{cfg: cfg, mux: http.NewServeMux()}
 	s.mux.HandleFunc("GET /api/health", s.health)
 	s.mux.HandleFunc("GET /api/config", s.config)
+	s.mux.HandleFunc("GET /api/{$}", s.root)
+	s.registerUserRoutes()
+	s.registerEventRoutes()
 	return s
 }
 
@@ -35,6 +38,12 @@ func (s *Server) config(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{
 		"serverName": s.cfg.ServerName,
 		"publicUrl":  s.cfg.PublicURL,
+	})
+}
+
+func (s *Server) root(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{
+		"Message": "if you see this you should really watch rush hour",
 	})
 }
 

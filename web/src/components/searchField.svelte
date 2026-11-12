@@ -1,11 +1,16 @@
 <script lang="ts">
 	import Search from '@iconify-svelte/akar-icons/search';
-	let { showSearchIcon }: { showSearchIcon: boolean } = $props();
+	let {
+		showSearchIcon = false,
+		type = 'text',
+		value = $bindable('')
+	}: { showSearchIcon?: boolean; type?: string; value?: string } = $props();
 </script>
 
 <div class="flex w-full flex-row">
 	<input
-		type="text"
+		{type}
+		bind:value
 		class="w-full rounded-xl border-default bg-subtle pl-2 text-2xl"
 		placeholder="Write here"
 	/>

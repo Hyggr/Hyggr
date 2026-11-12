@@ -1,0 +1,23 @@
+info:
+  name: Create event
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: http://localhost:3000/api/event
+  body:
+    type: json
+    data: |-
+      {
+        "title": "Rush hour 2 movie night",
+        "description": "Rush hour 2 is a comedy movie you should watch"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

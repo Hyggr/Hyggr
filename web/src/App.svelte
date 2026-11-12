@@ -1,10 +1,12 @@
 <script lang="ts">
 	import './app.css';
-	import Home from './pages/Home.svelte';
 	import CreateEvent from './pages/CreateEvent.svelte';
 	import { route } from './lib/router.svelte.ts';
 	import Header from './components/header.svelte';
 	import Invitation from './pages/Invitation.svelte';
+	import Login from './pages/Login.svelte';
+	import Register from './pages/Register.svelte';
+	import Home from './pages/Home.svelte';
 </script>
 
 <Header />
@@ -13,7 +15,11 @@
 		<CreateEvent />
 	{:else if route.path === '/invitation'}
 		<Invitation />
-	{:else}
+	{:else if route.path === '/register'}
+		<Register />
+	{:else if route.path === '/home'}
 		<Home />
+	{:else}
+		<Login />
 	{/if}
 </main>
