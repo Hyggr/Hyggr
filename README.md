@@ -25,13 +25,15 @@ You need [mise](https://mise.jdx.dev) and either Podman or Docker with compose. 
 mise trust         # once: allow this folder's mise.toml
 mise install       # Go, Node and pnpm
 mise run setup     # the web app's packages
-mise run up        # PostgreSQL, Synapse and Mailpit in containers
+mise run up        # PostgreSQL, Synapse, Mailpit and pgweb in containers
 mise run dev       # the Go server and the web app
 ```
 
 Open http://localhost:5173. The page says "Connected to the server for localhost" when everything works.
 
 Emails sent during development show up at http://localhost:8025 (Mailpit).
+
+Look at the database at http://localhost:8081 (pgweb).
 
 ## Commands
 

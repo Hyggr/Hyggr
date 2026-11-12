@@ -49,6 +49,18 @@ services:
       - "127.0.0.1:8025:8025" # web page
       - "127.0.0.1:1025:1025" # SMTP
 
+  # A web page for looking at the database. Open http://localhost:8081.
+  # Starts on the "hyggr" database; pick "synapse" from the menu to see that one.
+  pgweb:
+    image: docker.io/sosedoff/pgweb:0.16.2
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGWEB_DATABASE_URL: postgres://hyggr:hyggr@postgres:5432/hyggr?sslmode=disable
+    ports:
+      - "127.0.0.1:8081:8081"
+
 volumes:
   postgres-data:
   synapse-data:
