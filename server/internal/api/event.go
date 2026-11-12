@@ -1,150 +1,84 @@
 package api
 
 import (
+	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
-	"sync"
+	"unicode/utf8"
 )
 
-// TODO: add photos
-// TODO: tie user and events together
-// TODO: add participants
-type Event struct {
-	ID          uint64 `json:"id"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	StartTime   string `json:"startTime"`
-	EndTime     string `json:"endTime"`
-}
-
-// eventHandlers serves /api/events. Events are kept in memory until there is a
-// database layer, so they are lost when the server restarts.
-type eventHandlers struct {
-	mu     sync.Mutex
-	nextID uint64
-	byID   map[uint64]Event
-}
-
 // registerEventRoutes adds the event routes to the server's mux.
+//
+// An event is a Matrix room. The server only creates it: reading and changing
+// the details, chatting and answering go from the web app to Synapse directly.
 func (s *Server) registerEventRoutes() {
-	h := &eventHandlers{nextID: 1, byID: make(map[uint64]Event)}
-	s.mux.HandleFunc("POST /api/event", h.create)
-	s.mux.HandleFunc("GET /api/event/{id}", h.get)
-	s.mux.HandleFunc("PATCH /api/event/{id}", h.update)
-	s.mux.HandleFunc("DELETE /api/event/{id}", h.delete)
+	s.mux.HandleFunc("POST /api/events", s.createEvent)
 }
 
-func (h *eventHandlers) create(w http.ResponseWriter, r *http.Request) {
+// createEventResponse is a Matrix login for the organiser plus their new room.
+// The web app joins the room with it (the organiser is invited) and talks to
+// Synapse from then on.
+type createEventResponse struct {
+	UserID      string `json:"userId"`
+	AccessToken string `json:"accessToken"`
+	DeviceID    string `json:"deviceId"`
+	RoomID      string `json:"roomId"`
+}
+
+// createEvent makes a name-only account for the organiser and a room for the
+// event, with the bot as the room's creator.
+func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Title       string `json:"title"`
-		Description string `json:"description"`
-		StartTime   string `json:"startTime"`
-		EndTime     string `json:"endTime"`
+		DisplayName string `json:"displayName"`
+		// Encrypted turns on end-to-end encryption for the event's messages.
+		// It can't be turned off later.
+		Encrypted bool `json:"encrypted"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	in.Title = strings.TrimSpace(in.Title)
-	if in.Title == "" {
-		writeError(w, http.StatusBadRequest, "title is required")
+	title, ok := requireText(w, in.Title, "title", 120)
+	if !ok {
+		return
+	}
+	name, ok := requireText(w, in.DisplayName, "displayName", 80)
+	if !ok {
 		return
 	}
 
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	e := Event{
-		ID:          h.nextID,
-		Title:       in.Title,
-		Description: in.Description,
-		StartTime:   in.StartTime,
-		EndTime:     in.EndTime,
+	organizer, err := s.bot.RegisterGuest(r.Context(), name)
+	if err != nil {
+		slog.Error("creating the organiser's account", "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't create your account on the homeserver")
+		return
 	}
-	h.byID[e.ID] = e
-	h.nextID++
-	writeJSON(w, http.StatusCreated, e)
+	roomID, err := s.bot.CreateEventRoom(r.Context(), title, organizer.UserID, in.Encrypted)
+	if err != nil {
+		slog.Error("creating an event room", "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't create the event on the homeserver")
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, createEventResponse{
+		UserID:      organizer.UserID,
+		AccessToken: organizer.AccessToken,
+		DeviceID:    organizer.DeviceID,
+		RoomID:      roomID,
+	})
 }
 
-func (h *eventHandlers) get(w http.ResponseWriter, r *http.Request) {
-	id, ok := eventPathID(w, r)
-	if !ok {
-		return
+// requireText trims s and checks that it is not empty and at most max
+// characters long, writing a 400 if it isn't.
+func requireText(w http.ResponseWriter, s, field string, max int) (string, bool) {
+	s = strings.TrimSpace(s)
+	switch {
+	case s == "":
+		writeError(w, http.StatusBadRequest, field+" is required")
+		return "", false
+	case utf8.RuneCountInString(s) > max:
+		writeError(w, http.StatusBadRequest, field+" is too long")
+		return "", false
 	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	e, ok := h.byID[id]
-	if !ok {
-		writeError(w, http.StatusNotFound, "event not found")
-		return
-	}
-	writeJSON(w, http.StatusOK, e)
-}
-
-// update applies a partial update: fields left out of the body are unchanged.
-func (h *eventHandlers) update(w http.ResponseWriter, r *http.Request) {
-	id, ok := eventPathID(w, r)
-	if !ok {
-		return
-	}
-	var in struct {
-		Title       *string `json:"title"`
-		Description *string `json:"description"`
-		StartTime   *string `json:"startTime"`
-		EndTime     *string `json:"endTime"`
-	}
-	if !decodeJSON(w, r, &in) {
-		return
-	}
-
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	e, ok := h.byID[id]
-	if !ok {
-		writeError(w, http.StatusNotFound, "event not found")
-		return
-	}
-	if in.Title != nil {
-		title := strings.TrimSpace(*in.Title)
-		if title == "" {
-			writeError(w, http.StatusBadRequest, "title must not be empty")
-			return
-		}
-		e.Title = title
-	}
-	if in.Description != nil {
-		e.Description = *in.Description
-	}
-	if in.StartTime != nil {
-		e.StartTime = *in.StartTime
-	}
-	if in.EndTime != nil {
-		e.EndTime = *in.EndTime
-	}
-	h.byID[id] = e
-	writeJSON(w, http.StatusOK, e)
-}
-
-func (h *eventHandlers) delete(w http.ResponseWriter, r *http.Request) {
-	id, ok := eventPathID(w, r)
-	if !ok {
-		return
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if _, ok := h.byID[id]; !ok {
-		writeError(w, http.StatusNotFound, "event not found")
-		return
-	}
-	delete(h.byID, id)
-	w.WriteHeader(http.StatusNoContent)
-}
-
-// eventPathID is pathID with an event-specific error message.
-func eventPathID(w http.ResponseWriter, r *http.Request) (uint64, bool) {
-	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
-	if err != nil || id == 0 {
-		writeError(w, http.StatusBadRequest, "invalid event id")
-		return 0, false
-	}
-	return id, true
+	return s, true
 }

@@ -1,0 +1,82 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/Hyggr/Hyggr/server/internal/config"
+	"github.com/Hyggr/Hyggr/server/internal/matrix"
+	"github.com/Hyggr/Hyggr/server/internal/matrix/matrixtest"
+)
+
+func newTestServer(t *testing.T) (*Server, *matrixtest.Synapse) {
+	t.Helper()
+	syn := matrixtest.New(t, "test-secret")
+	bot, err := matrix.NewBot(context.Background(), matrix.NewClient(syn.URL, "test-secret"), "hyggrbot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(config.Config{ServerName: matrixtest.ServerName}, bot), syn
+}
+
+func post(s *Server, path, body string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	s.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestCreateEvent(t *testing.T) {
+	s, syn := newTestServer(t)
+
+	rec := post(s, "/api/events", `{"title": " Movie night ", "displayName": "Alex", "encrypted": true}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	var res createEventResponse
+	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
+		t.Fatal(err)
+	}
+
+	// The organiser got a working login for a new name-only account...
+	if !strings.HasPrefix(res.UserID, "@alex-") || syn.TokenOwner(res.AccessToken) != res.UserID || res.DeviceID == "" {
+		t.Errorf("response = %+v", res)
+	}
+	if u := syn.User(res.UserID); u == nil || u.DisplayName != "Alex" || u.Admin {
+		t.Errorf("organiser account = %+v", u)
+	}
+	// ...and the bot created their room, with the trimmed title.
+	if len(syn.Rooms) != 1 || syn.Rooms[0].ID != res.RoomID || syn.Rooms[0].Creator != "@hyggrbot:"+matrixtest.ServerName {
+		t.Fatalf("rooms = %+v", syn.Rooms)
+	}
+	if name := syn.Rooms[0].Body["name"]; name != "Movie night" {
+		t.Errorf("room name = %v", name)
+	}
+	if invite := syn.Rooms[0].Body["invite"].([]any); len(invite) != 1 || invite[0] != res.UserID {
+		t.Errorf("invite = %v, want the organiser", invite)
+	}
+}
+
+func TestCreateEventValidation(t *testing.T) {
+	s, syn := newTestServer(t)
+	for _, body := range []string{
+		`{"displayName": "Alex"}`,
+		`{"title": "   ", "displayName": "Alex"}`,
+		`{"title": "Movie night"}`,
+		`{"title": "` + strings.Repeat("x", 121) + `", "displayName": "Alex"}`,
+		`{"title": "Movie night", "displayName": "Alex", "surprise": 1}`,
+		`not json`,
+	} {
+		if rec := post(s, "/api/events", body); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400", body, rec.Code)
+		}
+	}
+	if len(syn.Rooms) != 0 {
+		t.Errorf("rooms were created: %+v", syn.Rooms)
+	}
+}

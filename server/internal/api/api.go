@@ -7,16 +7,19 @@ import (
 	"net/http"
 
 	"github.com/Hyggr/Hyggr/server/internal/config"
+	"github.com/Hyggr/Hyggr/server/internal/matrix"
 )
 
 type Server struct {
 	cfg config.Config
+	bot *matrix.Bot
 	mux *http.ServeMux
 }
 
-// New returns the API with all routes registered.
-func New(cfg config.Config) *Server {
-	s := &Server{cfg: cfg, mux: http.NewServeMux()}
+// New returns the API with all routes registered. bot is the logged-in bot
+// that creates event rooms.
+func New(cfg config.Config, bot *matrix.Bot) *Server {
+	s := &Server{cfg: cfg, bot: bot, mux: http.NewServeMux()}
 	s.mux.HandleFunc("GET /api/health", s.health)
 	s.mux.HandleFunc("GET /api/config", s.config)
 	s.mux.HandleFunc("GET /api/{$}", s.root)

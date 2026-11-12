@@ -5,13 +5,14 @@ info:
 
 http:
   method: POST
-  url: http://localhost:3000/api/event
+  url: http://localhost:3000/api/events
   body:
     type: json
     data: |-
       {
         "title": "Rush hour 2 movie night",
-        "description": "Rush hour 2 is a comedy movie you should watch"
+        "displayName": "Chris",
+        "encrypted": false
       }
   auth: inherit
 

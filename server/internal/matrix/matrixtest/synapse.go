@@ -1,0 +1,230 @@
+// Package matrixtest is a fake Synapse for tests: just the endpoints the Hyggr
+// server uses, with users and rooms kept in memory.
+package matrixtest
+
+import (
+	"crypto/hmac"
+	"crypto/sha1"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// Synapse is a running fake homeserver. Its fields can be read after requests
+// to check what the server under test did.
+type Synapse struct {
+	URL    string
+	Secret string
+
+	mu      sync.Mutex
+	nonces  map[string]bool
+	tokens  map[string]string // access token → user ID
+	nextID  int
+	Users   map[string]*User // user ID → user
+	Rooms   []Room           // createRoom request bodies, in order
+	Logouts int
+	// RateLimitLifted lists users whose rate limits were overridden.
+	RateLimitLifted []string
+	// TakenUsernames are reported as M_USER_IN_USE although nobody registered them.
+	TakenUsernames map[string]bool
+}
+
+// User is a registered account.
+type User struct {
+	ID          string
+	Password    string
+	DisplayName string
+	Admin       bool
+	Devices     map[string]bool
+}
+
+// Room is a createRoom request as the server sent it.
+type Room struct {
+	ID      string
+	Creator string
+	Body    map[string]any
+}
+
+// ServerName is the fake homeserver's server name.
+const ServerName = "test.local"
+
+// New starts a fake Synapse with the given registration shared secret. It stops
+// when the test ends.
+func New(t *testing.T, secret string) *Synapse {
+	t.Helper()
+	s := &Synapse{
+		Secret:         secret,
+		nonces:         map[string]bool{},
+		tokens:         map[string]string{},
+		Users:          map[string]*User{},
+		TakenUsernames: map[string]bool{},
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /_synapse/admin/v1/register", s.nonce)
+	mux.HandleFunc("POST /_synapse/admin/v1/register", s.register)
+	mux.HandleFunc("POST /_matrix/client/v3/login", s.login)
+	mux.HandleFunc("POST /_matrix/client/v3/logout", s.auth(s.logout))
+	mux.HandleFunc("POST /_matrix/client/v3/createRoom", s.auth(s.createRoom))
+	mux.HandleFunc("POST /_synapse/admin/v1/users/{userID}/override_ratelimit", s.auth(s.overrideRatelimit))
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	s.URL = srv.URL
+	return s
+}
+
+// User returns the user with this ID, or nil.
+func (s *Synapse) User(id string) *User {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.Users[id]
+}
+
+// TokenOwner returns the user an access token belongs to, or "".
+func (s *Synapse) TokenOwner(token string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tokens[token]
+}
+
+func (s *Synapse) nonce(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nextID++
+	n := fmt.Sprintf("nonce%d", s.nextID)
+	s.nonces[n] = true
+	write(w, 200, map[string]string{"nonce": n})
+}
+
+func (s *Synapse) register(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Nonce, Username, Password, Displayname, Mac string
+		Admin                                       bool
+	}
+	if json.NewDecoder(r.Body).Decode(&in) != nil {
+		fail(w, 400, "M_NOT_JSON", "bad JSON")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.nonces[in.Nonce] {
+		fail(w, 400, "M_UNKNOWN", "unrecognised nonce")
+		return
+	}
+	delete(s.nonces, in.Nonce)
+
+	flag := "notadmin"
+	if in.Admin {
+		flag = "admin"
+	}
+	mac := hmac.New(sha1.New, []byte(s.Secret))
+	mac.Write([]byte(strings.Join([]string{in.Nonce, in.Username, in.Password, flag}, "\x00")))
+	if !hmac.Equal([]byte(hex.EncodeToString(mac.Sum(nil))), []byte(in.Mac)) {
+		fail(w, 403, "M_FORBIDDEN", "HMAC incorrect")
+		return
+	}
+
+	id := "@" + in.Username + ":" + ServerName
+	if s.Users[id] != nil || s.TakenUsernames[in.Username] {
+		fail(w, 400, "M_USER_IN_USE", "User ID already taken.")
+		return
+	}
+	u := &User{ID: id, Password: in.Password, DisplayName: in.Displayname, Admin: in.Admin, Devices: map[string]bool{}}
+	s.Users[id] = u
+	write(w, 200, s.newSessionLocked(u, ""))
+}
+
+func (s *Synapse) login(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Type       string `json:"type"`
+		Identifier struct {
+			User string `json:"user"`
+		} `json:"identifier"`
+		Password string `json:"password"`
+		DeviceID string `json:"device_id"`
+	}
+	if json.NewDecoder(r.Body).Decode(&in) != nil || in.Type != "m.login.password" {
+		fail(w, 400, "M_UNKNOWN", "bad login")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u := s.Users["@"+in.Identifier.User+":"+ServerName]
+	if u == nil || u.Password != in.Password {
+		fail(w, 403, "M_FORBIDDEN", "Invalid username or password")
+		return
+	}
+	write(w, 200, s.newSessionLocked(u, in.DeviceID))
+}
+
+func (s *Synapse) newSessionLocked(u *User, deviceID string) map[string]string {
+	s.nextID++
+	if deviceID == "" {
+		deviceID = fmt.Sprintf("DEVICE%d", s.nextID)
+	}
+	token := fmt.Sprintf("token%d", s.nextID)
+	u.Devices[deviceID] = true
+	s.tokens[token] = u.ID
+	return map[string]string{"user_id": u.ID, "access_token": token, "device_id": deviceID}
+}
+
+// auth rejects requests without a valid access token and passes the caller's
+// user ID on.
+func (s *Synapse) auth(next func(w http.ResponseWriter, r *http.Request, userID string)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		userID := s.TokenOwner(token)
+		if userID == "" {
+			fail(w, 401, "M_UNKNOWN_TOKEN", "Invalid access token")
+			return
+		}
+		next(w, r, userID)
+	}
+}
+
+func (s *Synapse) logout(w http.ResponseWriter, r *http.Request, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.tokens, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	s.Logouts++
+	write(w, 200, map[string]any{})
+}
+
+func (s *Synapse) createRoom(w http.ResponseWriter, r *http.Request, userID string) {
+	var body map[string]any
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
+		fail(w, 400, "M_NOT_JSON", "bad JSON")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nextID++
+	id := fmt.Sprintf("!room%d:%s", s.nextID, ServerName)
+	s.Rooms = append(s.Rooms, Room{ID: id, Creator: userID, Body: body})
+	write(w, 200, map[string]string{"room_id": id})
+}
+
+func (s *Synapse) overrideRatelimit(w http.ResponseWriter, r *http.Request, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if u := s.Users[userID]; u == nil || !u.Admin {
+		fail(w, 403, "M_FORBIDDEN", "You are not a server admin")
+		return
+	}
+	s.RateLimitLifted = append(s.RateLimitLifted, r.PathValue("userID"))
+	write(w, 200, map[string]any{})
+}
+
+func write(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(body)
+}
+
+func fail(w http.ResponseWriter, status int, code, msg string) {
+	write(w, status, map[string]string{"errcode": code, "error": msg})
+}
