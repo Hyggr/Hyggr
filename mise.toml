@@ -12,11 +12,14 @@ run = "pnpm install"
 
 # up and down use Podman when it is installed, and Docker otherwise.
 [tasks.up]
-description = "Start PostgreSQL, Synapse and Mailpit (Podman or Docker)"
-run = "$(command -v podman > /dev/null && echo podman || echo docker) compose up -d"
+description = "Start PostgreSQL, Synapse, Mailpit and pgweb (Podman or Docker)"
+run = [
+  "$(command -v podman > /dev/null && echo podman || echo docker) compose up -d",
+  "echo 'Database viewer (pgweb): http://localhost:8081'",
+]
 
 [tasks.down]
-description = "Stop PostgreSQL, Synapse and Mailpit (data is kept)"
+description = "Stop PostgreSQL, Synapse, Mailpit and pgweb (data is kept)"
 run = "$(command -v podman > /dev/null && echo podman || echo docker) compose down"
 
 [tasks.dev]
