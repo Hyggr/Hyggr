@@ -87,6 +87,14 @@ jobs:
                       sleep 1
                   done
 
+            - name: Set up Go
+                uses: actions/setup 
+                with:
+                    go-version-file: server/go.mod
+                    cache-dependency-path: server/go.sum 
+
             - name: Run database tests
               working-directory: server
-              run: go test ./... -tags=database
+              env:
+                 HYGGR_TEST_DATABASE_URL: postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable
+              run: go test -race -tags=database ./...

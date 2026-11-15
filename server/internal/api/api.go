@@ -7,16 +7,22 @@ import (
 	"net/http"
 
 	"github.com/Hyggr/Hyggr/server/internal/config"
+	"github.com/Hyggr/Hyggr/server/internal/store"
 )
 
 type Server struct {
-	cfg config.Config
-	mux *http.ServeMux
+	cfg   config.Config
+	mux   *http.ServeMux
+	store *store.Store
 }
 
 // New returns the API with all routes registered.
-func New(cfg config.Config) *Server {
-	s := &Server{cfg: cfg, mux: http.NewServeMux()}
+func New(cfg config.Config, db *store.Store) *Server {
+	s := &Server{
+		cfg:   cfg,
+		mux:   http.NewServeMux(),
+		store: db,
+	}
 	s.mux.HandleFunc("GET /api/health", s.health)
 	s.mux.HandleFunc("GET /api/config", s.config)
 	s.mux.HandleFunc("GET /api/{$}", s.root)

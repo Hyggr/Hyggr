@@ -13,6 +13,7 @@ import (
 
 	"github.com/Hyggr/Hyggr/server/internal/api"
 	"github.com/Hyggr/Hyggr/server/internal/config"
+	"github.com/Hyggr/Hyggr/server/internal/store"
 )
 
 func main() {
@@ -32,9 +33,20 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	startupCtx, cancelStartup := context.WithTimeout(ctx, 30*time.Second)
+
+	db, err := store.Open(startupCtx, cfg.DatabaseURL)
+	cancelStartup()
+
+	if err != nil {
+		return err
+	}
+
+	defer db.Close()
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.New(cfg),
+		Handler:           api.New(cfg, db),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

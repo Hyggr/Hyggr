@@ -46,6 +46,12 @@ description = "Run the web app's tests"
 dir = "web"
 run = "echo 'No tests for the web app yet :('"
 
+[tasks."test:database"]
+description = "Run database integration tests against local PostgreSQL"
+dir = "server"
+env = { HYGGR_TEST_DATABASE_URL = "postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable" }
+run = "go test -count=1 -tags=database ./..."
+
 [tasks.check]
 description = "Check the Go code and the Svelte code for mistakes"
 run = ["cd server && go vet ./...", "cd web && pnpm check"]
