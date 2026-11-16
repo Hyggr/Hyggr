@@ -69,6 +69,7 @@ func New(t *testing.T, secret string) *Synapse {
 	mux.HandleFunc("POST /_synapse/admin/v1/register", s.register)
 	mux.HandleFunc("POST /_matrix/client/v3/login", s.login)
 	mux.HandleFunc("POST /_matrix/client/v3/logout", s.auth(s.logout))
+	mux.HandleFunc("GET /_matrix/client/v3/account/whoami", s.auth(s.whoami))
 	mux.HandleFunc("POST /_matrix/client/v3/createRoom", s.auth(s.createRoom))
 	mux.HandleFunc("POST /_synapse/admin/v1/users/{userID}/override_ratelimit", s.auth(s.overrideRatelimit))
 	srv := httptest.NewServer(mux)
@@ -192,6 +193,10 @@ func (s *Synapse) logout(w http.ResponseWriter, r *http.Request, userID string) 
 	delete(s.tokens, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
 	s.Logouts++
 	write(w, 200, map[string]any{})
+}
+
+func (s *Synapse) whoami(w http.ResponseWriter, r *http.Request, userID string) {
+	write(w, 200, map[string]any{"user_id": userID, "is_guest": false})
 }
 
 func (s *Synapse) createRoom(w http.ResponseWriter, r *http.Request, userID string) {

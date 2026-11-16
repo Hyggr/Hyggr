@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Hyggr/Hyggr/server/internal/matrix"
 )
 
 // registerEventRoutes adds the event routes to the server's mux.
@@ -15,18 +17,22 @@ func (s *Server) registerEventRoutes() {
 	s.mux.HandleFunc("POST /api/events", s.createEvent)
 }
 
-// createEventResponse is a Matrix login for the organiser plus their new room.
-// The web app joins the room with it (the organiser is invited) and talks to
-// Synapse from then on.
+// createEventResponse is the new room and its organiser, plus a Matrix login
+// when the server made the organiser an account. The web app joins the room (the
+// organiser is invited) and talks to Synapse from then on.
 type createEventResponse struct {
 	UserID      string `json:"userId"`
-	AccessToken string `json:"accessToken"`
-	DeviceID    string `json:"deviceId"`
+	AccessToken string `json:"accessToken,omitempty"`
+	DeviceID    string `json:"deviceId,omitempty"`
 	RoomID      string `json:"roomId"`
 }
 
-// createEvent makes a name-only account for the organiser and a room for the
-// event, with the bot as the room's creator.
+// createEvent creates a room for the event, with the bot as the room's
+// creator and the organiser invited.
+//
+// Someone signed in to Matrix sends their access token
+// ("Authorization: Bearer ...") and organises the event as themselves.
+// Without one, the server makes a name-only account from displayName.
 func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Title       string `json:"title"`
@@ -42,30 +48,42 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	name, ok := requireText(w, in.DisplayName, "displayName", 80)
-	if !ok {
-		return
+
+	var res createEventResponse
+	if token, signedIn := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); signedIn {
+		userID, err := s.bot.WhoAmI(r.Context(), token)
+		switch {
+		case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
+			writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
+			return
+		case err != nil:
+			slog.Error("checking the organiser's access token", "err", err)
+			writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+			return
+		}
+		res.UserID = userID
+	} else {
+		name, ok := requireText(w, in.DisplayName, "displayName", 80)
+		if !ok {
+			return
+		}
+		organizer, err := s.bot.RegisterGuest(r.Context(), name)
+		if err != nil {
+			slog.Error("creating the organiser's account", "err", err)
+			writeError(w, http.StatusBadGateway, "couldn't create your account on the homeserver")
+			return
+		}
+		res.UserID, res.AccessToken, res.DeviceID = organizer.UserID, organizer.AccessToken, organizer.DeviceID
 	}
 
-	organizer, err := s.bot.RegisterGuest(r.Context(), name)
-	if err != nil {
-		slog.Error("creating the organiser's account", "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't create your account on the homeserver")
-		return
-	}
-	roomID, err := s.bot.CreateEventRoom(r.Context(), title, organizer.UserID, in.Encrypted)
+	roomID, err := s.bot.CreateEventRoom(r.Context(), title, res.UserID, in.Encrypted)
 	if err != nil {
 		slog.Error("creating an event room", "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't create the event on the homeserver")
 		return
 	}
-
-	writeJSON(w, http.StatusCreated, createEventResponse{
-		UserID:      organizer.UserID,
-		AccessToken: organizer.AccessToken,
-		DeviceID:    organizer.DeviceID,
-		RoomID:      roomID,
-	})
+	res.RoomID = roomID
+	writeJSON(w, http.StatusCreated, res)
 }
 
 // requireText trims s and checks that it is not empty and at most max

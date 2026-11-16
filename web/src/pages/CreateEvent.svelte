@@ -14,27 +14,34 @@
 	let error = $state('');
 	let creating = $state(false);
 
-	// The server makes a name-only Matrix account for the organiser and a room for
-	// the event. The web app signs in with that account and joins the room.
+	// Signed in, the event is created for your account. Otherwise the server makes
+	// a name-only account for you, and the web app signs in with it. Either way you
+	// are invited to the event's room, and join it.
 	async function create() {
-		if (!title.trim() || !displayName.trim()) {
-			error = 'Enter a title and your name.';
+		const signedIn = session.matrix;
+		if (!title.trim() || (!signedIn && !displayName.trim())) {
+			error = signedIn ? 'Enter a title.' : 'Enter a title and your name.';
 			return;
 		}
 		error = '';
 		creating = true;
 		try {
-			const created = await api.createEvent({
-				title: title.trim(),
-				displayName: displayName.trim(),
-				encrypted: false
-			});
-			await start({
-				userId: created.userId,
-				accessToken: created.accessToken,
-				deviceId: created.deviceId,
-				hasPassword: false
-			});
+			const created = await api.createEvent(
+				{
+					title: title.trim(),
+					displayName: signedIn ? undefined : displayName.trim(),
+					encrypted: false
+				},
+				signedIn?.accessToken
+			);
+			if (created.accessToken && created.deviceId) {
+				await start({
+					userId: created.userId,
+					accessToken: created.accessToken,
+					deviceId: created.deviceId,
+					hasPassword: false
+				});
+			}
 			await joinEvent(created.roomId);
 			navigate('/home');
 		} catch (e) {
@@ -48,25 +55,20 @@
 <div class="justify-items-center">
 	<div class="flex w-100 flex-col gap-5">
 		<Title title="Create an event" size="ExtraLarge" />
-		{#if session.matrix}
-			<!-- TODO: POST /api/events always makes a new account. It should use the signed-in one. -->
-			<p>
-				You're already signed in. Creating more events from the same account isn't possible yet.
-			</p>
-		{:else}
-			<TextField text="What's happening?" />
-			<SearchField bind:value={title} />
+		<TextField text="What's happening?" />
+		<SearchField bind:value={title} />
 
+		{#if !session.matrix}
 			<TextField text="Your name:" />
 			<SearchField bind:value={displayName} />
-
-			{#if error}
-				<p class="color-crimson">{error}</p>
-			{/if}
-
-			<div class="flex flex-col items-center">
-				<Button name="Create event" onClick={create} disabled={creating} />
-			</div>
 		{/if}
+
+		{#if error}
+			<p class="color-crimson">{error}</p>
+		{/if}
+
+		<div class="flex flex-col items-center">
+			<Button name="Create event" onClick={create} disabled={creating} />
+		</div>
 	</div>
 </div>

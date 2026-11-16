@@ -105,3 +105,14 @@ func (c *Client) do(ctx context.Context, method, path, token string, in, out any
 	}
 	return nil
 }
+
+// WhoAmI returns the user an access token belongs to. Synapse checks the token,
+// so the Hyggr server never needs to keep one. A token Synapse doesn't know
+// gives an *Error with the code "M_UNKNOWN_TOKEN".
+func (c *Client) WhoAmI(ctx context.Context, token string) (userID string, err error) {
+	var res struct {
+		UserID string `json:"user_id"`
+	}
+	err = c.do(ctx, "GET", "/_matrix/client/v3/account/whoami", token, nil, &res)
+	return res.UserID, err
+}
