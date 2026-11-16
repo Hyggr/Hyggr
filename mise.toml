@@ -18,9 +18,22 @@ run = [
   "echo 'Database viewer (pgweb): http://localhost:8081'",
 ]
 
+# windows docker only version of up, sorry can't be arsed
+[tasks.up-win]
+description = "Start PostgreSQL, Synapse, Mailpit and pgweb (Podman or Docker)"
+run = [
+  "docker compose up -d",
+  "echo 'Database viewer (pgweb): http://localhost:8081'",
+]
+
 [tasks.down]
 description = "Stop PostgreSQL, Synapse, Mailpit and pgweb (data is kept)"
 run = "$(command -v podman > /dev/null && echo podman || echo docker) compose down"
+
+# windows docker only version of down, sorry can't be arsed
+[tasks.down-win]
+description = "Stop PostgreSQL, Synapse, Mailpit and pgweb (data is kept)"
+run = "docker compose down"
 
 [tasks.dev]
 description = "Run the Go server and the web app together; open http://localhost:5173"
