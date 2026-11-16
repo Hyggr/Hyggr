@@ -3,5 +3,5 @@
 </script>
 
 <div>
-	<Title title="TODO: make event creation" />
+	<Title title="TODO: make event creation!" />
 </div>
