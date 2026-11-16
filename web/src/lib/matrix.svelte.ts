@@ -1,0 +1,255 @@
+// The web app's Matrix client. After signing in, the browser talks to Synapse
+// directly (report §7); our Go server only creates accounts and event rooms.
+//
+// Only Hyggr rooms are shown: rooms with a "hyggr.event" state event. A Matrix
+// account can also be in other rooms (chats from Element and so on). Their
+// content is never shown, and after the first sync they are left out of later
+// syncs as well.
+
+import {
+	ClientEvent,
+	createClient,
+	Filter,
+	MatrixError,
+	RoomEvent,
+	RoomStateEvent,
+	SyncState,
+	type MatrixClient,
+	type Room
+} from 'matrix-js-sdk';
+import { clearSession, saveSession, session, type MatrixSession } from './session.svelte.ts';
+
+/** The state event that makes a room a Hyggr event. Matches server/internal/matrix/rooms.go. */
+export const HYGGR_EVENT = 'hyggr.event';
+
+/** The content of a room's "hyggr.event" state event. */
+export interface EventDetails {
+	title: string;
+	description: string;
+	date: string | null;
+	endDate: string | null;
+	location: string | null;
+	finalized: boolean;
+	version: number;
+	organizer: string;
+}
+
+/** One event in the lists on the home page. */
+export interface EventSummary {
+	roomId: string;
+	title: string;
+	date: string | null;
+	location: string | null;
+}
+
+export const matrix = $state<{
+	/** signedOut: no session. starting: first sync running. offline: lost the connection, retrying. */
+	status: 'signedOut' | 'starting' | 'ready' | 'offline';
+	/** Your display name on Matrix, once loaded. */
+	displayName: string;
+	/** Events you have joined, soonest first. */
+	events: EventSummary[];
+	/** Events you are invited to but haven't joined yet. */
+	invites: EventSummary[];
+}>({ status: 'signedOut', displayName: '', events: [], invites: [] });
+
+// Synapse is reached through the address the page came from: Vite forwards
+// /_matrix in development, Caddy in production.
+const homeserverUrl = window.location.origin;
+
+let client: MatrixClient | null = null;
+
+/** The running client. Throws when nobody is signed in. */
+export function getClient(): MatrixClient {
+	if (!client) throw new Error('Not signed in to Matrix');
+	return client;
+}
+
+/** Signs in with a username (or full Matrix ID) and password, then starts syncing. */
+export async function login(username: string, password: string): Promise<void> {
+	const res = await createClient({ baseUrl: homeserverUrl }).loginRequest({
+		type: 'm.login.password',
+		identifier: { type: 'm.id.user', user: username },
+		password,
+		initial_device_display_name: 'Hyggr web'
+	});
+	await start({
+		userId: res.user_id,
+		accessToken: res.access_token,
+		deviceId: res.device_id,
+		hasPassword: true
+	});
+}
+
+/** Starts syncing with the session kept from an earlier visit, if there is one. */
+export async function resume(): Promise<void> {
+	if (session.matrix) await start(session.matrix);
+}
+
+/**
+ * Starts the client with a session, saves the session, and resolves once the
+ * first sync is done. Rejects (and forgets the session) if Synapse refuses the
+ * access token. Losing the connection is not an error: the client keeps
+ * retrying, with matrix.status "offline" meanwhile.
+ */
+export async function start(s: MatrixSession): Promise<void> {
+	stop();
+	saveSession(s);
+	matrix.status = 'starting';
+
+	const c = createClient({
+		baseUrl: homeserverUrl,
+		userId: s.userId,
+		accessToken: s.accessToken,
+		deviceId: s.deviceId,
+		timelineSupport: true
+	});
+	client = c;
+	c.getProfileInfo(s.userId)
+		.then((p) => {
+			if (client === c) matrix.displayName = p.displayname ?? '';
+		})
+		.catch(() => {});
+	c.on(ClientEvent.Room, refresh);
+	c.on(RoomEvent.MyMembership, refresh);
+	c.on(RoomStateEvent.Events, refresh);
+
+	const firstSync = new Promise<void>((resolve, reject) => {
+		c.on(ClientEvent.Sync, (state, _prev, data) => {
+			if (client !== c) return;
+			if (state === SyncState.Prepared || state === SyncState.Syncing) {
+				if (matrix.status !== 'starting') matrix.status = 'ready';
+				resolve();
+			} else if (state === SyncState.Error || state === SyncState.Reconnecting) {
+				if (data?.error instanceof MatrixError && data.error.errcode === 'M_UNKNOWN_TOKEN') {
+					reject(new Error('Your sign-in has expired. Sign in again.'));
+				} else {
+					matrix.status = 'offline';
+				}
+			}
+		});
+	});
+
+	await c.startClient({ filter: syncFilter(s.userId), lazyLoadMembers: true });
+	try {
+		await firstSync;
+	} catch (e) {
+		stop();
+		clearSession();
+		throw e;
+	}
+	if (client !== c) return;
+	rememberOtherRooms(c);
+	refresh();
+	matrix.status = 'ready';
+}
+
+/** Stops syncing. The session stays saved, so the next page load resumes it. */
+export function stop() {
+	client?.stopClient();
+	client?.removeAllListeners();
+	client = null;
+	matrix.status = 'signedOut';
+	matrix.displayName = '';
+	matrix.events = [];
+	matrix.invites = [];
+}
+
+/**
+ * Signs out. An account with a password has its access token revoked. A
+ * name-only account can't sign in again, so this browser just forgets it.
+ */
+export async function signOut(): Promise<void> {
+	if (client && session.matrix?.hasPassword) {
+		try {
+			await client.logout(true);
+		} catch {
+			// Offline, or the token is already gone: forget it anyway.
+		}
+	}
+	stop();
+	clearSession();
+}
+
+/** Joins an event room you are invited to. */
+export async function joinEvent(roomId: string): Promise<void> {
+	await getClient().joinRoom(roomId);
+}
+
+/** The room's event details, or null if the room isn't a Hyggr event. */
+export function eventDetails(room: Room): EventDetails | null {
+	const ev = room.currentState.getStateEvents(HYGGR_EVENT, '');
+	return ev ? (ev.getContent() as EventDetails) : null;
+}
+
+function summary(room: Room, d: EventDetails): EventSummary {
+	return {
+		roomId: room.roomId,
+		title: d.title || room.name,
+		date: d.date ?? null,
+		location: d.location ?? null
+	};
+}
+
+// Rebuilds the event lists from the client's rooms.
+function refresh() {
+	if (!client) return;
+	const events: EventSummary[] = [];
+	const invites: EventSummary[] = [];
+	for (const room of client.getRooms()) {
+		const d = eventDetails(room);
+		if (!d) continue;
+		const membership = room.getMyMembership();
+		if (membership === 'join') events.push(summary(room, d));
+		// Invites only carry some of the room's state. Synapse is set to include
+		// hyggr.event (room_prejoin_state in synapse/homeserver.yaml).
+		else if (membership === 'invite') invites.push(summary(room, d));
+	}
+	// Events without a date yet go last.
+	events.sort((a, b) => (a.date ?? '￿').localeCompare(b.date ?? '￿'));
+	matrix.events = events;
+	matrix.invites = invites;
+}
+
+// Rooms this account has joined that aren't Hyggr events, remembered per
+// account so later syncs leave them out. New rooms and invites always come
+// through, since they might be events.
+const otherRoomsKey = (userId: string) => `hyggr.otherRooms:${userId}`;
+const MAX_OTHER_ROOMS = 400;
+
+function loadOtherRooms(userId: string): string[] {
+	try {
+		const list: unknown = JSON.parse(localStorage.getItem(otherRoomsKey(userId)) ?? '[]');
+		if (!Array.isArray(list)) return [];
+		return list.filter((id): id is string => typeof id === 'string').slice(0, MAX_OTHER_ROOMS);
+	} catch {
+		return [];
+	}
+}
+
+function rememberOtherRooms(c: MatrixClient) {
+	const userId = c.getSafeUserId();
+	const ids = new Set(loadOtherRooms(userId));
+	for (const room of c.getRooms()) {
+		if (room.getMyMembership() === 'join' && !eventDetails(room)) ids.add(room.roomId);
+	}
+	try {
+		localStorage.setItem(otherRoomsKey(userId), JSON.stringify([...ids].slice(0, MAX_OTHER_ROOMS)));
+	} catch {
+		// Storage is blocked: those rooms are synced again next time.
+	}
+}
+
+// What Synapse sends on each sync: no presence, no rooms known not to be events,
+// and only the members who have spoken (the rest load when an event is opened).
+function syncFilter(userId: string): Filter {
+	const other = loadOtherRooms(userId);
+	return Filter.fromJson(userId, '', {
+		presence: { not_types: ['*'] },
+		room: {
+			...(other.length ? { not_rooms: other } : {}),
+			timeline: { limit: 20, lazy_load_members: true },
+			state: { lazy_load_members: true }
+		}
+	});
+}

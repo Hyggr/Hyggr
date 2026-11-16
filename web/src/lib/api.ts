@@ -34,9 +34,19 @@ export interface User {
 	createdAt: string;
 }
 
+/** A new event: a Matrix login for the organiser, who is invited to the event's room. */
+export interface CreatedEvent {
+	userId: string;
+	accessToken: string;
+	deviceId: string;
+	roomId: string;
+}
+
 export const api = {
 	config: () => get<InstanceConfig>('/config'),
 	root: () => get<Root>('/'),
 	user: (username: string) => get<User>(`/users/${encodeURIComponent(username)}`),
-	createUser: (user: { username: string; displayName: string }) => post<User>('/users', user)
+	createUser: (user: { username: string; displayName: string }) => post<User>('/users', user),
+	createEvent: (event: { title: string; displayName: string; encrypted: boolean }) =>
+		post<CreatedEvent>('/events', event)
 };

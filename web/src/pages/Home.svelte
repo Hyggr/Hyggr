@@ -8,9 +8,15 @@
 	import Title from '../components/title.svelte';
 	import SpinWheel from '../components/spinWheel.svelte';
 	import Poll from '../components/poll.svelte';
+	import { matrix } from '../lib/matrix.svelte.ts';
 	// $state makes these reactive: the page updates when they change.
 	let config = $state<InstanceConfig | null>(null);
 	let error = $state('');
+
+	// An event is past once its date has gone by. Without a date it's upcoming.
+	const isPast = (date: string | null) => !!date && new Date(date).getTime() < Date.now();
+	let upcoming = $derived(matrix.events.filter((e) => !isPast(e.date)));
+	let past = $derived(matrix.events.filter((e) => isPast(e.date)));
 
 	onMount(async () => {
 		try {
@@ -26,9 +32,14 @@
 	<div class="flex w-160 flex-col items-center gap-4 pb-100">
 		<Title title="Plan Your Events" size="ExtraLarge" />
 		<SearchField showSearchIcon={true} />
-		<EventList title="Your events" />
-		<EventList title="Invited to events" />
-		<EventList title="Past events" />
+		{#if matrix.status === 'starting'}
+			<p>Loading your events…</p>
+		{:else if matrix.status === 'offline'}
+			<p>Can't reach the homeserver. Trying again…</p>
+		{/if}
+		<EventList title="Your events" events={upcoming} />
+		<EventList title="Invited to events" events={matrix.invites} />
+		<EventList title="Past events" events={past} />
 
 		<!--add color to button-->
 		<Button
