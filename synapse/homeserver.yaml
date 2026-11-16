@@ -32,6 +32,19 @@ suppress_key_server_warning: true
 # Invites carry a little of the room's state, so you can see what you're invited
 # to before joining. Include the Hyggr event details, which is how the web app
 # tells an event invite from any other room.
+# Synapse allows only a few logins per address every few minutes. In
+# development everyone (the Go server's bot, the web app, tests) logs in from
+# 127.0.0.1, so that runs out quickly. Development only.
+rc_login:
+  address:
+    per_second: 10
+    burst_count: 100
+  account:
+    per_second: 10
+    burst_count: 100
+  failed_attempts:
+    per_second: 10
+    burst_count: 100
 room_prejoin_state:
   additional_event_types:
     - hyggr.event
