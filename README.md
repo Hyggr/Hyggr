@@ -42,6 +42,7 @@ Run `mise tasks` to see them all.
 | Command | What it does |
 |---|---|
 | `mise run up` / `mise run down` | Start or stop the containers (data is kept). Uses Podman if installed, otherwise Docker. |
+| `mise run reset` | Delete all data (both databases, Synapse's accounts and rooms) and start the containers fresh. Asks first. |
 | `mise run dev` | Run the Go server and the web app together |
 | `mise run test` | Run the Go server's tests |
 | `mise run check` | Check the Go and Svelte code for mistakes |

@@ -57,3 +57,19 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 		slog.Error("writing response", "err", err)
 	}
 }
+
+// decodeJSON reads a JSON body of at most 1 MiB into dst, writing a 400 if it
+// is malformed or has fields dst does not know.
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return false
+	}
+	return true
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}

@@ -24,7 +24,8 @@
 		"vite": "^8.3.4"
 	},
 	"dependencies": {
-		"@iconify-svelte/akar-icons": "^1.0.2"
+		"@iconify-svelte/akar-icons": "^1.0.2",
+		"matrix-js-sdk": "^45.1.0"
 	},
 	"engines": {
 		"node": ">=24"

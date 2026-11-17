@@ -2,5 +2,9 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
 import './app.css';
+import { resume } from './lib/matrix.svelte.ts';
 
 mount(App, { target: document.getElementById('app')! });
+
+// Signed in on an earlier visit: start syncing with Synapse again.
+resume().catch((e) => console.error("Couldn't resume the Matrix session:", e));
