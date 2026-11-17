@@ -5,10 +5,15 @@
 	import Location from '@iconify-svelte/akar-icons/location';
 	import Send from '@iconify-svelte/akar-icons/send';
 	import { tick } from 'svelte';
-	import RSVPBadge from '../components/RSVPBadge.svelte';
+	import Button from '../components/button.svelte';
+	import ChatMessage from '../components/chatMessage.svelte';
+	import ErrorMessage from '../components/errorMessage.svelte';
+	import InputField from '../components/inputField.svelte';
+	import PinnedMessages from '../components/pinnedMessages.svelte';
+	import RSVPBadge, { RSVP_LABELS } from '../components/RSVPBadge.svelte';
+	import RsvpPicker from '../components/rsvpPicker.svelte';
 	import Title from '../components/title.svelte';
 	import {
-		ANSWERS,
 		answer,
 		loadOlder,
 		openEventRoom,
@@ -20,7 +25,7 @@
 		type Answer,
 		type EventRoom
 	} from '../lib/eventRoom.svelte.ts';
-	import { formatDate, formatTime } from '../lib/format.ts';
+	import { formatDate } from '../lib/format.ts';
 	import { joinEvent, matrix } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 
@@ -40,17 +45,6 @@
 		room = opened.room;
 		return opened.close;
 	});
-
-	const labels: Record<Answer, string> = { going: 'Going', maybe: 'Maybe', 'cant-go': "Can't Go" };
-	// Outlined buttons per answer; the chosen one is filled.
-	const answerStyles: Record<Answer, { idle: string; chosen: string }> = {
-		going: { idle: 'border-going text-going', chosen: 'border-going bg-going text-on-accent' },
-		maybe: { idle: 'border-maybe text-maybe', chosen: 'border-maybe bg-maybe text-on-accent' },
-		'cant-go': {
-			idle: 'border-cant-go text-cant-go',
-			chosen: 'border-cant-go bg-cant-go text-on-accent'
-		}
-	};
 
 	let expanded = $state(false);
 	let draft = $state('');
@@ -191,8 +185,8 @@
 	{:else}
 		<!-- Event summary. Tap to see the description and who's coming. -->
 		<section
-			class={'flex flex-col gap-2 overflow-y-auto rounded-xl bg-surface ' +
-				(expanded ? 'min-h-0 flex-[3] px-3 pb-3' : 'shrink-0 p-3')}
+			class={'flex shrink-0 flex-col gap-2 rounded-xl bg-surface ' +
+				(expanded ? 'px-3 pb-3' : 'p-3')}
 		>
 			{#if expanded}
 				<div class="relative -mx-3 mb-1 shrink-0">
@@ -203,7 +197,7 @@
 					{/if}
 					{#if room.canChangePicture}
 						<label
-							class="absolute right-2 bottom-2 cursor-pointer rounded-lg bg-surface/90 px-3 py-1 text-sm font-semibold shadow focus-within:outline-2 focus-within:outline-accent-primary"
+							class="absolute right-2 bottom-2 cursor-pointer rounded-lg border border-default bg-surface/90 px-3 py-1 text-sm font-semibold focus-within:outline-2 focus-within:outline-accent-primary"
 						>
 							{picture ? 'Change picture' : 'Add a picture'}
 							<input
@@ -258,13 +252,9 @@
 			</div>
 
 			{#if room.membership === 'invite'}
-				<button
-					onclick={join}
-					disabled={busy}
-					class="mt-2 rounded-lg bg-accent-primary py-2 font-bold text-on-accent disabled:opacity-60"
-				>
-					Join event
-				</button>
+				<div class="mt-2 flex justify-center">
+					<Button name="Join event" onClick={join} disabled={busy} />
+				</div>
 			{:else if expanded}
 				<div class="mt-2 flex flex-col gap-3 rounded-xl border border-default bg-subtle p-2">
 					{#if room.rsvps.length}
@@ -272,7 +262,7 @@
 							{#each room.rsvps as r (r.userId)}
 								<li>
 									{r.name}{r.userId === room.myRsvp?.userId ? ' (You)' : ''}
-									is {labels[r.status]}
+									is {RSVP_LABELS[r.status]}
 									{#if r.outdated}<span class="text-sm italic">(before the plan changed)</span>{/if}
 								</li>
 							{/each}
@@ -280,34 +270,22 @@
 					{:else}
 						<p class="px-2 pt-2 text-secondary">Nobody has answered yet.</p>
 					{/if}
-					<div class="grid grid-cols-3 gap-2" role="group" aria-label="Your answer">
-						{#each ANSWERS as a (a)}
-							{@const chosen = room.myRsvp?.status === a}
-							<button
-								onclick={() => choose(a)}
-								disabled={busy}
-								aria-pressed={chosen}
-								class={'rounded-lg border-2 py-2 font-bold disabled:opacity-60 ' +
-									(chosen ? answerStyles[a].chosen : answerStyles[a].idle)}
-							>
-								{labels[a]}
-							</button>
-						{/each}
-					</div>
+					<RsvpPicker selected={room.myRsvp?.status ?? null} onChoose={choose} disabled={busy} />
 				</div>
 				{#if details.description}
 					<p class="px-4 pt-2 whitespace-pre-line">{details.description}</p>
 				{/if}
 				<form onsubmit={saveName} class="flex flex-col gap-2 px-2 pt-2">
-					<label for="your-name" class="font-bold">Your name</label>
-					<input
+					<InputField
+						label="Your name"
+						bold
 						id="your-name"
 						bind:value={name}
 						onblur={() => saveName()}
 						oninput={() => (nameSaved = false)}
-						maxlength="80"
+						maxlength={80}
 						autocomplete="nickname"
-						class="w-1/2 min-w-40 rounded-lg border border-default bg-subtle px-3 py-2 focus:outline-2 focus:outline-accent-primary"
+						class="w-1/2 min-w-40"
 					/>
 					{#if nameSaved}
 						<span class="text-sm text-going">Saved. Your name is changed in all your events.</span>
@@ -318,28 +296,14 @@
 			{/if}
 		</section>
 
-		{#if error}
-			<p role="alert" class="rounded-lg bg-cant-go/10 px-3 py-2 text-sm text-cant-go">{error}</p>
-		{/if}
+		<ErrorMessage message={error} />
 
 		{#if room.membership === 'join'}
 			<!-- Chat -->
 			<section
-				class={'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-default bg-surface ' +
-					(expanded ? 'min-h-36' : '')}
+				class="flex min-h-64 flex-1 flex-col overflow-hidden rounded-xl border border-default bg-surface"
 			>
-				{#if room.pinned.length}
-					<div class="flex items-center gap-4 border-b border-default bg-subtle px-4 py-3 text-sm">
-						<span aria-hidden="true">📍</span>
-						<div class="flex min-w-0 flex-col gap-1">
-							<span class="font-bold">
-								{room.pinned.length}
-								{room.pinned.length === 1 ? 'pinned message' : 'pinned messages'}
-							</span>
-							<span class="truncate">{room.pinned[0].senderName}: {room.pinned[0].body}</span>
-						</div>
-					</div>
-				{/if}
+				<PinnedMessages pinned={room.pinned} />
 
 				<ol
 					bind:this={chat}
@@ -355,29 +319,11 @@
 						<li class="text-center text-secondary">No messages yet. Say hi!</li>
 					{/if}
 					{#each messages as message, i (message.id)}
-						<li class={'flex flex-col ' + (message.own ? 'items-end' : 'items-start')}>
-							{#if showSender(i)}
-								<span class="mt-3 mb-1 font-bold">{message.senderName}</span>
-							{/if}
-							<p
-								title={formatTime(message.ts)}
-								class={'max-w-[80%] rounded-lg px-4 py-2 font-semibold break-words whitespace-pre-line ' +
-									(message.own
-										? 'bg-accent-primary text-on-accent'
-										: 'border border-default bg-canvas text-primary') +
-									(message.state === 'sending' ? ' opacity-60' : '')}
-							>
-								{message.body}
-							</p>
-							{#if message.state === 'failed'}
-								<button
-									onclick={() => run(() => resendMessage(roomId, message.id))}
-									class="mt-1 text-xs text-cant-go underline"
-								>
-									Not sent. Tap to retry
-								</button>
-							{/if}
-						</li>
+						<ChatMessage
+							{message}
+							showSender={showSender(i)}
+							onRetry={() => run(() => resendMessage(roomId, message.id))}
+						/>
 					{/each}
 				</ol>
 

@@ -1,17 +1,26 @@
 <script lang="ts" module>
 	export type RSVPStatus = 'going' | 'maybe' | 'cant-go' | 'went' | 'didnt-go';
+
+	/** How each answer is written, shared by the badge, the picker and lists. */
+	export const RSVP_LABELS: Record<RSVPStatus, string> = {
+		going: 'Going',
+		maybe: 'Maybe',
+		'cant-go': "Can't Go",
+		went: 'Went',
+		'didnt-go': "Didn't go"
+	};
 </script>
 
 <script lang="ts">
 	let { status }: { status: RSVPStatus } = $props();
 
 	const variants: Record<RSVPStatus, { label: string; bg: string }> = {
-		going: { label: 'Going', bg: 'bg-going' },
-		maybe: { label: 'Maybe', bg: 'bg-maybe' },
-		'cant-go': { label: "Can't Go", bg: 'bg-cant-go' },
+		going: { label: RSVP_LABELS.going, bg: 'bg-going' },
+		maybe: { label: RSVP_LABELS.maybe, bg: 'bg-maybe' },
+		'cant-go': { label: RSVP_LABELS['cant-go'], bg: 'bg-cant-go' },
 		// Past events stay neutral
-		went: { label: 'Went', bg: 'bg-ink-300' },
-		'didnt-go': { label: "Didn't go", bg: 'bg-ink-300' }
+		went: { label: RSVP_LABELS.went, bg: 'bg-ink-300' },
+		'didnt-go': { label: RSVP_LABELS['didnt-go'], bg: 'bg-ink-300' }
 	};
 
 	let variant = $derived(variants[status]);
