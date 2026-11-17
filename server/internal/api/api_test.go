@@ -16,6 +16,7 @@ func TestConfig(t *testing.T) {
 			PublicURL:  "https://example.org",
 		},
 		nil,
+		nil,
 	)
 	rec := httptest.NewRecorder()
 	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/config", nil))
@@ -33,7 +34,7 @@ func TestConfig(t *testing.T) {
 }
 
 func TestUnknownRoute(t *testing.T) {
-	s := New(config.Config{ServerName: "example.org"}, nil)
+	s := New(config.Config{ServerName: "example.org"}, nil, nil)
 	rec := httptest.NewRecorder()
 	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/nope", nil))
 	if rec.Code != http.StatusNotFound {

@@ -59,6 +59,7 @@ server/
   cmd/hyggr/main.go       starts the server
   internal/config/        settings from environment variables
   internal/api/           the /api routes
+  internal/matrix/        talking to Synapse: accounts and the bot that creates event rooms
 
 web/
   vite.config.ts          dev server and forwarding to /api and /_matrix
@@ -85,3 +86,5 @@ The server reads these environment variables. The defaults work with `compose.ym
 | `HYGGR_PUBLIC_URL` | `http://localhost:5173` |
 | `HYGGR_HOMESERVER_URL` | `http://127.0.0.1:8008` |
 | `HYGGR_DATABASE_URL` | `postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable` |
+| `HYGGR_SHARED_SECRET` | `hyggr-dev-secret` (must match `registration_shared_secret` in `synapse/homeserver.yaml`) |
+| `HYGGR_BOT_USERNAME` | `hyggrbot` |

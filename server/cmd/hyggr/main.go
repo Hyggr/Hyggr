@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Hyggr/Hyggr/server/internal/api"
 	"github.com/Hyggr/Hyggr/server/internal/config"
+	"github.com/Hyggr/Hyggr/server/internal/matrix"
 	"github.com/Hyggr/Hyggr/server/internal/store"
 )
 
@@ -44,9 +46,15 @@ func run() error {
 
 	defer db.Close()
 
+	bot, err := startBot(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	slog.Info("bot logged in", "user_id", bot.UserID)
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           api.New(cfg, db),
+		Handler:           api.New(cfg, db, bot),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -69,4 +77,30 @@ func run() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// startBot logs the bot in. Synapse takes a few seconds to start after
+// `mise run up`, so connection errors are retried for a while.
+func startBot(ctx context.Context, cfg config.Config) (*matrix.Bot, error) {
+	client := matrix.NewClient(cfg.HomeserverURL, cfg.SharedSecret)
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		bot, err := matrix.NewBot(ctx, client, cfg.BotUsername)
+		var mxErr *matrix.Error
+		switch {
+		case err == nil:
+			return bot, nil
+		case errors.As(err, &mxErr):
+			// Synapse answered but refused, e.g. a wrong shared secret: waiting won't help.
+			return nil, fmt.Errorf("logging in the bot: %w", err)
+		case time.Now().After(deadline):
+			return nil, fmt.Errorf("no answer from Synapse at %s (is it running? `mise run up`): %w", cfg.HomeserverURL, err)
+		}
+		slog.Info("waiting for Synapse", "url", cfg.HomeserverURL, "err", err)
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
 }

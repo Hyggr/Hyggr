@@ -24,6 +24,8 @@ database:
     password: hyggr
     database: synapse
 
-# Nobody can sign up directly. The Go server will create accounts.
+# Nobody can sign up directly. The Go server creates accounts through the
+# admin API, proving it knows this secret (HYGGR_SHARED_SECRET on its side).
 enable_registration: false
+registration_shared_secret: "hyggr-dev-secret"
 suppress_key_server_warning: true
