@@ -14,7 +14,13 @@ import {
 	type Room
 } from 'matrix-js-sdk';
 import type { RSVPStatus } from '../components/RSVPBadge.svelte';
-import { eventDetails, getClient, matrix, type EventDetails } from './matrix.svelte.ts';
+import {
+	eventDetails,
+	getClient,
+	HYGGR_EVENT,
+	matrix,
+	type EventDetails
+} from './matrix.svelte.ts';
 
 /** The state event holding one person's answer. Its state key is their user ID. */
 export const HYGGR_RSVP = 'hyggr.rsvp';
@@ -33,6 +39,7 @@ export interface RsvpContent {
 declare module 'matrix-js-sdk' {
 	interface StateEvents {
 		[HYGGR_RSVP]: RsvpContent;
+		[HYGGR_EVENT]: EventDetails;
 	}
 }
 
@@ -345,4 +352,27 @@ async function fetchPicture(mxc: string, width: number, height: number): Promise
 	});
 	if (!res.ok) throw new Error(`Couldn't load the picture (${res.status})`);
 	return URL.createObjectURL(await res.blob());
+}
+
+/** What an organiser can change about an event. */
+export type DetailsChanges = Partial<
+	Pick<EventDetails, 'title' | 'description' | 'date' | 'endDate' | 'location'>
+>;
+
+/**
+ * Changes the event's details. Moving an already set date or place raises the
+ * version, so earlier answers show as given before the plan changed.
+ */
+export async function updateDetails(roomId: string, changes: DetailsChanges): Promise<void> {
+	const client = getClient();
+	// Read from the server: right after joining, the room's state may not have synced yet.
+	const current = (await client.getStateEvent(roomId, HYGGR_EVENT, '')) as EventDetails;
+	const moved = (['date', 'location'] as const).some(
+		(k) => k in changes && current[k] != null && changes[k] !== current[k]
+	);
+	await client.sendStateEvent(roomId, HYGGR_EVENT, {
+		...current,
+		...changes,
+		version: (current.version ?? 0) + (moved ? 1 : 0)
+	});
 }
