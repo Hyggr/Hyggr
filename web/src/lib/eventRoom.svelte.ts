@@ -1,0 +1,286 @@
+// One event's room, opened on the event page: its details, chat, pinned
+// messages and who's coming, kept up to date as the Matrix client syncs.
+
+import {
+	ClientEvent,
+	Direction,
+	EventStatus,
+	EventType,
+	MsgType,
+	RoomEvent,
+	RoomStateEvent,
+	type MatrixClient,
+	type MatrixEvent,
+	type Room
+} from 'matrix-js-sdk';
+import type { RSVPStatus } from '../components/RSVPBadge.svelte';
+import { eventDetails, getClient, type EventDetails } from './matrix.svelte.ts';
+
+/** The state event holding one person's answer. Its state key is their user ID. */
+export const HYGGR_RSVP = 'hyggr.rsvp';
+
+/** Answers someone can give before the event. */
+export type Answer = Extract<RSVPStatus, 'going' | 'maybe' | 'cant-go'>;
+export const ANSWERS: Answer[] = ['going', 'maybe', 'cant-go'];
+
+/** The content of a "hyggr.rsvp" state event. */
+export interface RsvpContent {
+	status: Answer;
+	/** The event details' version this answer was given for. */
+	version: number;
+}
+
+declare module 'matrix-js-sdk' {
+	interface StateEvents {
+		[HYGGR_RSVP]: RsvpContent;
+	}
+}
+
+export interface ChatMessage {
+	id: string;
+	senderId: string;
+	senderName: string;
+	body: string;
+	ts: number;
+	own: boolean;
+	/** sending: not on the server yet. failed: tap to retry. */
+	state: 'sent' | 'sending' | 'failed';
+}
+
+export interface Rsvp {
+	userId: string;
+	name: string;
+	status: Answer;
+	/** Answered before the date or place last changed. */
+	outdated: boolean;
+}
+
+export interface PinnedMessage {
+	id: string;
+	senderName: string;
+	body: string;
+}
+
+export interface EventRoom {
+	/** loading: waiting for the first sync. missing: not in this room or it isn't an event. */
+	status: 'loading' | 'ready' | 'missing';
+	membership: 'join' | 'invite' | null;
+	details: EventDetails | null;
+	messages: ChatMessage[];
+	pinned: PinnedMessage[];
+	rsvps: Rsvp[];
+	myRsvp: Rsvp | null;
+	/** Older messages can still be fetched from the server. */
+	hasOlder: boolean;
+	loadingOlder: boolean;
+	/** Whether you may change the event's details. */
+	canEdit: boolean;
+}
+
+/**
+ * Follows the room with this ID. Returns the reactive state and a function
+ * that stops following it. Call it again after the client (re)starts.
+ */
+export function openEventRoom(roomId: string): { room: EventRoom; close: () => void } {
+	const state = $state<EventRoom>({
+		status: 'loading',
+		membership: null,
+		details: null,
+		messages: [],
+		pinned: [],
+		rsvps: [],
+		myRsvp: null,
+		hasOlder: false,
+		loadingOlder: false,
+		canEdit: false
+	});
+
+	let client: MatrixClient;
+	try {
+		client = getClient();
+	} catch {
+		return { room: state, close: () => {} };
+	}
+
+	// Pinned events not in the loaded timeline, fetched once each.
+	const fetchedPins = new Map<string, PinnedMessage | null>();
+
+	const update = () => {
+		const room = client.getRoom(roomId);
+		const details = room && eventDetails(room);
+		const membership = room?.getMyMembership();
+		if (!room || !details || (membership !== 'join' && membership !== 'invite')) {
+			// Before the first sync finishes the room just isn't known yet.
+			state.status = client.isInitialSyncComplete() ? 'missing' : 'loading';
+			return;
+		}
+		state.status = 'ready';
+		state.membership = membership;
+		state.details = details;
+		state.canEdit = room.currentState.maySendStateEvent('hyggr.event', client.getSafeUserId());
+		state.rsvps = rsvps(room, details);
+		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
+		if (membership !== 'join') return;
+		state.messages = room
+			.getLiveTimeline()
+			.getEvents()
+			.map((ev) => toMessage(client, ev))
+			.filter((m) => m !== null);
+		state.hasOlder = room.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
+		state.pinned = pinned(room);
+	};
+
+	function pinned(room: Room): PinnedMessage[] {
+		const ids: unknown = room.currentState
+			.getStateEvents(EventType.RoomPinnedEvents, '')
+			?.getContent().pinned;
+		if (!Array.isArray(ids)) return [];
+		const out: PinnedMessage[] = [];
+		// Newest pin first, like Element.
+		for (const id of ids.filter((x) => typeof x === 'string').reverse()) {
+			const ev = room.findEventById(id);
+			const msg = ev ? toMessage(client, ev) : fetchedPins.get(id);
+			if (msg) out.push({ id, senderName: msg.senderName, body: msg.body });
+			else if (!fetchedPins.has(id)) fetchPin(room, id);
+		}
+		return out;
+	}
+
+	function fetchPin(room: Room, id: string) {
+		fetchedPins.set(id, null);
+		client
+			.fetchRoomEvent(roomId, id)
+			.then((raw) => {
+				const content = raw.content as { body?: unknown } | undefined;
+				if (typeof content?.body !== 'string' || !raw.sender) return;
+				fetchedPins.set(id, {
+					id,
+					senderName: room.getMember(raw.sender)?.name ?? raw.sender,
+					body: content.body
+				});
+				update();
+			})
+			.catch(() => {
+				// Redacted or not visible to us: leave it out.
+			});
+	}
+
+	const onTimeline = (_ev: MatrixEvent, room: Room | undefined) => {
+		if (room?.roomId === roomId) update();
+	};
+	const onMembership = (room: Room) => {
+		if (room.roomId === roomId) update();
+	};
+	const onState = (ev: MatrixEvent) => {
+		if (ev.getRoomId() === roomId) update();
+	};
+
+	client.on(RoomEvent.Timeline, onTimeline);
+	client.on(RoomEvent.LocalEchoUpdated, onTimeline);
+	client.on(RoomEvent.Redaction, onTimeline);
+	client.on(RoomEvent.MyMembership, onMembership);
+	client.on(RoomStateEvent.Events, onState);
+	client.on(ClientEvent.Room, update);
+	client.on(ClientEvent.Sync, update);
+	update();
+
+	return {
+		room: state,
+		close: () => {
+			client.off(RoomEvent.Timeline, onTimeline);
+			client.off(RoomEvent.LocalEchoUpdated, onTimeline);
+			client.off(RoomEvent.Redaction, onTimeline);
+			client.off(RoomEvent.MyMembership, onMembership);
+			client.off(RoomStateEvent.Events, onState);
+			client.off(ClientEvent.Room, update);
+			client.off(ClientEvent.Sync, update);
+		}
+	};
+}
+
+function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
+	if (ev.isRedacted()) return null;
+	const type = ev.getType();
+	let body: string;
+	if (type === EventType.RoomMessage) {
+		const content = ev.getContent();
+		if (typeof content.body !== 'string') return null;
+		body = content.msgtype === MsgType.Emote ? `* ${content.body}` : content.body;
+	} else if (type === EventType.RoomMessageEncrypted || ev.isDecryptionFailure()) {
+		// The web app doesn't set up end-to-end encryption yet.
+		body = '🔒 Encrypted message';
+	} else {
+		return null;
+	}
+	const senderId = ev.getSender() ?? '';
+	return {
+		id: ev.getId() ?? ev.getTxnId() ?? '',
+		senderId,
+		senderName: ev.sender?.name ?? senderId,
+		body,
+		ts: ev.getTs(),
+		own: senderId === client.getUserId(),
+		state:
+			ev.status === EventStatus.NOT_SENT
+				? 'failed'
+				: ev.status && ev.status !== EventStatus.SENT
+					? 'sending'
+					: 'sent'
+	};
+}
+
+function rsvps(room: Room, details: EventDetails): Rsvp[] {
+	const out: Rsvp[] = [];
+	for (const ev of room.currentState.getStateEvents(HYGGR_RSVP)) {
+		const userId = ev.getStateKey();
+		const content = ev.getContent() as Partial<RsvpContent>;
+		// Only count answers from people still in the event.
+		if (!userId || room.getMember(userId)?.membership !== 'join') continue;
+		if (!content.status || !ANSWERS.includes(content.status)) continue;
+		out.push({
+			userId,
+			name: room.getMember(userId)?.name ?? userId,
+			status: content.status,
+			outdated: (content.version ?? 0) < (details.version ?? 0)
+		});
+	}
+	out.sort(
+		(a, b) => ANSWERS.indexOf(a.status) - ANSWERS.indexOf(b.status) || a.name.localeCompare(b.name)
+	);
+	return out;
+}
+
+/** Sends a chat message. It shows up straight away as "sending". */
+export async function sendMessage(roomId: string, body: string): Promise<void> {
+	await getClient().sendTextMessage(roomId, body);
+}
+
+/** Tries again to send a message that failed. */
+export async function resendMessage(roomId: string, id: string): Promise<void> {
+	const client = getClient();
+	const ev = client
+		.getRoom(roomId)
+		?.getPendingEvents()
+		.find((e) => e.getId() === id || e.getTxnId() === id);
+	const room = client.getRoom(roomId);
+	if (ev && room) await client.resendEvent(ev, room);
+}
+
+/** Sets your answer for the event's current version. */
+export async function answer(roomId: string, status: Answer, version: number): Promise<void> {
+	const client = getClient();
+	await client.sendStateEvent(roomId, HYGGR_RSVP, { status, version }, client.getSafeUserId());
+}
+
+/** Loads a page of older messages. */
+export async function loadOlder(room: EventRoom, roomId: string): Promise<void> {
+	const client = getClient();
+	const r = client.getRoom(roomId);
+	if (!r || room.loadingOlder) return;
+	room.loadingOlder = true;
+	try {
+		await client.scrollback(r, 30);
+	} finally {
+		room.loadingOlder = false;
+	}
+}
