@@ -185,8 +185,8 @@
 	{:else}
 		<!-- Event summary. Tap to see the description and who's coming. -->
 		<section
-			class={'flex flex-col gap-2 overflow-y-auto rounded-xl bg-surface ' +
-				(expanded ? 'min-h-0 flex-[3] px-3 pb-3' : 'shrink-0 p-3')}
+			class={'flex shrink-0 flex-col gap-2 rounded-xl bg-surface ' +
+				(expanded ? 'px-3 pb-3' : 'p-3')}
 		>
 			{#if expanded}
 				<div class="relative -mx-3 mb-1 shrink-0">
@@ -301,8 +301,7 @@
 		{#if room.membership === 'join'}
 			<!-- Chat -->
 			<section
-				class={'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-default bg-surface ' +
-					(expanded ? 'min-h-36' : '')}
+				class="flex min-h-64 flex-1 flex-col overflow-hidden rounded-xl border border-default bg-surface"
 			>
 				<PinnedMessages pinned={room.pinned} />
 
