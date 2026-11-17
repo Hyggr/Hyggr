@@ -1,0 +1,47 @@
+# Synapse settings for production (compose.prod.yml). A template: start-prod.sh
+# fills in the __PLACEHOLDERS__ from .env and writes the result to
+# /data/homeserver.yaml in the container. Keep it in step with homeserver.yaml.
+server_name: "__SERVER_NAME__"
+public_baseurl: "__PUBLIC_URL__/"
+report_stats: false
+
+# Serve /.well-known/matrix/server, so other homeservers find this one on port
+# 443 (through Caddy) instead of 8448.
+serve_server_wellknown: true
+
+pid_file: /data/homeserver.pid
+signing_key_path: /data/signing.key
+media_store_path: /data/media_store
+max_upload_size: 50M
+
+listeners:
+  - port: 8008
+    type: http
+    tls: false
+    x_forwarded: true
+    bind_addresses: ["0.0.0.0"]
+    resources:
+      - names: [client, federation]
+
+database:
+  name: psycopg2
+  args:
+    host: postgres
+    user: hyggr
+    password: "__POSTGRES_PASSWORD__"
+    database: synapse
+    cp_min: 5
+    cp_max: 10
+
+# Nobody can sign up directly. The Go server creates accounts through the
+# admin API, proving it knows this secret (HYGGR_SHARED_SECRET on its side).
+enable_registration: false
+registration_shared_secret_path: /data/shared_secret
+suppress_key_server_warning: true
+
+# Invites carry a little of the room's state, so you can see what you're invited
+# to before joining. Include the Hyggr event details, which is how the web app
+# tells an event invite from any other room.
+room_prejoin_state:
+  additional_event_types:
+    - hyggr.event
