@@ -2,7 +2,7 @@
 node_modules/
 web/dist/
 web/.vscode/
-
+web/FigmaDesigns/
 # Go server
 server/hyggr
 

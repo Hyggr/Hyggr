@@ -1,28 +1,15 @@
 <script lang="ts">
 	import ChevronDown from '@iconify-svelte/akar-icons/chevron-down';
 	import ChevronUp from '@iconify-svelte/akar-icons/chevron-up';
+	import { eventPath, formatDate } from '../lib/format.ts';
 	import type { EventSummary } from '../lib/matrix.svelte.ts';
+	import { navigate } from '../lib/router.svelte.ts';
 	import EventCard from './eventCard.svelte';
 	import TextField from './textField.svelte';
 
 	let { title, events }: { title: string; events: EventSummary[] } = $props();
 
 	let closed = $state(false);
-
-	// "Fri, 6 November at 19:00". The date is whatever the organiser set, so it
-	// might not be a date we can read.
-	function formatDate(date: string | null): string {
-		if (!date) return 'Date not decided yet';
-		const d = new Date(date);
-		if (Number.isNaN(d.getTime())) return date;
-		return d.toLocaleString(undefined, {
-			weekday: 'short',
-			day: 'numeric',
-			month: 'long',
-			hour: '2-digit',
-			minute: '2-digit'
-		});
-	}
 </script>
 
 <div class="flex w-full flex-row justify-between">
@@ -45,7 +32,16 @@
 <div class="flex w-full flex-col gap-2 self-start">
 	{#if !closed}
 		{#each events as event (event.roomId)}
-			<EventCard title={event.title} date={formatDate(event.date)} />
+			<a
+				href={eventPath(event.roomId)}
+				onclick={(e) => {
+					e.preventDefault();
+					navigate(eventPath(event.roomId));
+				}}
+				class="rounded-2xl"
+			>
+				<EventCard title={event.title} date={formatDate(event.date)} />
+			</a>
 		{/each}
 	{/if}
 </div>
