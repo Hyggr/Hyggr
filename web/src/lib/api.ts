@@ -30,6 +30,11 @@ export interface Root {
 	res: string;
 }
 
+/** The room an invite link leads to. */
+export interface Invite {
+	roomId: string;
+}
+
 /**
  * A new event's room and its organiser, who is invited to it. accessToken and
  * deviceId are a login for the name-only account the server made, and are only
@@ -67,5 +72,7 @@ export const api = {
 	 * Without one, the server makes a name-only account from displayName.
 	 */
 	createEvent: (event: Event, accessToken?: string) =>
-		post<CreatedEvent>('/events', event, accessToken)
+		post<CreatedEvent>('/events', event, accessToken),
+	/** Looks up the room an invite link's token leads to. */
+	lookupInvite: (token: string) => get<Invite>(`/invites/${encodeURIComponent(token)}`)
 };

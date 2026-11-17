@@ -32,6 +32,7 @@ func New(cfg config.Config, db *store.Store, bot *matrix.Bot) *Server {
 	s.mux.HandleFunc("GET /api/{$}", s.root)
 	s.registerUserRoutes()
 	s.registerEventRoutes()
+	s.registerInviteRoutes()
 	return s
 }
 
