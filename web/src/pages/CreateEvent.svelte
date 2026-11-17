@@ -117,7 +117,7 @@
 	}
 
 	const inputClass =
-		'w-full rounded-xl border border-default bg-subtle px-3 py-2 text-2xl focus:outline-2 focus:outline-accent-primary disabled:opacity-60';
+		'w-full rounded-xl border border-default bg-subtle px-3 py-2 text-lg focus:outline-2 focus:outline-accent-primary disabled:opacity-60';
 </script>
 
 <div class="justify-items-center">
@@ -125,7 +125,7 @@
 		<Title title="Create an event" size="ExtraLarge" />
 
 		<label class="flex flex-col gap-2">
-			<span class="text-xl">What's happening?</span>
+			<span class="text-lg">What's happening?</span>
 			<input
 				bind:value={title}
 				oninput={() => (error = '')}
@@ -137,7 +137,7 @@
 		</label>
 
 		<label class="flex flex-col gap-2">
-			<span class="text-xl">Your name</span>
+			<span class="text-lg">Your name</span>
 			<input
 				bind:value={displayName}
 				oninput={() => {
@@ -151,25 +151,14 @@
 				class={inputClass}
 			/>
 			{#if session.matrix}
-				<span class="text-sm text-secondary">Changing it changes your name in all your events.</span
+				<span class="text-sm text-secondary">Changing it changes your name in all your events</span
 				>
 			{/if}
 		</label>
 
-		<label class="flex flex-col gap-2">
-			<span class="text-xl">Description</span>
-			<textarea
-				bind:value={description}
-				disabled={creating}
-				maxlength="2000"
-				rows="4"
-				placeholder="What should people know or bring?"
-				class={inputClass + ' resize-y text-xl'}></textarea>
-		</label>
-
 		<div class="flex flex-wrap gap-4">
 			<label class="flex min-w-40 flex-1 flex-col gap-2">
-				<span class="text-xl">Date</span>
+				<span class="text-lg">Date</span>
 				<input
 					type="date"
 					bind:value={date}
@@ -179,7 +168,7 @@
 				/>
 			</label>
 			<label class="flex min-w-32 flex-1 flex-col gap-2">
-				<span class="text-xl">Time</span>
+				<span class="text-lg">Time</span>
 				<input
 					type="time"
 					bind:value={time}
@@ -192,7 +181,7 @@
 		<span class="-mt-3 text-sm text-secondary">Leave both empty if it isn't decided yet.</span>
 
 		<label class="flex flex-col gap-2">
-			<span class="text-xl">Where?</span>
+			<span class="text-lg">Where?</span>
 			<input
 				bind:value={location}
 				disabled={creating}
@@ -204,7 +193,7 @@
 		</label>
 
 		<div class="flex flex-col gap-2">
-			<label for="event-picture" class="text-xl">Picture</label>
+			<label for="event-picture" class="text-lg">Picture</label>
 			<input
 				id="event-picture"
 				type="file"
@@ -214,7 +203,7 @@
 					image = e.currentTarget.files?.[0] ?? null;
 					error = '';
 				}}
-				class="text-secondary file:mr-3 file:rounded-xl file:border-0 file:bg-accent-primary file:px-4 file:py-2 file:text-on-accent"
+				class="text-sm text-secondary file:mr-3 file:rounded-xl file:border-0 file:bg-accent-primary file:px-4 file:py-2 file:text-on-accent"
 			/>
 			{#if preview}
 				<img src={preview} alt="" class="h-40 w-full rounded-xl object-cover" />
@@ -232,6 +221,17 @@
 				</button>
 			{/if}
 		</div>
+
+		<label class="flex flex-col gap-2">
+			<span class="text-lg">Description</span>
+			<textarea
+				bind:value={description}
+				disabled={creating}
+				maxlength="2000"
+				rows="4"
+				placeholder="What should people know or bring?"
+				class={inputClass + ' resize-y'}></textarea>
+		</label>
 
 		{#if error}
 			<p role="alert" class="rounded-lg bg-cant-go/10 px-3 py-2 text-cant-go">{error}</p>
