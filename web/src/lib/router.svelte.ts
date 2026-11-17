@@ -7,8 +7,10 @@ window.addEventListener('popstate', () => {
 	route.path = window.location.pathname;
 });
 
-export function navigate(path: string) {
+/** With `replace`, the current history entry is replaced, so Back skips it. */
+export function navigate(path: string, { replace = false } = {}) {
 	if (path === route.path) return;
-	history.pushState({}, '', path);
+	if (replace) history.replaceState({}, '', path);
+	else history.pushState({}, '', path);
 	route.path = path;
 }

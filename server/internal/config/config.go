@@ -6,6 +6,12 @@ import (
 	"os"
 )
 
+type Event struct {
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	DisplayName string `json:"displayName"`
+}
+
 type Config struct {
 	// Addr is where the HTTP server listens. Loopback only: the public origin is
 	// Vite's dev proxy or Caddy in production.

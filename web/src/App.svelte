@@ -1,13 +1,20 @@
 <script lang="ts">
 	import './app.css';
 	import CreateEvent from './pages/CreateEvent.svelte';
-	import { route } from './lib/router.svelte.ts';
+	import { navigate, route } from './lib/router.svelte.ts';
+	import { session } from './lib/session.svelte.ts';
 	import Header from './components/header.svelte';
 	import Invitation from './pages/Invitation.svelte';
 	import Login from './pages/Login.svelte';
 	import Register from './pages/Register.svelte';
 	import Home from './pages/Home.svelte';
 	import EventPage from './pages/EventPage.svelte';
+
+	// /home is only for logged-in users: send everyone else to the login page.
+	// Also runs when someone logs out while on /home.
+	$effect(() => {
+		if (route.path === '/home' && !session.matrix) navigate('/', { replace: true });
+	});
 </script>
 
 <Header />

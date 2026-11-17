@@ -49,6 +49,13 @@ export interface CreatedUser {
 	deviceId: string;
 }
 
+export interface Event {
+	title: string;
+	description?: string;
+	displayName?: string;
+	encrypted: boolean;
+}
+
 export const api = {
 	config: () => get<InstanceConfig>('/config'),
 	root: () => get<Root>('/'),
@@ -59,8 +66,6 @@ export const api = {
 	 * Creates an event. Signed in, pass your access token and the event is yours.
 	 * Without one, the server makes a name-only account from displayName.
 	 */
-	createEvent: (
-		event: { title: string; displayName?: string; encrypted: boolean },
-		accessToken?: string
-	) => post<CreatedEvent>('/events', event, accessToken)
+	createEvent: (event: Event, accessToken?: string) =>
+		post<CreatedEvent>('/events', event, accessToken)
 };

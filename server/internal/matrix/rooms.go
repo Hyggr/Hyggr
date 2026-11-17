@@ -1,6 +1,10 @@
 package matrix
 
-import "context"
+import (
+	"context"
+
+	"github.com/Hyggr/Hyggr/server/internal/config"
+)
 
 // OrganizerLevel is the power level needed to change an event's details,
 // invite and remove people. The organiser who creates an event gets 100, so
@@ -26,10 +30,10 @@ type EventDetails struct {
 // CreateEventRoom creates the Matrix room for a new event and invites the
 // organiser, who then joins it from their own client. With encrypted, the
 // room's messages are end-to-end encrypted; Matrix can't turn that off later.
-func (b *Bot) CreateEventRoom(ctx context.Context, title, organizer string, encrypted bool) (roomID string, err error) {
+func (b *Bot) CreateEventRoom(ctx context.Context, event config.Event, organizer string, encrypted bool) (roomID string, err error) {
 	initialState := []map[string]any{
 		{"type": "m.room.guest_access", "state_key": "", "content": map[string]string{"guest_access": "forbidden"}},
-		{"type": "hyggr.event", "state_key": "", "content": EventDetails{Title: title, Organizer: organizer}},
+		{"type": "hyggr.event", "state_key": "", "content": EventDetails{Title: event.Title, Description: event.Description, Organizer: organizer}},
 	}
 	if encrypted {
 		initialState = append(initialState, map[string]any{
@@ -47,7 +51,7 @@ func (b *Bot) CreateEventRoom(ctx context.Context, title, organizer string, encr
 		// "users" below.
 		"room_version":  "12",
 		"preset":        "private_chat",
-		"name":          title,
+		"name":          event.Title,
 		"invite":        []string{organizer},
 		"initial_state": initialState,
 		"power_level_content_override": map[string]any{

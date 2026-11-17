@@ -79,6 +79,7 @@
 			const created = await api.createEvent(
 				{
 					title: title.trim(),
+					description: description.trim() || undefined,
 					displayName: signedIn ? undefined : name,
 					encrypted: false
 				},
@@ -94,14 +95,14 @@
 			}
 			await joinEvent(created.roomId);
 
-			// The server only takes the title; the rest goes into the room as its
-			// organiser. The event exists by now, so open it even if this fails.
+			// The server takes the title and description; the date, place and picture
+			// go into the room as its organiser. The event exists by now, so open it
+			// even if this fails.
 			try {
-				if (when || location.trim() || description.trim()) {
+				if (when || location.trim()) {
 					await updateDetails(created.roomId, {
 						date: when?.toISOString() ?? null,
-						location: location.trim() || null,
-						description: description.trim()
+						location: location.trim() || null
 					});
 				}
 				if (image) await setPicture(created.roomId, image);
@@ -151,8 +152,7 @@
 				class={inputClass}
 			/>
 			{#if session.matrix}
-				<span class="text-sm text-secondary">Changing it changes your name in all your events</span
-				>
+				<span class="text-sm text-secondary">Changing it changes your name in all your events</span>
 			{/if}
 		</label>
 

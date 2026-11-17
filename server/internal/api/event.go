@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Hyggr/Hyggr/server/internal/config"
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
 )
 
@@ -35,8 +36,7 @@ type createEventResponse struct {
 // Without one, the server makes a name-only account from displayName.
 func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Title       string `json:"title"`
-		DisplayName string `json:"displayName"`
+		config.Event
 		// Encrypted turns on end-to-end encryption for the event's messages.
 		// It can't be turned off later.
 		Encrypted bool `json:"encrypted"`
@@ -46,6 +46,13 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	title, ok := requireText(w, in.Title, "title", 120)
 	if !ok {
+		return
+	}
+	in.Title = title
+	// The description is optional, so it can be empty.
+	in.Description = strings.TrimSpace(in.Description)
+	if utf8.RuneCountInString(in.Description) > 2000 {
+		writeError(w, http.StatusBadRequest, "description must be at most 2000 characters")
 		return
 	}
 
@@ -76,7 +83,7 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 		res.UserID, res.AccessToken, res.DeviceID = organizer.UserID, organizer.AccessToken, organizer.DeviceID
 	}
 
-	roomID, err := s.bot.CreateEventRoom(r.Context(), title, res.UserID, in.Encrypted)
+	roomID, err := s.bot.CreateEventRoom(r.Context(), in.Event, res.UserID, in.Encrypted)
 	if err != nil {
 		slog.Error("creating an event room", "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't create the event on the homeserver")
