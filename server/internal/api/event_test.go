@@ -80,3 +80,57 @@ func TestCreateEventValidation(t *testing.T) {
 		t.Errorf("rooms were created: %+v", syn.Rooms)
 	}
 }
+
+// postAs is post with a Matrix access token, as a signed-in web app sends it.
+func postAs(s *Server, token, path, body string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	s.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestCreateEventSignedIn(t *testing.T) {
+	s, syn := newTestServer(t)
+	first := post(s, "/api/events", `{"title": "Movie night", "displayName": "Alex"}`)
+	var alex createEventResponse
+	if err := json.NewDecoder(first.Body).Decode(&alex); err != nil {
+		t.Fatal(err)
+	}
+	users := len(syn.Users)
+
+	// Signed in, no display name needed: the event is Alex's, with no new account.
+	rec := postAs(s, alex.AccessToken, "/api/events", `{"title": "Board games"}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	var res createEventResponse
+	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
+		t.Fatal(err)
+	}
+	if res.UserID != alex.UserID || res.AccessToken != "" || res.DeviceID != "" {
+		t.Errorf("response = %+v, want only Alex's user ID and the room", res)
+	}
+	if len(syn.Users) != users {
+		t.Errorf("an account was created: %d users, want %d", len(syn.Users), users)
+	}
+	room := syn.Rooms[len(syn.Rooms)-1]
+	if room.ID != res.RoomID || room.Body["name"] != "Board games" {
+		t.Errorf("room = %+v", room)
+	}
+	if invite := room.Body["invite"].([]any); len(invite) != 1 || invite[0] != alex.UserID {
+		t.Errorf("invite = %v, want Alex", invite)
+	}
+}
+
+func TestCreateEventBadToken(t *testing.T) {
+	s, syn := newTestServer(t)
+	rec := postAs(s, "not-a-token", "/api/events", `{"title": "Movie night", "displayName": "Alex"}`)
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("status = %d, want 401", rec.Code)
+	}
+	if len(syn.Rooms) != 0 {
+		t.Errorf("rooms were created: %+v", syn.Rooms)
+	}
+}

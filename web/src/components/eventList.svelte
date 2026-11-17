@@ -1,21 +1,34 @@
 <script lang="ts">
 	import ChevronDown from '@iconify-svelte/akar-icons/chevron-down';
 	import ChevronUp from '@iconify-svelte/akar-icons/chevron-up';
+	import type { EventSummary } from '../lib/matrix.svelte.ts';
 	import EventCard from './eventCard.svelte';
 	import TextField from './textField.svelte';
 
-	let { title }: { title: string } = $props();
+	let { title, events }: { title: string; events: EventSummary[] } = $props();
 
 	let closed = $state(false);
 
-	let amount_of_events = 2;
+	// "Fri, 6 November at 19:00". The date is whatever the organiser set, so it
+	// might not be a date we can read.
+	function formatDate(date: string | null): string {
+		if (!date) return 'Date not decided yet';
+		const d = new Date(date);
+		if (Number.isNaN(d.getTime())) return date;
+		return d.toLocaleString(undefined, {
+			weekday: 'short',
+			day: 'numeric',
+			month: 'long',
+			hour: '2-digit',
+			minute: '2-digit'
+		});
+	}
 </script>
 
 <div class="flex w-full flex-row justify-between">
 	<div class="flex flex-row">
-		<!--TODO: Put counter in text field-->
 		<h1 class="pr-2 text-2xl font-bold">{title}</h1>
-		<TextField text={amount_of_events.toString()} border={true} />
+		<TextField text={events.length.toString()} border={true} />
 	</div>
 	<button
 		class="bg-accent rounded-xl border border-none bg-none p-1"
@@ -29,15 +42,10 @@
 		{/if}
 	</button>
 </div>
-<!--TODO: make events dynamic instead of static-->
-<!-- TODO: make proper date types and not just string-->
-<div class="w-full self-start">
+<div class="flex w-full flex-col gap-2 self-start">
 	{#if !closed}
-		<EventCard
-			src="../static/rush_hour_2.jpg"
-			title="Movie Niiight!"
-			date="Fri, 6 November at 19:00"
-			alt="If you have not seen Rush hour, you have not experienced life properly."
-		/>
+		{#each events as event (event.roomId)}
+			<EventCard title={event.title} date={formatDate(event.date)} />
+		{/each}
 	{/if}
 </div>

@@ -7,20 +7,25 @@
 		alt,
 		src,
 		date,
-		rsvp = 'going'
-	}: { title: string; alt?: string; src: string; date: string; rsvp: RSVPStatus } = $props();
+		rsvp
+	}: { title: string; alt?: string; src?: string; date: string; rsvp?: RSVPStatus } = $props();
 </script>
 
 <div class="flex flex-row gap-4 rounded-2xl border border-default bg-surface p-4">
 	<div class="relative shrink-0">
-		<img
-			{alt}
-			{src}
-			sizes="auto, (max-width: 30em) 100vw, (max-width: 50em) 50vw, calc(33vw - 100px)"
-			width="100"
-			height="100"
-			class="rounded-2xl"
-		/>
+		{#if src}
+			<img
+				{alt}
+				{src}
+				sizes="auto, (max-width: 30em) 100vw, (max-width: 50em) 50vw, calc(33vw - 100px)"
+				width="100"
+				height="100"
+				class="rounded-2xl"
+			/>
+		{:else}
+			<!-- No picture for the event yet -->
+			<div class="h-[100px] w-[100px] rounded-2xl bg-subtle"></div>
+		{/if}
 		{#if rsvp}
 			<div class="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2">
 				<RSVPBadge status={rsvp} />
