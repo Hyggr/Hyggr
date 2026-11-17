@@ -66,8 +66,6 @@ export const api = {
 	 * Creates an event. Signed in, pass your access token and the event is yours.
 	 * Without one, the server makes a name-only account from displayName.
 	 */
-	createEvent: (
-		event: Event,
-		accessToken?: string
-	) => post<CreatedEvent>('/events', event, accessToken)
+	createEvent: (event: Event, accessToken?: string) =>
+		post<CreatedEvent>('/events', event, accessToken)
 };
