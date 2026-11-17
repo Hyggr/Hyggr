@@ -4,6 +4,15 @@
 go = "1.27.3"
 node = "26.13.0"
 pnpm = "12.17.0"
+# Database migrations (same version as server/go.mod). See the db:* tasks.
+"aqua:pressly/goose" = "3.30.1"
+
+# Point the goose CLI at the local "hyggr" database and our migrations, so
+# plain `goose status` etc. work from any directory in the repo.
+[env]
+GOOSE_DRIVER = "postgres"
+GOOSE_DBSTRING = "postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable"
+GOOSE_MIGRATION_DIR = "{{config_root}}/server/internal/store/migrations"
 
 [tasks.setup]
 description = "Install the web app's packages (run once after cloning)"
@@ -45,6 +54,25 @@ run = [
   "$(command -v podman > /dev/null && echo podman || echo docker) compose up -d",
   "echo 'Data deleted. Restart `mise run dev` and log out in the browser.'",
 ]
+
+# The Go server applies pending migrations itself when it starts, so these
+# are for checking, creating and rolling back migrations by hand.
+[tasks."db:status"]
+description = "Show which database migrations have been applied"
+run = "goose status"
+
+[tasks."db:new"]
+description = "Create the next numbered migration, e.g. `mise run db:new add_rsvps`"
+usage = 'arg "<name>" help="Short snake_case name for the migration"'
+run = "goose create -s {{usage.name}} sql"
+
+[tasks."db:up"]
+description = "Apply all pending migrations (the server also does this on startup)"
+run = "goose up"
+
+[tasks."db:down"]
+description = "Roll back the latest migration"
+run = "goose down"
 
 [tasks.dev]
 description = "Run the Go server and the web app together; open http://localhost:5173"
