@@ -218,8 +218,20 @@
 
 		<ErrorMessage message={error} />
 
-		<div class="flex flex-col items-center">
-			<Button type="submit" name={creating ? 'Creating…' : 'Create event'} disabled={creating} />
+		<div class="flex flex-row justify-center gap-3">
+			<Button
+				name="Cancel"
+				variant="secondary"
+				onClick={() => navigate('/home')}
+				disabled={creating}
+				class="w-36 justify-center"
+			/>
+			<Button
+				type="submit"
+				name={creating ? 'Creating…' : 'Create event'}
+				disabled={creating}
+				class="w-36 justify-center"
+			/>
 		</div>
 	</form>
 </div>
