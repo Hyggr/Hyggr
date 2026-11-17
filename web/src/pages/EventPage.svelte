@@ -7,21 +7,21 @@
 	import { tick } from 'svelte';
 	import RSVPBadge from '../components/RSVPBadge.svelte';
 	import Title from '../components/title.svelte';
-<<<<<<< Updated upstream
-=======
 	import {
 		ANSWERS,
 		answer,
 		loadOlder,
 		openEventRoom,
+		pictureUrl,
 		resendMessage,
 		sendMessage,
+		setMyName,
+		setPicture,
 		type Answer,
 		type EventRoom
 	} from '../lib/eventRoom.svelte.ts';
 	import { formatDate, formatTime } from '../lib/format.ts';
 	import { joinEvent, matrix } from '../lib/matrix.svelte.ts';
->>>>>>> Stashed changes
 	import { navigate } from '../lib/router.svelte.ts';
 
 	let { roomId }: { roomId: string } = $props();
@@ -117,6 +117,46 @@
 		busy = false;
 	}
 
+	// The event's picture, loaded with the access token (see pictureUrl).
+	let picture = $state<string | null>(null);
+	$effect(() => {
+		const mxc = room?.picture;
+		picture = null;
+		if (!mxc) return;
+		let current = true;
+		pictureUrl(mxc, 800, 400)
+			.then((url) => current && (picture = url))
+			.catch(() => {});
+		return () => (current = false);
+	});
+
+	let pictureInput = $state<HTMLInputElement>();
+	async function changePicture() {
+		const file = pictureInput?.files?.[0];
+		if (!file) return;
+		busy = true;
+		await run(() => setPicture(roomId, file));
+		busy = false;
+		pictureInput!.value = '';
+	}
+
+	// "Your name": edited locally, saved on Enter or when leaving the field.
+	let name = $state('');
+	let nameSaved = $state(false);
+	$effect(() => {
+		// Follow the stored name until the user starts typing.
+		if (room && document.activeElement?.id !== 'your-name') name = room.myName;
+	});
+	async function saveName(e?: SubmitEvent) {
+		e?.preventDefault();
+		if (!room || name.trim() === room.myName) return;
+		nameSaved = false;
+		await run(async () => {
+			await setMyName(name);
+			nameSaved = true;
+		});
+	}
+
 	/** Show the sender's name only above the first of consecutive messages from them. */
 	function showSender(i: number) {
 		const m = messages[i];
@@ -124,56 +164,76 @@
 	}
 </script>
 
-<<<<<<< Updated upstream
 <div class="mx-auto flex h-[calc(100dvh-6rem)] max-w-md flex-col gap-4 px-3 pb-3">
-	<!-- Event summary -->
-	<section class="flex flex-col gap-2 rounded-xl bg-surface p-3">
-		<div class="flex items-center gap-2">
-			<button
-				onclick={() => navigate('/home')}
-				aria-label="Back to home"
-				class="rounded-lg p-1 text-primary hover:bg-subtle"
-			>
-				<ChevronLeft class="h-6 w-6" />
-			</button>
-			<Title title={event.title} size="ExtraLarge" />
-		</div>
-		<p class="flex items-center gap-2 text-lg text-secondary">
-			<Clock class="h-5 w-5 shrink-0 text-primary" />
-			{event.date}
-=======
-<div class="mx-auto flex h-[calc(100dvh-8rem)] max-w-md flex-col gap-4 px-3 pb-3">
-	<button
-		onclick={() => (history.length > 1 ? history.back() : navigate('/home'))}
-		aria-label="Back"
-		class="w-fit rounded-lg p-1 text-primary hover:bg-subtle"
-	>
-		<ChevronLeft class="h-6 w-6" />
-	</button>
+	{#snippet back()}
+		<button
+			onclick={() => navigate('/home')}
+			aria-label="Back to home"
+			class="shrink-0 rounded-lg p-1 text-primary hover:bg-subtle"
+		>
+			<ChevronLeft class="h-6 w-6" />
+		</button>
+	{/snippet}
 
 	{#if !signedIn}
+		{@render back()}
 		<p class="rounded-xl bg-surface p-4">
 			<a href="/" class="font-bold text-accent-primary underline">Sign in</a> to see this event.
->>>>>>> Stashed changes
 		</p>
 	{:else if !room || room.status === 'loading'}
+		{@render back()}
 		<p class="rounded-xl bg-surface p-4 text-secondary">Loading the event…</p>
 	{:else if room.status === 'missing' || !details}
+		{@render back()}
 		<p class="rounded-xl bg-surface p-4">
 			This event doesn't exist, or you haven't been invited to it.
 		</p>
 	{:else}
 		<!-- Event summary. Tap to see the description and who's coming. -->
 		<section
-			class={'flex flex-col gap-2 overflow-y-auto rounded-xl bg-surface p-3 ' +
-				(expanded ? 'max-h-[60%] shrink-0' : '')}
+			class={'flex flex-col gap-2 overflow-y-auto rounded-xl bg-surface ' +
+				(expanded ? 'min-h-0 flex-[3] px-3 pb-3' : 'shrink-0 p-3')}
 		>
+			{#if expanded}
+				<div class="relative -mx-3 mb-1 shrink-0">
+					{#if picture}
+						<img src={picture} alt="" class="h-32 w-full rounded-t-xl object-cover" />
+					{:else}
+						<div class="h-16 w-full rounded-t-xl bg-subtle"></div>
+					{/if}
+					{#if room.canChangePicture}
+						<label
+							class="absolute right-2 bottom-2 cursor-pointer rounded-lg bg-surface/90 px-3 py-1 text-sm font-semibold shadow focus-within:outline-2 focus-within:outline-accent-primary"
+						>
+							{picture ? 'Change picture' : 'Add a picture'}
+							<input
+								bind:this={pictureInput}
+								type="file"
+								accept="image/*"
+								disabled={busy}
+								onchange={changePicture}
+								class="sr-only"
+							/>
+						</label>
+					{/if}
+				</div>
+			{/if}
+			<div class="flex items-center gap-2">
+				{@render back()}
+				<button
+					onclick={() => (expanded = !expanded)}
+					aria-expanded={expanded}
+					class="min-w-0 text-left"
+				>
+					<Title title={details.title} size="ExtraLarge" />
+				</button>
+			</div>
 			<button
 				onclick={() => (expanded = !expanded)}
 				aria-expanded={expanded}
+				tabindex="-1"
 				class="flex flex-col gap-2 text-left"
 			>
-				<Title title={details.title} size="ExtraLarge" />
 				<span class="flex items-center gap-2 text-lg text-secondary">
 					<Clock class="h-5 w-5 shrink-0 text-primary" />
 					{formatDate(details.date)}
@@ -236,8 +296,23 @@
 					</div>
 				</div>
 				{#if details.description}
-					<p class="px-2 whitespace-pre-line">{details.description}</p>
+					<p class="px-4 pt-2 whitespace-pre-line">{details.description}</p>
 				{/if}
+				<form onsubmit={saveName} class="flex flex-col gap-2 px-2 pt-2">
+					<label for="your-name" class="font-bold">Your name</label>
+					<input
+						id="your-name"
+						bind:value={name}
+						onblur={() => saveName()}
+						oninput={() => (nameSaved = false)}
+						maxlength="80"
+						autocomplete="nickname"
+						class="w-1/2 min-w-40 rounded-lg border border-default bg-subtle px-3 py-2 focus:outline-2 focus:outline-accent-primary"
+					/>
+					{#if nameSaved}
+						<span class="text-sm text-going">Saved. Your name is changed in all your events.</span>
+					{/if}
+				</form>
 			{:else if going}
 				<p class="text-sm text-secondary">{going} going</p>
 			{/if}
@@ -250,7 +325,8 @@
 		{#if room.membership === 'join'}
 			<!-- Chat -->
 			<section
-				class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-default bg-surface"
+				class={'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-default bg-surface ' +
+					(expanded ? 'min-h-36' : '')}
 			>
 				{#if room.pinned.length}
 					<div class="flex items-center gap-4 border-b border-default bg-subtle px-4 py-3 text-sm">

@@ -24,9 +24,6 @@
 
 	<!-- TODO: make symbol instead of text -->
 	<div class="flex flex-row items-center justify-end gap-4">
-		{#if session.user}
-			<TextField text={'Hello, ' + session.user.username} />
-	<div class="flex flex-row items-center gap-4">
 		{#if session.matrix}
 			<TextField text={'Hello, ' + (matrix.displayName || session.matrix.userId)} />
 			<Button name="Sign out" onClick={signOutAndLeave} />

@@ -14,7 +14,7 @@ import {
 	type Room
 } from 'matrix-js-sdk';
 import type { RSVPStatus } from '../components/RSVPBadge.svelte';
-import { eventDetails, getClient, type EventDetails } from './matrix.svelte.ts';
+import { eventDetails, getClient, matrix, type EventDetails } from './matrix.svelte.ts';
 
 /** The state event holding one person's answer. Its state key is their user ID. */
 export const HYGGR_RSVP = 'hyggr.rsvp';
@@ -75,6 +75,12 @@ export interface EventRoom {
 	loadingOlder: boolean;
 	/** Whether you may change the event's details. */
 	canEdit: boolean;
+	/** The event's picture (the room avatar) as an mxc:// URL. */
+	picture: string | null;
+	/** Whether you may change the picture. */
+	canChangePicture: boolean;
+	/** Your name in this event. */
+	myName: string;
 }
 
 /**
@@ -92,7 +98,10 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		myRsvp: null,
 		hasOlder: false,
 		loadingOlder: false,
-		canEdit: false
+		canEdit: false,
+		picture: null,
+		canChangePicture: false,
+		myName: ''
 	});
 
 	let client: MatrixClient;
@@ -117,7 +126,11 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		state.status = 'ready';
 		state.membership = membership;
 		state.details = details;
-		state.canEdit = room.currentState.maySendStateEvent('hyggr.event', client.getSafeUserId());
+		const me = client.getSafeUserId();
+		state.canEdit = room.currentState.maySendStateEvent('hyggr.event', me);
+		state.canChangePicture = room.currentState.maySendStateEvent(EventType.RoomAvatar, me);
+		state.picture = room.getMxcAvatarUrl();
+		state.myName = room.getMember(me)?.name ?? matrix.displayName;
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
@@ -283,4 +296,53 @@ export async function loadOlder(room: EventRoom, roomId: string): Promise<void> 
 	} finally {
 		room.loadingOlder = false;
 	}
+}
+
+/** Sets the event's picture. Only organisers may. */
+export async function setPicture(roomId: string, file: File): Promise<void> {
+	if (!file.type.startsWith('image/')) throw new Error('Choose an image file.');
+	if (file.size > 10 * 1024 * 1024) throw new Error('The picture can be at most 10 MB.');
+	const client = getClient();
+	const { content_uri } = await client.uploadContent(file, { type: file.type });
+	await client.sendStateEvent(roomId, EventType.RoomAvatar, { url: content_uri }, '');
+}
+
+/**
+ * Changes your name. Matrix names are per account, so this changes it in all
+ * your events.
+ */
+export async function setMyName(name: string): Promise<void> {
+	const trimmed = name.trim();
+	if (!trimmed) throw new Error("Your name can't be empty.");
+	if (trimmed.length > 80) throw new Error('Your name is too long.');
+	await getClient().setDisplayName(trimmed);
+	matrix.displayName = trimmed;
+}
+
+// Synapse only serves media to signed-in users, which an <img> can't be, so
+// pictures are fetched with the access token and shown from a blob: URL.
+const pictures = new Map<string, Promise<string>>();
+
+/** A displayable URL for an mxc:// picture, scaled to about width × height. */
+export function pictureUrl(mxc: string, width: number, height: number): Promise<string> {
+	const key = `${mxc} ${width}x${height}`;
+	let url = pictures.get(key);
+	if (!url) {
+		url = fetchPicture(mxc, width, height);
+		pictures.set(key, url);
+		// Let a failed load be tried again later.
+		url.catch(() => pictures.delete(key));
+	}
+	return url;
+}
+
+async function fetchPicture(mxc: string, width: number, height: number): Promise<string> {
+	const client = getClient();
+	const http = client.mxcUrlToHttp(mxc, width, height, 'scale', false, true, true);
+	if (!http) throw new Error('Not a picture address');
+	const res = await fetch(http, {
+		headers: { Authorization: `Bearer ${client.getAccessToken()}` }
+	});
+	if (!res.ok) throw new Error(`Couldn't load the picture (${res.status})`);
+	return URL.createObjectURL(await res.blob());
 }
