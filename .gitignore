@@ -1,5 +1,5 @@
-# Web app
-web/node_modules/
+# Web app (and any stray pnpm runs outside web/)
+node_modules/
 web/dist/
 web/.vscode/
 web/FigmaDesigns/

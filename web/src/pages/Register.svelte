@@ -3,28 +3,30 @@
 	import SearchField from '../components/searchField.svelte';
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
-	import { api } from '../lib/api.ts';
+	import { register as matrixRegister } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte';
-	import { session } from '../lib/session.svelte';
 
-	// TODO: add more fields that one needs for a user
 	let username = $state('');
 	let displayname = $state('');
 	let password = $state('');
 	let error = $state('');
 	let registering = $state(false);
 
+	// Creates a Matrix account (through our server) and signs in to it.
 	async function register() {
 		const name = username.trim();
-		if (!name) {
-			error = 'Enter your username.';
+		if (!name || !password) {
+			error = 'Enter a username and password.';
+			return;
+		}
+		if (password.length < 8) {
+			error = 'The password must be at least 8 characters.';
 			return;
 		}
 		error = '';
 		registering = true;
 		try {
-			// The password is not sent yet: the server has no password field.
-			session.user = await api.createUser({ username: name, displayName: displayname.trim() });
+			await matrixRegister(name, password, displayname.trim());
 			navigate('/home');
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);

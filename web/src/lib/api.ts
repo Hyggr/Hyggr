@@ -7,10 +7,13 @@ async function get<T>(path: string): Promise<T> {
 	return body as T;
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
+// accessToken is the caller's Matrix access token, for routes that act as them.
+async function post<T>(path: string, body: unknown, accessToken?: string): Promise<T> {
+	const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+	if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 	const res = await fetch(`/api${path}`, {
 		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
+		headers,
 		body: JSON.stringify(body)
 	});
 	const resBody = await res.json();
@@ -27,16 +30,37 @@ export interface Root {
 	res: string;
 }
 
-export interface User {
-	id: number;
-	username: string;
-	displayName: string;
-	createdAt: string;
+/**
+ * A new event's room and its organiser, who is invited to it. accessToken and
+ * deviceId are a login for the name-only account the server made, and are only
+ * set when the request had no access token.
+ */
+export interface CreatedEvent {
+	userId: string;
+	accessToken?: string;
+	deviceId?: string;
+	roomId: string;
+}
+
+/** A login for a Matrix user the server just created. */
+export interface CreatedUser {
+	userId: string;
+	accessToken: string;
+	deviceId: string;
 }
 
 export const api = {
 	config: () => get<InstanceConfig>('/config'),
 	root: () => get<Root>('/'),
-	user: (username: string) => get<User>(`/users/${encodeURIComponent(username)}`),
-	createUser: (user: { username: string; displayName: string }) => post<User>('/users', user)
+	/** Creates a Matrix user with a password. displayName defaults to the username. */
+	createUser: (user: { username: string; password: string; displayName?: string }) =>
+		post<CreatedUser>('/users', user),
+	/**
+	 * Creates an event. Signed in, pass your access token and the event is yours.
+	 * Without one, the server makes a name-only account from displayName.
+	 */
+	createEvent: (
+		event: { title: string; displayName?: string; encrypted: boolean },
+		accessToken?: string
+	) => post<CreatedEvent>('/events', event, accessToken)
 };

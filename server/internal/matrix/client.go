@@ -39,6 +39,8 @@ type Error struct {
 	Status  int
 	Code    string // the Matrix errcode, e.g. "M_USER_IN_USE"
 	Message string
+	// RetryAfter is how long Synapse asks us to wait, for M_LIMIT_EXCEEDED.
+	RetryAfter time.Duration
 }
 
 func (e *Error) Error() string {
@@ -87,11 +89,13 @@ func (c *Client) do(ctx context.Context, method, path, token string, in, out any
 	if res.StatusCode >= 300 {
 		mxErr := &Error{Status: res.StatusCode, Message: res.Status}
 		var e struct {
-			Code    string `json:"errcode"`
-			Message string `json:"error"`
+			Code         string `json:"errcode"`
+			Message      string `json:"error"`
+			RetryAfterMS int64  `json:"retry_after_ms"`
 		}
 		if json.Unmarshal(resBody, &e) == nil {
 			mxErr.Code = e.Code
+			mxErr.RetryAfter = time.Duration(e.RetryAfterMS) * time.Millisecond
 			if e.Message != "" {
 				mxErr.Message = e.Message
 			}
@@ -104,4 +108,15 @@ func (c *Client) do(ctx context.Context, method, path, token string, in, out any
 		}
 	}
 	return nil
+}
+
+// WhoAmI returns the user an access token belongs to. Synapse checks the token,
+// so the Hyggr server never needs to keep one. A token Synapse doesn't know
+// gives an *Error with the code "M_UNKNOWN_TOKEN".
+func (c *Client) WhoAmI(ctx context.Context, token string) (userID string, err error) {
+	var res struct {
+		UserID string `json:"user_id"`
+	}
+	err = c.do(ctx, "GET", "/_matrix/client/v3/account/whoami", token, nil, &res)
+	return res.UserID, err
 }

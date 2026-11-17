@@ -3,30 +3,31 @@
 	import SearchField from '../components/searchField.svelte';
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
-	import { api } from '../lib/api.ts';
+	import { login as matrixLogin } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte';
-	import { session } from '../lib/session.svelte.ts';
 
 	let username = $state('');
 	let password = $state('');
 	let error = $state('');
 	let loggingIn = $state(false);
 
-	// Logs in as the user with this username. The password is not checked yet.
+	// Signs in to Synapse with the Matrix account's username and password.
 	async function login() {
 		const name = username.trim();
-		if (!name) {
-			error = 'Enter your username.';
+		if (!name || !password) {
+			error = 'Enter your username and password.';
 			return;
 		}
 		error = '';
 		loggingIn = true;
 		try {
-			session.user = await api.user(name);
+			await matrixLogin(name, password);
 			navigate('/home');
 		} catch (e) {
-			const message = e instanceof Error ? e.message : String(e);
-			error = message === 'user not found' ? `No account named "${name}".` : message;
+			const code = (e as { errcode?: string }).errcode;
+			if (code === 'M_FORBIDDEN') error = 'Wrong username or password.';
+			else if (code === 'M_LIMIT_EXCEEDED') error = 'Too many tries. Wait a moment and try again.';
+			else error = e instanceof Error ? e.message : String(e);
 		} finally {
 			loggingIn = false;
 		}
