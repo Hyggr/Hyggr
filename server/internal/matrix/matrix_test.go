@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Hyggr/Hyggr/server/internal/config"
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
 	"github.com/Hyggr/Hyggr/server/internal/matrix/matrixtest"
 )
@@ -148,7 +149,7 @@ func TestCreateEventRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	roomID, err := bot.CreateEventRoom(context.Background(), "Movie night", "@alex:test.local", true)
+	roomID, err := bot.CreateEventRoom(context.Background(), config.Event{Title: "Movie night"}, "@alex:test.local", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +191,7 @@ func TestCreateEventRoomUnencrypted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bot.CreateEventRoom(context.Background(), "Picnic", "@alex:test.local", false); err != nil {
+	if _, err := bot.CreateEventRoom(context.Background(), config.Event{Title: "Picnic"}, "@alex:test.local", false); err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range syn.Rooms[0].Body["initial_state"].([]any) {
