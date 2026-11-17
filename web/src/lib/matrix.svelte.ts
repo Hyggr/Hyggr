@@ -17,6 +17,7 @@ import {
 	type MatrixClient,
 	type Room
 } from 'matrix-js-sdk';
+import { api } from './api.ts';
 import { clearSession, saveSession, session, type MatrixSession } from './session.svelte.ts';
 
 /** The state event that makes a room a Hyggr event. Matches server/internal/matrix/rooms.go. */
@@ -79,6 +80,19 @@ export async function login(username: string, password: string): Promise<void> {
 		deviceId: res.device_id,
 		hasPassword: true
 	});
+}
+
+/**
+ * Creates a Matrix account with a password and signs in to it. Synapse doesn't
+ * allow sign-up directly, so our Go server creates the account.
+ */
+export async function register(
+	username: string,
+	password: string,
+	displayName: string
+): Promise<void> {
+	const res = await api.createUser({ username, password, displayName });
+	await start({ ...res, hasPassword: true });
 }
 
 /** Starts syncing with the session kept from an earlier visit, if there is one. */

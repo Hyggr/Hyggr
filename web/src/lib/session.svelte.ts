@@ -3,11 +3,6 @@
 // `matrix` is the Matrix login the web app uses to talk to Synapse. It is kept in
 // localStorage, so a page reload keeps you signed in. Clearing the site's data
 // loses it, and for a name-only account (no password) that loses the account.
-//
-// `user` is the account in our own server's user table (Register page). It is kept
-// in memory only.
-
-import type { User } from './api.ts';
 
 export interface MatrixSession {
 	userId: string;
@@ -19,8 +14,7 @@ export interface MatrixSession {
 
 const KEY = 'hyggr.session';
 
-export const session = $state<{ user: User | null; matrix: MatrixSession | null }>({
-	user: null,
+export const session = $state<{ matrix: MatrixSession | null }>({
 	matrix: loadSession()
 });
 

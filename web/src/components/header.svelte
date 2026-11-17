@@ -26,8 +26,6 @@
 		{#if session.matrix}
 			<TextField text={'Hello, ' + (matrix.displayName || session.matrix.userId)} />
 			<Button name="Sign out" onClick={signOutAndLeave} />
-		{:else if session.user}
-			<TextField text={'Hello, ' + session.user.username} />
 		{/if}
 		<Button
 			name={theme.current}

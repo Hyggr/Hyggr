@@ -30,13 +30,6 @@ export interface Root {
 	res: string;
 }
 
-export interface User {
-	id: number;
-	username: string;
-	displayName: string;
-	createdAt: string;
-}
-
 /**
  * A new event's room and its organiser, who is invited to it. accessToken and
  * deviceId are a login for the name-only account the server made, and are only
@@ -49,11 +42,19 @@ export interface CreatedEvent {
 	roomId: string;
 }
 
+/** A login for a Matrix user the server just created. */
+export interface CreatedUser {
+	userId: string;
+	accessToken: string;
+	deviceId: string;
+}
+
 export const api = {
 	config: () => get<InstanceConfig>('/config'),
 	root: () => get<Root>('/'),
-	user: (username: string) => get<User>(`/users/${encodeURIComponent(username)}`),
-	createUser: (user: { username: string; displayName: string }) => post<User>('/users', user),
+	/** Creates a Matrix user with a password. displayName defaults to the username. */
+	createUser: (user: { username: string; password: string; displayName?: string }) =>
+		post<CreatedUser>('/users', user),
 	/**
 	 * Creates an event. Signed in, pass your access token and the event is yours.
 	 * Without one, the server makes a name-only account from displayName.
