@@ -3,6 +3,8 @@ node_modules/
 web/dist/
 web/.vscode/
 
+web/FigmaDesigns/
+
 # Go server (built binary on Linux/macOS and on Windows)
 server/hyggr
 server/hyggr.exe
