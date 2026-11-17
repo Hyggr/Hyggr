@@ -7,6 +7,7 @@
 	import Login from './pages/Login.svelte';
 	import Register from './pages/Register.svelte';
 	import Home from './pages/Home.svelte';
+	import EventPage from './pages/EventPage.svelte';
 </script>
 
 <Header />
@@ -19,6 +20,8 @@
 		<Register />
 	{:else if route.path === '/home'}
 		<Home />
+	{:else if route.path === '/event'}
+		<EventPage />
 	{:else}
 		<Login />
 	{/if}
