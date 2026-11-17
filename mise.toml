@@ -35,6 +35,17 @@ run = "$(command -v podman > /dev/null && echo podman || echo docker) compose do
 description = "Stop PostgreSQL, Synapse, Mailpit and pgweb (data is kept)"
 run = "docker compose down"
 
+# Deletes the postgres-data and synapse-data volumes, so both databases
+# ("hyggr" and "synapse") start empty, then starts the containers again.
+[tasks.reset]
+description = "Delete all data (both databases, Synapse's accounts and rooms) and start the containers fresh"
+confirm = "Delete all Hyggr and Synapse data?"
+run = [
+  "$(command -v podman > /dev/null && echo podman || echo docker) compose down -v",
+  "$(command -v podman > /dev/null && echo podman || echo docker) compose up -d",
+  "echo 'Data deleted. Restart `mise run dev` and log out in the browser.'",
+]
+
 [tasks.dev]
 description = "Run the Go server and the web app together; open http://localhost:5173"
 depends = ["dev:server", "dev:web"]
