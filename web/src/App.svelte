@@ -20,7 +20,7 @@
 		<Register />
 	{:else if route.path === '/home'}
 		<Home />
-	{:else if route.path === '/event'}
+	{:else if route.path === '/eventpage'}
 		<EventPage />
 	{:else}
 		<Login />
