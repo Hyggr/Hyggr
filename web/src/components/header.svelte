@@ -5,11 +5,12 @@
 	import TextField from './textField.svelte';
 </script>
 
-<div class="flex flex-row justify-between p-7">
-	<h1 class="font-serif text-5xl font-bold">Hyggr</h1>
+<div class="grid grid-cols-[1fr_auto_1fr] items-center px-7 pt-4 pb-2">
+	<span aria-hidden="true"></span>
+	<h1 class="text-center font-serif text-5xl font-bold">Hyggr</h1>
 
 	<!-- TODO: make symbol instead of text -->
-	<div class="flex flex-row items-center gap-4">
+	<div class="flex flex-row items-center justify-end gap-4">
 		{#if session.user}
 			<TextField text={'Hello, ' + session.user.username} />
 		{/if}

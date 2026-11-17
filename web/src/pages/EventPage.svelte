@@ -6,6 +6,7 @@
 	import Send from '@iconify-svelte/akar-icons/send';
 	import { tick } from 'svelte';
 	import Title from '../components/title.svelte';
+	import { navigate } from '../lib/router.svelte.ts';
 
 	type Message = { id: number; sender: string; body: string; own: boolean };
 
@@ -45,18 +46,19 @@
 	}
 </script>
 
-<div class="mx-auto flex h-[calc(100dvh-8rem)] max-w-md flex-col gap-4 px-3 pb-3">
-	<button
-		onclick={() => history.back()}
-		aria-label="Back"
-		class="w-fit rounded-lg p-1 text-primary hover:bg-subtle"
-	>
-		<ChevronLeft class="h-6 w-6" />
-	</button>
-
+<div class="mx-auto flex h-[calc(100dvh-6rem)] max-w-md flex-col gap-4 px-3 pb-3">
 	<!-- Event summary -->
 	<section class="flex flex-col gap-2 rounded-xl bg-surface p-3">
-		<Title title={event.title} size="ExtraLarge" />
+		<div class="flex items-center gap-2">
+			<button
+				onclick={() => navigate('/home')}
+				aria-label="Back to home"
+				class="rounded-lg p-1 text-primary hover:bg-subtle"
+			>
+				<ChevronLeft class="h-6 w-6" />
+			</button>
+			<Title title={event.title} size="ExtraLarge" />
+		</div>
 		<p class="flex items-center gap-2 text-lg text-secondary">
 			<Clock class="h-5 w-5 shrink-0 text-primary" />
 			{event.date}
