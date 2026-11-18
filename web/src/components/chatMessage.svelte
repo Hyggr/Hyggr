@@ -182,14 +182,14 @@
 			role="menu"
 			aria-label="Message options"
 			style={menuStyle ?? 'visibility: hidden'}
-			class="fixed z-50 flex min-w-40 flex-col overflow-hidden rounded-xl border border-default bg-surface py-1 shadow-lg"
+			class="fixed z-50 flex min-w-40 flex-col overflow-hidden rounded-xl border border-default bg-surface shadow-lg"
 		>
 			{#snippet item(label: string, Icon: typeof Pin, onclick: () => void)}
 				<button
 					type="button"
 					role="menuitem"
 					{onclick}
-					class="flex items-center gap-3 px-4 py-2 text-left font-semibold hover:bg-subtle focus:bg-subtle focus:outline-none"
+					class="flex items-center gap-3 px-4 py-2.5 text-left font-semibold hover:bg-subtle focus:bg-subtle focus:outline-none"
 				>
 					<Icon class="h-4 w-4 shrink-0" aria-hidden="true" />
 					{label}
