@@ -6,9 +6,21 @@ node = "26.13.0"
 pnpm = "12.17.0"
 
 [tasks.setup]
-description = "Install the web app's packages (run once after cloning)"
+description = "Install the web app's packages, exactly as pnpm-lock.yaml lists them"
 dir = "web"
-run = "pnpm install"
+run = "pnpm install --frozen-lockfile"
+
+# Run after `git pull`. Each step is its own `mise run`, so the steps after
+# `mise install` use the tool versions it just installed.
+[tasks.setup-all]
+description = "After git pull: install tools and packages, start the containers and run the dev servers"
+run = [
+  "mise install",
+  "mise run setup",
+  "mise run up",
+  "echo 'Waiting for Synapse...' && timeout 90 sh -c 'until curl -sf http://127.0.0.1:8008/health > /dev/null; do sleep 1; done'",
+  "mise run dev",
+]
 
 # up and down use Podman when it is installed, and Docker otherwise.
 [tasks.up]
