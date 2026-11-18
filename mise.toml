@@ -23,6 +23,11 @@ run = [
 ]
 
 # up and down use Podman when it is installed, and Docker otherwise.
+# Same version as in .mcp.json; update both together.
+[tasks."setup:playwright"]
+description = "Download the browser for the Playwright MCP server (.mcp.json) that Claude Code uses"
+run = "npx -y @playwright/mcp@0.0.85 install-browser chrome-for-testing"
+
 [tasks.up]
 description = "Start PostgreSQL, Synapse, Mailpit and pgweb (Podman or Docker)"
 run = [
