@@ -72,6 +72,12 @@ description = "Run the web app on :5173"
 dir = "web"
 run = "pnpm dev"
 
+# Also at http://localhost:5173/design.html while `mise run dev` runs.
+[tasks.design]
+description = "Open the design board (colors, type, components) on :5174; no server needed"
+dir = "web"
+run = "pnpm exec vite --port 5174 --open /design.html"
+
 [tasks."test:server"]
 description = "Run the Go server's tests"
 dir = "server"
