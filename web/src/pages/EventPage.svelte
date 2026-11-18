@@ -68,7 +68,7 @@
 	function onScroll() {
 		if (!chat || !room) return;
 		atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
-		if (chat.scrollTop < 40 && room.hasOlder && !room.loadingOlder) older();
+		if (chat.scrollTop < 40 && room.hasOlder && !room.loadingOlder && !jumping) older();
 	}
 
 	async function older() {
@@ -78,6 +78,50 @@
 		await run(() => loadOlder(room!, roomId));
 		await tick();
 		chat.scrollTop = chat.scrollHeight - fromBottom;
+	}
+
+	// Jumping to a pinned message: scroll it to the middle of the chat and
+	// outline it for a moment. Older pins may not be loaded yet, so load older
+	// messages until it turns up, up to a limit.
+	const JUMP_PAGES = 10;
+	let highlighted = $state<string | null>(null);
+	let highlightTimer: ReturnType<typeof setTimeout> | undefined;
+	// While the jump scrolls, don't load older messages on reaching the top:
+	// they would shift the chat and stop the scroll short.
+	let jumping = false;
+	let jumpTimer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => () => {
+		clearTimeout(highlightTimer);
+		clearTimeout(jumpTimer);
+	});
+
+	async function jumpTo(id: string) {
+		if (!chat || !room) return;
+		const find = () =>
+			[...chat!.querySelectorAll<HTMLElement>('[data-message-id]')].find(
+				(el) => el.dataset.messageId === id
+			);
+		let el = find();
+		for (let i = 0; !el && room.hasOlder && i < JUMP_PAGES; i++) {
+			await older();
+			el = find();
+		}
+		if (!el) {
+			error = 'That message is too far back in the chat to show.';
+			return;
+		}
+		const c = chat.getBoundingClientRect();
+		const m = el.getBoundingClientRect();
+		jumping = true;
+		clearTimeout(jumpTimer);
+		jumpTimer = setTimeout(() => (jumping = false), 1000);
+		chat.scrollTo({
+			top: chat.scrollTop + m.top - c.top - (chat.clientHeight - m.height) / 2,
+			behavior: 'smooth'
+		});
+		highlighted = id;
+		clearTimeout(highlightTimer);
+		highlightTimer = setTimeout(() => (highlighted = null), 2000);
 	}
 
 	async function run(action: () => Promise<void>) {
@@ -302,6 +346,7 @@
 			>
 				<PinnedMessages
 					pinned={room.pinned}
+					onJump={jumpTo}
 					onUnpin={room.canPin ? (id) => run(() => setPinned(roomId, id, false)) : undefined}
 				/>
 
@@ -322,6 +367,7 @@
 						<ChatMessage
 							{message}
 							showSender={showSender(i)}
+							highlighted={highlighted === message.id}
 							onRetry={() => run(() => resendMessage(roomId, message.id))}
 							onTogglePin={room.canPin
 								? () => run(() => setPinned(roomId, message.id, !message.pinned))

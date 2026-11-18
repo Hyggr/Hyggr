@@ -69,6 +69,8 @@ export interface PinnedMessage {
 	id: string;
 	senderName: string;
 	body: string;
+	/** When it was sent. */
+	ts: number;
 }
 
 export interface EventRoom {
@@ -165,7 +167,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		for (const id of [...ids].reverse()) {
 			const ev = room.findEventById(id);
 			const msg = ev ? toMessage(client, ev) : fetchedPins.get(id);
-			if (msg) out.push({ id, senderName: msg.senderName, body: msg.body });
+			if (msg) out.push({ id, senderName: msg.senderName, body: msg.body, ts: msg.ts });
 			else if (!fetchedPins.has(id)) fetchPin(room, id);
 		}
 		return out;
@@ -181,7 +183,8 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 				fetchedPins.set(id, {
 					id,
 					senderName: room.getMember(raw.sender)?.name ?? raw.sender,
-					body: content.body
+					body: content.body,
+					ts: raw.origin_server_ts ?? 0
 				});
 				update();
 			})
