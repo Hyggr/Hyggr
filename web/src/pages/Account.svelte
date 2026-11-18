@@ -17,7 +17,7 @@
 	} from '../lib/account.ts';
 	import { setMyName } from '../lib/eventRoom.svelte.ts';
 	import { matrix, signOut } from '../lib/matrix.svelte.ts';
-	import { navigate } from '../lib/router.svelte.ts';
+	import { goBack, navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
 
 	let error = $state('');
@@ -132,12 +132,7 @@
 <div class="mx-auto flex max-w-md flex-col gap-7 px-6 pt-4 pb-10">
 	<!-- The title is centred; the back button sits on the left without pushing it. -->
 	<div class="relative flex items-center justify-center">
-		<Button
-			variant="icon"
-			onClick={() => navigate('/home')}
-			ariaLabel="Back to home"
-			class="absolute left-0"
-		>
+		<Button variant="icon" onClick={() => goBack('/home')} ariaLabel="Back" class="absolute left-0">
 			<ChevronLeft class="h-6 w-6" />
 		</Button>
 		<Title title="Account" size="ExtraLarge" />
