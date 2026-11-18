@@ -6,6 +6,7 @@ import {
 	Direction,
 	EventStatus,
 	EventType,
+	MatrixError,
 	MsgType,
 	RoomEvent,
 	RoomStateEvent,
@@ -52,6 +53,8 @@ export interface ChatMessage {
 	own: boolean;
 	/** sending: not on the server yet. failed: tap to retry. */
 	state: 'sent' | 'sending' | 'failed';
+	/** Pinned to the top of the chat by an organiser. */
+	pinned: boolean;
 }
 
 export interface Rsvp {
@@ -86,6 +89,8 @@ export interface EventRoom {
 	picture: string | null;
 	/** Whether you may change the picture. */
 	canChangePicture: boolean;
+	/** Whether you may pin and unpin messages. */
+	canPin: boolean;
 	/** Your name in this event. */
 	myName: string;
 }
@@ -108,6 +113,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		canEdit: false,
 		picture: null,
 		canChangePicture: false,
+		canPin: false,
 		myName: ''
 	});
 
@@ -136,28 +142,27 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		const me = client.getSafeUserId();
 		state.canEdit = room.currentState.maySendStateEvent('hyggr.event', me);
 		state.canChangePicture = room.currentState.maySendStateEvent(EventType.RoomAvatar, me);
+		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
 		state.picture = room.getMxcAvatarUrl();
 		state.myName = room.getMember(me)?.name ?? matrix.displayName;
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
+		const ids = pinnedIds(room);
 		state.messages = room
 			.getLiveTimeline()
 			.getEvents()
 			.map((ev) => toMessage(client, ev))
-			.filter((m) => m !== null);
+			.filter((m) => m !== null)
+			.map((m) => ({ ...m, pinned: ids.includes(m.id) }));
 		state.hasOlder = room.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
-		state.pinned = pinned(room);
+		state.pinned = pinned(room, ids);
 	};
 
-	function pinned(room: Room): PinnedMessage[] {
-		const ids: unknown = room.currentState
-			.getStateEvents(EventType.RoomPinnedEvents, '')
-			?.getContent().pinned;
-		if (!Array.isArray(ids)) return [];
+	function pinned(room: Room, ids: string[]): PinnedMessage[] {
 		const out: PinnedMessage[] = [];
 		// Newest pin first, like Element.
-		for (const id of ids.filter((x) => typeof x === 'string').reverse()) {
+		for (const id of [...ids].reverse()) {
 			const ev = room.findEventById(id);
 			const msg = ev ? toMessage(client, ev) : fetchedPins.get(id);
 			if (msg) out.push({ id, senderName: msg.senderName, body: msg.body });
@@ -240,6 +245,7 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 		body,
 		ts: ev.getTs(),
 		own: senderId === client.getUserId(),
+		pinned: false,
 		state:
 			ev.status === EventStatus.NOT_SENT
 				? 'failed'
@@ -247,6 +253,18 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 					? 'sending'
 					: 'sent'
 	};
+}
+
+/** The IDs of the room's pinned events, oldest pin first. */
+function pinnedIds(room: Room): string[] {
+	const ids: unknown = room.currentState
+		.getStateEvents(EventType.RoomPinnedEvents, '')
+		?.getContent().pinned;
+	return toIds(ids);
+}
+
+function toIds(ids: unknown): string[] {
+	return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
 }
 
 function rsvps(room: Room, details: EventDetails): Rsvp[] {
@@ -290,6 +308,26 @@ export async function resendMessage(roomId: string, id: string): Promise<void> {
 export async function answer(roomId: string, status: Answer, version: number): Promise<void> {
 	const client = getClient();
 	await client.sendStateEvent(roomId, HYGGR_RSVP, { status, version }, client.getSafeUserId());
+}
+
+/**
+ * Pins or unpins a message. Only organisers may: the room's power levels
+ * reject it from anyone else.
+ */
+export async function setPinned(roomId: string, eventId: string, pin: boolean): Promise<void> {
+	const client = getClient();
+	// Read from the server so a pin made just now elsewhere isn't overwritten.
+	let current: string[] = [];
+	try {
+		const content = await client.getStateEvent(roomId, EventType.RoomPinnedEvents, '');
+		current = toIds(content.pinned);
+	} catch (e) {
+		// Nothing has been pinned in this room yet.
+		if (!(e instanceof MatrixError && e.errcode === 'M_NOT_FOUND')) throw e;
+	}
+	if (current.includes(eventId) === pin) return;
+	const pinned = pin ? [...current, eventId] : current.filter((id) => id !== eventId);
+	await client.sendStateEvent(roomId, EventType.RoomPinnedEvents, { pinned }, '');
 }
 
 /** Loads a page of older messages. */
