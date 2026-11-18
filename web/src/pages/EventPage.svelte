@@ -160,13 +160,9 @@
 
 <div class="mx-auto flex h-[calc(100dvh-6rem)] max-w-md flex-col gap-4 px-3 pb-3">
 	{#snippet back()}
-		<button
-			onclick={() => navigate('/home')}
-			aria-label="Back to home"
-			class="shrink-0 rounded-lg p-1 text-primary hover:bg-subtle"
-		>
+		<Button variant="icon" onClick={() => navigate('/home')} ariaLabel="Back to home">
 			<ChevronLeft class="h-6 w-6" />
-		</button>
+		</Button>
 	{/snippet}
 
 	{#if !signedIn}

@@ -16,15 +16,16 @@
 	<div class="flex flex-row items-center justify-end gap-2 sm:gap-4">
 		{#if session.matrix}
 			<!-- Opens your account settings -->
-			<button
-				onclick={() => navigate('/account')}
-				aria-label="Account settings"
-				class="flex max-w-48 items-center gap-2 rounded-full border border-default bg-surface p-1 font-bold hover:bg-subtle sm:pr-3"
+			<Button
+				variant="pill"
+				onClick={() => navigate('/account')}
+				ariaLabel="Account settings"
+				class="max-w-48 sm:pr-3"
 			>
 				<Avatar mxc={matrix.avatarUrl} {name} />
 				<!-- Phones only have room for the avatar next to the title. -->
 				<span class="hidden truncate text-sm sm:inline">{name}</span>
-			</button>
+			</Button>
 		{/if}
 		<Button
 			name={theme.current}

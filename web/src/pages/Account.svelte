@@ -132,13 +132,14 @@
 <div class="mx-auto flex max-w-md flex-col gap-7 px-6 pt-4 pb-10">
 	<!-- The title is centred; the back button sits on the left without pushing it. -->
 	<div class="relative flex items-center justify-center">
-		<button
-			onclick={() => navigate('/home')}
-			aria-label="Back to home"
-			class="absolute left-0 rounded-lg p-1 text-primary hover:bg-subtle"
+		<Button
+			variant="icon"
+			onClick={() => navigate('/home')}
+			ariaLabel="Back to home"
+			class="absolute left-0"
 		>
 			<ChevronLeft class="h-6 w-6" />
-		</button>
+		</Button>
 		<Title title="Account" size="ExtraLarge" />
 	</div>
 
@@ -167,18 +168,20 @@
 				aria-label="Change picture"
 			/>
 		</label>
-		<div class="flex gap-4 text-sm font-bold">
-			<button onclick={() => pictureInput?.click()} disabled={busy} class="text-accent-primary">
-				{matrix.avatarUrl ? 'Change photo' : 'Add photo'}
-			</button>
+		<div class="flex gap-4">
+			<Button
+				variant="link"
+				name={matrix.avatarUrl ? 'Change photo' : 'Add photo'}
+				onClick={() => pictureInput?.click()}
+				disabled={busy}
+			/>
 			{#if matrix.avatarUrl}
-				<button
-					onclick={() => run(removeAvatar, 'Picture removed.')}
+				<Button
+					variant="mutedLink"
+					name="Remove"
+					onClick={() => run(removeAvatar, 'Picture removed.')}
 					disabled={busy}
-					class="text-secondary"
-				>
-					Remove
-				</button>
+				/>
 			{/if}
 		</div>
 	</section>
@@ -218,13 +221,13 @@
 					class="flex items-center justify-between gap-2 rounded-xl border border-default bg-surface px-3 py-2"
 				>
 					<span class="truncate">{address}</span>
-					<button
-						onclick={() => remove(address)}
+					<Button
+						variant="mutedLink"
+						name="Remove"
+						ariaLabel={'Remove ' + address}
+						onClick={() => remove(address)}
 						disabled={busy}
-						class="text-sm font-bold text-secondary"
-					>
-						Remove
-					</button>
+					/>
 				</div>
 			{/each}
 		{/if}
@@ -247,16 +250,14 @@
 				/>
 				<div class="flex gap-3">
 					<Button type="submit" name="Confirm email" disabled={busy} />
-					<button
-						type="button"
-						onclick={() => {
+					<Button
+						variant="mutedLink"
+						name="Cancel"
+						onClick={() => {
 							pending = null;
 							password = '';
 						}}
-						class="text-sm font-bold text-secondary"
-					>
-						Cancel
-					</button>
+					/>
 				</div>
 			</form>
 		{:else}
