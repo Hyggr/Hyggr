@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Pin from '@iconify-svelte/akar-icons/pin';
 	import { formatTime } from '../lib/format.ts';
 	import type { ChatMessage } from '../lib/eventRoom.svelte.ts';
 
@@ -114,7 +115,10 @@
 		{message.body}
 	</p>
 	{#if message.pinned}
-		<span class="mt-1 text-xs text-secondary">📍 Pinned</span>
+		<span class="mt-1 flex items-center gap-1 text-xs text-secondary">
+			<Pin class="h-3 w-3" aria-hidden="true" />
+			Pinned
+		</span>
 	{/if}
 	{#if menuOpen}
 		<div
@@ -130,7 +134,7 @@
 				onclick={togglePin}
 				class="flex items-center gap-3 px-4 py-2 text-left font-semibold hover:bg-subtle focus:bg-subtle focus:outline-none"
 			>
-				<span aria-hidden="true">📍</span>
+				<Pin class="h-4 w-4 shrink-0" aria-hidden="true" />
 				{message.pinned ? 'Unpin message' : 'Pin message'}
 			</button>
 		</div>

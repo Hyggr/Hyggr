@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Pin from '@iconify-svelte/akar-icons/pin';
 	import type { PinnedMessage } from '../lib/eventRoom.svelte.ts';
 
 	let {
@@ -14,7 +15,7 @@
 
 {#if pinned.length}
 	<div class="flex items-center gap-4 border-b border-default bg-subtle px-4 py-3 text-sm">
-		<span aria-hidden="true">📍</span>
+		<Pin class="h-5 w-5 shrink-0 text-accent-primary" aria-hidden="true" />
 		<div class="flex min-w-0 flex-1 flex-col gap-1">
 			<span class="font-bold">
 				{pinned.length}
