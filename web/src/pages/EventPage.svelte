@@ -22,6 +22,7 @@
 		sendMessage,
 		setMyName,
 		setPicture,
+		setPinned,
 		type Answer,
 		type EventRoom
 	} from '../lib/eventRoom.svelte.ts';
@@ -299,7 +300,10 @@
 			<section
 				class="flex min-h-64 flex-1 flex-col overflow-hidden rounded-xl border border-default bg-surface"
 			>
-				<PinnedMessages pinned={room.pinned} />
+				<PinnedMessages
+					pinned={room.pinned}
+					onUnpin={room.canPin ? (id) => run(() => setPinned(roomId, id, false)) : undefined}
+				/>
 
 				<ol
 					bind:this={chat}
@@ -319,6 +323,9 @@
 							{message}
 							showSender={showSender(i)}
 							onRetry={() => run(() => resendMessage(roomId, message.id))}
+							onTogglePin={room.canPin
+								? () => run(() => setPinned(roomId, message.id, !message.pinned))
+								: undefined}
 						/>
 					{/each}
 				</ol>
