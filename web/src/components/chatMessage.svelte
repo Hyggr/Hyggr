@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Check from '@iconify-svelte/akar-icons/check';
+	import Copy from '@iconify-svelte/akar-icons/copy';
 	import Pin from '@iconify-svelte/akar-icons/pin';
 	import { formatTime } from '../lib/format.ts';
 	import type { ChatMessage } from '../lib/eventRoom.svelte.ts';
@@ -14,11 +16,12 @@
 		showSender?: boolean;
 		/** Called when a message that failed to send is tapped. */
 		onRetry?: () => void;
-		/** Given when you may pin: long-pressing the message then offers to pin or unpin it. */
+		/** Given when you may pin: the long-press menu then offers to pin or unpin it. */
 		onTogglePin?: () => void;
 	} = $props();
 
-	const hasMenu = $derived(!!onTogglePin && message.state === 'sent');
+	// Only messages on the server have an event ID to pin.
+	const canPin = $derived(!!onTogglePin && message.state === 'sent');
 
 	let menuOpen = $state(false);
 	let menu = $state<HTMLElement>();
@@ -31,7 +34,7 @@
 
 	function onPointerDown(e: PointerEvent) {
 		// Mouse users open the menu with a right click (contextmenu below).
-		if (!hasMenu || e.pointerType === 'mouse') return;
+		if (e.pointerType === 'mouse') return;
 		start = { x: e.clientX, y: e.clientY };
 		clearTimeout(timer);
 		timer = setTimeout(openMenu, LONG_PRESS);
@@ -49,7 +52,6 @@
 
 	// Right click, the keyboard menu key, and long press on Android.
 	function onContextMenu(e: MouseEvent) {
-		if (!hasMenu) return;
 		e.preventDefault();
 		openMenu();
 	}
@@ -86,6 +88,24 @@
 		closeMenu();
 		onTogglePin?.();
 	}
+
+	// Shown briefly under the message after copying.
+	let copyResult = $state<'copied' | 'failed' | null>(null);
+	let copyTimer: ReturnType<typeof setTimeout> | undefined;
+
+	async function copy() {
+		closeMenu();
+		try {
+			await navigator.clipboard.writeText(message.body);
+			copyResult = 'copied';
+		} catch {
+			copyResult = 'failed';
+		}
+		clearTimeout(copyTimer);
+		copyTimer = setTimeout(() => (copyResult = null), 2000);
+	}
+
+	$effect(() => () => clearTimeout(copyTimer));
 </script>
 
 <li class={'relative flex flex-col ' + (message.own ? 'items-end' : 'items-start')}>
@@ -95,8 +115,8 @@
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<p
 		title={formatTime(message.ts)}
-		tabindex={hasMenu ? 0 : undefined}
-		aria-haspopup={hasMenu ? 'menu' : undefined}
+		tabindex="0"
+		aria-haspopup="menu"
 		onpointerdown={onPointerDown}
 		onpointermove={onPointerMove}
 		onpointerup={cancelPress}
@@ -108,8 +128,8 @@
 				? 'bg-accent-primary text-on-accent'
 				: 'border border-default bg-canvas text-primary') +
 			(message.state === 'sending' ? ' opacity-60' : '') +
-			// Keep the browser's own long-press callout and text selection out of the way.
-			(hasMenu ? ' select-none [-webkit-touch-callout:none]' : '') +
+			// The menu replaces the browser's own long-press callout and text selection.
+			' select-none [-webkit-touch-callout:none]' +
 			(menuOpen ? ' scale-[1.02] outline-2 outline-accent-primary' : '')}
 	>
 		{message.body}
@@ -120,6 +140,16 @@
 			Pinned
 		</span>
 	{/if}
+	{#if copyResult}
+		<span role="status" class="mt-1 flex items-center gap-1 text-xs text-secondary">
+			{#if copyResult === 'copied'}
+				<Check class="h-3 w-3" aria-hidden="true" />
+				Copied
+			{:else}
+				Couldn't copy
+			{/if}
+		</span>
+	{/if}
 	{#if menuOpen}
 		<div
 			bind:this={menu}
@@ -128,15 +158,21 @@
 			class={'absolute top-full z-10 mt-1 flex min-w-40 flex-col overflow-hidden rounded-xl border border-default bg-surface py-1 shadow-lg ' +
 				(message.own ? 'right-0' : 'left-0')}
 		>
-			<button
-				type="button"
-				role="menuitem"
-				onclick={togglePin}
-				class="flex items-center gap-3 px-4 py-2 text-left font-semibold hover:bg-subtle focus:bg-subtle focus:outline-none"
-			>
-				<Pin class="h-4 w-4 shrink-0" aria-hidden="true" />
-				{message.pinned ? 'Unpin message' : 'Pin message'}
-			</button>
+			{#snippet item(label: string, Icon: typeof Pin, onclick: () => void)}
+				<button
+					type="button"
+					role="menuitem"
+					{onclick}
+					class="flex items-center gap-3 px-4 py-2 text-left font-semibold hover:bg-subtle focus:bg-subtle focus:outline-none"
+				>
+					<Icon class="h-4 w-4 shrink-0" aria-hidden="true" />
+					{label}
+				</button>
+			{/snippet}
+			{@render item('Copy text', Copy, copy)}
+			{#if canPin}
+				{@render item(message.pinned ? 'Unpin message' : 'Pin message', Pin, togglePin)}
+			{/if}
 		</div>
 	{/if}
 	{#if message.state === 'failed'}
