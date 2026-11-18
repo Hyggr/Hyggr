@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Moon from '@iconify-svelte/akar-icons/moon';
+	import Sun from '@iconify-svelte/akar-icons/sun';
 	import { matrix } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
@@ -27,10 +29,17 @@
 				<span class="hidden truncate text-sm sm:inline">{name}</span>
 			</Button>
 		{/if}
+		<!-- Shows the theme you'd switch to: a sun in dark mode, a moon in light mode. -->
 		<Button
-			name={theme.current}
+			variant="icon"
 			onClick={toggleTheme}
 			ariaLabel={theme.current === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-		/>
+		>
+			{#if theme.current === 'dark'}
+				<Sun class="h-6 w-6" />
+			{:else}
+				<Moon class="h-6 w-6" />
+			{/if}
+		</Button>
 	</div>
 </div>
