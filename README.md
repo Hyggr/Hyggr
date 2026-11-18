@@ -50,6 +50,16 @@ Run `mise tasks` to see them all.
 | `mise run check` | Check the Go and Svelte code for mistakes |
 | `mise run build` | Build `server/hyggr` and `web/dist` |
 
+## Claude Code
+
+`.mcp.json` adds the [Playwright MCP server](https://github.com/microsoft/playwright-mcp), so Claude Code can open the app in a browser, click through it and take screenshots. Claude Code asks once whether to enable it. Then download its browser:
+
+```sh
+mise run setup:playwright
+```
+
+Screenshots end up in `.playwright-mcp/` (ignored by git).
+
 ## Where things are
 
 ```
