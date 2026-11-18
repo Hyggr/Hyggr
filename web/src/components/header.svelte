@@ -1,32 +1,29 @@
 <script lang="ts">
-	import { matrix, signOut } from '../lib/matrix.svelte.ts';
+	import { matrix } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
 	import { theme, toggleTheme } from '../lib/theme.svelte.ts';
+	import Avatar from './avatar.svelte';
 	import Button from './button.svelte';
-	import TextField from './textField.svelte';
 
-	async function signOutAndLeave() {
-		// A name-only account has no password, so signing out loses it for good.
-		if (
-			!session.matrix?.hasPassword &&
-			!confirm("Your account has no password, so you can't sign in to it again. Sign out anyway?")
-		)
-			return;
-		await signOut();
-		navigate('/');
-	}
+	let name = $derived(matrix.displayName || session.matrix?.userId || '');
 </script>
 
 <div class="grid grid-cols-[1fr_auto_1fr] items-center px-7 pt-4 pb-2">
 	<span aria-hidden="true"></span>
 	<h1 class="text-center font-serif text-5xl font-bold">Hyggr</h1>
 
-	<!-- TODO: make symbol instead of text -->
 	<div class="flex flex-row items-center justify-end gap-4">
 		{#if session.matrix}
-			<TextField text={'Hello, ' + (matrix.displayName || session.matrix.userId)} />
-			<Button name="Sign out" onClick={signOutAndLeave} />
+			<!-- Opens your account settings -->
+			<button
+				onclick={() => navigate('/account')}
+				aria-label="Account settings"
+				class="flex max-w-48 items-center gap-2 rounded-full border border-default bg-surface py-1 pr-3 pl-1 font-bold hover:bg-subtle"
+			>
+				<Avatar mxc={matrix.avatarUrl} {name} />
+				<span class="truncate text-sm">{name}</span>
+			</button>
 		{/if}
 		<Button
 			name={theme.current}
