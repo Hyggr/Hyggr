@@ -66,10 +66,30 @@
 		menuOpen = false;
 	}
 
-	// Close when tapping anywhere else or pressing Escape.
+	// The menu is position: fixed so the scrolling chat doesn't clip it. It opens
+	// below the message, or above it when there isn't room below.
+	let bubble = $state<HTMLElement>();
+	let menuStyle = $state<string | null>(null);
+	const GAP = 4;
+	const EDGE = 8;
+
+	function placeMenu() {
+		if (!bubble || !menu) return;
+		const b = bubble.getBoundingClientRect();
+		const h = menu.offsetHeight;
+		const below = b.bottom + GAP + h <= window.innerHeight - EDGE;
+		const top = below ? b.bottom + GAP : Math.max(EDGE, b.top - GAP - h);
+		const side = message.own
+			? `right: ${Math.max(EDGE, window.innerWidth - b.right)}px`
+			: `left: ${Math.max(EDGE, b.left)}px`;
+		menuStyle = `top: ${top}px; ${side}`;
+	}
+
+	// Close when tapping anywhere else, pressing Escape, or scrolling.
 	$effect(() => {
-		if (!menuOpen) return;
-		menu?.querySelector('button')?.focus();
+		if (!menuOpen || !menu) return;
+		placeMenu();
+		menu.querySelector('button')?.focus({ preventScroll: true });
 		const onDown = (e: PointerEvent) => {
 			if (!menu?.contains(e.target as Node)) closeMenu();
 		};
@@ -77,10 +97,15 @@
 		// Wait a tick so the press that opened the menu doesn't close it.
 		const t = setTimeout(() => document.addEventListener('pointerdown', onDown));
 		document.addEventListener('keydown', onKey);
+		document.addEventListener('scroll', closeMenu, true);
+		window.addEventListener('resize', closeMenu);
 		return () => {
 			clearTimeout(t);
+			menuStyle = null;
 			document.removeEventListener('pointerdown', onDown);
 			document.removeEventListener('keydown', onKey);
+			document.removeEventListener('scroll', closeMenu, true);
+			window.removeEventListener('resize', closeMenu);
 		};
 	});
 
@@ -108,12 +133,13 @@
 	$effect(() => () => clearTimeout(copyTimer));
 </script>
 
-<li class={'relative flex flex-col ' + (message.own ? 'items-end' : 'items-start')}>
+<li class={'flex flex-col ' + (message.own ? 'items-end' : 'items-start')}>
 	{#if showSender && !message.own}
 		<span class="mt-3 mb-1 font-bold">{message.senderName}</span>
 	{/if}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<p
+		bind:this={bubble}
 		title={formatTime(message.ts)}
 		tabindex="0"
 		aria-haspopup="menu"
@@ -155,8 +181,8 @@
 			bind:this={menu}
 			role="menu"
 			aria-label="Message options"
-			class={'absolute top-full z-10 mt-1 flex min-w-40 flex-col overflow-hidden rounded-xl border border-default bg-surface py-1 shadow-lg ' +
-				(message.own ? 'right-0' : 'left-0')}
+			style={menuStyle ?? 'visibility: hidden'}
+			class="fixed z-50 flex min-w-40 flex-col overflow-hidden rounded-xl border border-default bg-surface py-1 shadow-lg"
 		>
 			{#snippet item(label: string, Icon: typeof Pin, onclick: () => void)}
 				<button
