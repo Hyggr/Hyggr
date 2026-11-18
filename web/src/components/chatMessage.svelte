@@ -8,12 +8,15 @@
 	let {
 		message,
 		showSender = false,
+		highlighted = false,
 		onRetry,
 		onTogglePin
 	}: {
 		message: ChatMessage;
 		/** Show the name above the bubble (the first of a run from one person). */
 		showSender?: boolean;
+		/** Briefly outlined after jumping to it from the pinned messages. */
+		highlighted?: boolean;
 		/** Called when a message that failed to send is tapped. */
 		onRetry?: () => void;
 		/** Given when you may pin: the long-press menu then offers to pin or unpin it. */
@@ -133,7 +136,10 @@
 	$effect(() => () => clearTimeout(copyTimer));
 </script>
 
-<li class={'flex flex-col ' + (message.own ? 'items-end' : 'items-start')}>
+<li
+	data-message-id={message.id}
+	class={'flex flex-col ' + (message.own ? 'items-end' : 'items-start')}
+>
 	{#if showSender && !message.own}
 		<span class="mt-3 mb-1 font-bold">{message.senderName}</span>
 	{/if}
@@ -156,7 +162,7 @@
 			(message.state === 'sending' ? ' opacity-60' : '') +
 			// The menu replaces the browser's own long-press callout and text selection.
 			' select-none [-webkit-touch-callout:none]' +
-			(menuOpen ? ' scale-[1.02] outline-2 outline-accent-primary' : '')}
+			(menuOpen || highlighted ? ' scale-[1.02] outline-2 outline-accent-primary' : '')}
 	>
 		{message.body}
 	</p>
