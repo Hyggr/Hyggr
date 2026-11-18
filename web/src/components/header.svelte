@@ -13,16 +13,17 @@
 	<span aria-hidden="true"></span>
 	<h1 class="text-center font-serif text-5xl font-bold">Hyggr</h1>
 
-	<div class="flex flex-row items-center justify-end gap-4">
+	<div class="flex flex-row items-center justify-end gap-2 sm:gap-4">
 		{#if session.matrix}
 			<!-- Opens your account settings -->
 			<button
 				onclick={() => navigate('/account')}
 				aria-label="Account settings"
-				class="flex max-w-48 items-center gap-2 rounded-full border border-default bg-surface py-1 pr-3 pl-1 font-bold hover:bg-subtle"
+				class="flex max-w-48 items-center gap-2 rounded-full border border-default bg-surface p-1 font-bold hover:bg-subtle sm:pr-3"
 			>
 				<Avatar mxc={matrix.avatarUrl} {name} />
-				<span class="truncate text-sm">{name}</span>
+				<!-- Phones only have room for the avatar next to the title. -->
+				<span class="hidden truncate text-sm sm:inline">{name}</span>
 			</button>
 		{/if}
 		<Button
