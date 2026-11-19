@@ -212,33 +212,33 @@
 
 	{#if !signedIn}
 		{@render back()}
-		<p class="rounded-xl bg-surface p-4">
+		<p class="rounded-md bg-surface p-4">
 			<a href="/" class="font-bold text-accent-primary underline">Sign in</a> to see this event.
 		</p>
 	{:else if !room || room.status === 'loading'}
 		{@render back()}
-		<p class="rounded-xl bg-surface p-4 text-secondary">Loading the event…</p>
+		<p class="rounded-md bg-surface p-4 text-secondary">Loading the event…</p>
 	{:else if room.status === 'missing' || !details}
 		{@render back()}
-		<p class="rounded-xl bg-surface p-4">
+		<p class="rounded-md bg-surface p-4">
 			This event doesn't exist, or you haven't been invited to it.
 		</p>
 	{:else}
 		<!-- Event summary. Tap to see the description and who's coming. -->
 		<section
-			class={'flex shrink-0 flex-col gap-2 rounded-xl bg-surface ' +
+			class={'flex shrink-0 flex-col gap-2 rounded-md bg-surface ' +
 				(expanded ? 'px-3 pb-3' : 'p-3')}
 		>
 			{#if expanded}
 				<div class="relative -mx-3 mb-1 shrink-0">
 					{#if picture}
-						<img src={picture} alt="" class="h-32 w-full rounded-t-xl object-cover" />
+						<img src={picture} alt="" class="h-32 w-full rounded-t-md object-cover" />
 					{:else}
-						<div class="h-16 w-full rounded-t-xl bg-subtle"></div>
+						<div class="h-16 w-full rounded-t-md bg-subtle"></div>
 					{/if}
 					{#if room.canChangePicture}
 						<label
-							class="absolute right-2 bottom-2 cursor-pointer rounded-lg border border-default bg-surface/90 px-3 py-1 text-sm font-semibold focus-within:outline-2 focus-within:outline-accent-primary"
+							class="absolute right-2 bottom-2 cursor-pointer rounded-md border border-default bg-surface/90 px-3 py-1 text-label-sm focus-within:outline-2 focus-within:outline-accent-primary"
 						>
 							{picture ? 'Change picture' : 'Add a picture'}
 							<input
@@ -269,13 +269,13 @@
 				tabindex="-1"
 				class="flex flex-col gap-2 text-left"
 			>
-				<span class="flex items-center gap-2 text-lg text-secondary">
+				<span class="flex items-center gap-2 text-body-lg text-secondary">
 					<Clock class="h-5 w-5 shrink-0 text-primary" />
 					{formatDate(details.date)}
 				</span>
 			</button>
 			<div class="flex items-center justify-between gap-2">
-				<span class="flex items-center gap-2 text-lg text-secondary">
+				<span class="flex items-center gap-2 text-body-lg text-secondary">
 					<Location class="h-5 w-5 shrink-0 text-primary" />
 					{details.location || 'Place not decided yet'}
 				</span>
@@ -284,9 +284,7 @@
 						{#if room.myRsvp}
 							<RSVPBadge status={room.myRsvp.status} />
 						{:else}
-							<span class="rounded-full border border-default px-4 text-sm font-semibold">
-								Answer
-							</span>
+							<span class="rounded-full border border-default px-4 text-label-sm"> Answer </span>
 						{/if}
 					</button>
 				{/if}
@@ -297,14 +295,15 @@
 					<Button name="Join event" onClick={join} disabled={busy} />
 				</div>
 			{:else if expanded}
-				<div class="mt-2 flex flex-col gap-3 rounded-xl border border-default bg-subtle p-2">
+				<div class="mt-2 flex flex-col gap-3 rounded-md border border-default bg-subtle p-2">
 					{#if room.rsvps.length}
 						<ul class="flex flex-col gap-1 px-2 pt-2 text-secondary">
 							{#each room.rsvps as r (r.userId)}
 								<li>
 									{r.name}{r.userId === room.myRsvp?.userId ? ' (You)' : ''}
 									is {RSVP_LABELS[r.status]}
-									{#if r.outdated}<span class="text-sm italic">(before the plan changed)</span>{/if}
+									{#if r.outdated}<span class="text-body-sm italic">(before the plan changed)</span
+										>{/if}
 								</li>
 							{/each}
 						</ul>
@@ -329,11 +328,13 @@
 						class="w-1/2 min-w-40"
 					/>
 					{#if nameSaved}
-						<span class="text-sm text-going">Saved. Your name is changed in all your events.</span>
+						<span class="text-body-sm text-going"
+							>Saved. Your name is changed in all your events.</span
+						>
 					{/if}
 				</form>
 			{:else if going}
-				<p class="text-sm text-secondary">{going} going</p>
+				<p class="text-body-sm text-secondary">{going} going</p>
 			{/if}
 		</section>
 
@@ -342,7 +343,7 @@
 		{#if room.membership === 'join'}
 			<!-- Chat -->
 			<section
-				class="flex min-h-64 flex-1 flex-col overflow-hidden rounded-xl border border-default bg-surface"
+				class="flex min-h-64 flex-1 flex-col overflow-hidden rounded-md border border-default bg-surface"
 			>
 				<PinnedMessages
 					pinned={room.pinned}
@@ -359,7 +360,7 @@
 					<!-- Pushes messages to the bottom while the chat is short -->
 					<li class="mt-auto" aria-hidden="true"></li>
 					{#if room.loadingOlder}
-						<li class="text-center text-sm text-secondary">Loading older messages…</li>
+						<li class="text-center text-body-sm text-secondary">Loading older messages…</li>
 					{:else if !messages.length}
 						<li class="text-center text-secondary">No messages yet. Say hi!</li>
 					{/if}
@@ -386,7 +387,7 @@
 						placeholder="Write something..."
 						aria-label="Message"
 						maxlength="4000"
-						class="min-w-0 flex-1 rounded-lg border border-default bg-subtle px-3 py-2 placeholder:text-secondary placeholder:italic focus:outline-2 focus:outline-accent-primary"
+						class="min-w-0 flex-1 rounded-md border border-default bg-subtle px-3 py-2 text-body placeholder:text-secondary placeholder:italic focus:outline-2 focus:outline-accent-primary"
 					/>
 					<button
 						type="submit"

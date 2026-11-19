@@ -1,6 +1,7 @@
 <!--
-	The design board: colors, type and components on one page, each component in
-	the light and the dark theme side by side. Colors are read from app.css; the
+	The design board: colors, type, radius and components on one page, each
+	component in the light and the dark theme side by side. The tokens are read
+	from app.css; the
 	component samples are written below, so add one when you add a component
 	(the board lists the ones it doesn't show yet).
 -->
@@ -27,7 +28,7 @@
 	import type { Answer, ChatMessage as Message, PinnedMessage } from '../lib/eventRoom.svelte.ts';
 	import { theme, toggleTheme } from '../lib/theme.svelte.ts';
 	import picture from '../../static/rush_hour_2.jpg';
-	import { groups, hex, hues } from './tokens.ts';
+	import { groups, hex, hues, radii, textStyles } from './tokens.ts';
 
 	// Components shown below. Any other file in components/ is listed as missing.
 	const SHOWN = [
@@ -54,12 +55,17 @@
 		.map((p) => p.replace(/^.*\/|\.svelte$/g, ''))
 		.filter((name) => !SHOWN.includes(name));
 
-	// Type: the sizes and weights used in the app.
-	const SIZES = ['text-xs', 'text-sm', 'text-base', 'text-lg', 'text-xl', 'text-2xl', 'text-3xl'];
-	const WEIGHTS = ['font-normal', 'font-semibold', 'font-bold'];
-	let sansSample = $state<HTMLElement>();
-	let serifSample = $state<HTMLElement>();
-	const family = (el?: HTMLElement) => (el ? getComputedStyle(el).fontFamily : '');
+	// Type: a text style shown through its CSS variables, as the class names
+	// are built at runtime (Tailwind only generates classes it finds in the code).
+	const textStyle = (name: string, heading: boolean) =>
+		[
+			`font-family: var(${heading ? '--font-display' : '--font-sans'})`,
+			`font-size: var(--text-${name})`,
+			`line-height: var(--text-${name}--line-height, normal)`,
+			`letter-spacing: var(--text-${name}--letter-spacing, normal)`,
+			`font-weight: var(--text-${name}--font-weight, 400)`
+		].join('; ');
+	const textGroups = [...new Set(textStyles.map((t) => t.group))];
 
 	// Sample data.
 	const now = Date.now();
@@ -106,9 +112,9 @@
 		{#each ['light', 'dark'] as scheme (scheme)}
 			<div
 				style="color-scheme: {scheme}"
-				class="flex min-w-0 flex-col gap-3 rounded-xl border border-default bg-canvas p-4 text-primary"
+				class="flex min-w-0 flex-col gap-3 rounded-md border border-default bg-canvas p-4 text-primary"
 			>
-				<span class="text-xs font-bold tracking-wide text-secondary uppercase">{scheme}</span>
+				<span class="text-label-sm text-secondary uppercase">{scheme}</span>
 				{@render content()}
 			</div>
 		{/each}
@@ -117,17 +123,17 @@
 
 {#snippet component(name: string, note: string, content: Snippet)}
 	<section class="flex flex-col gap-2" id={name}>
-		<h3 class="text-lg font-bold">
-			{name} <span class="text-sm font-normal text-secondary">components/{name}.svelte</span>
+		<h3 class="text-h3">
+			{name} <span class="font-sans text-body-sm text-secondary">components/{name}.svelte</span>
 		</h3>
-		{#if note}<p class="text-sm text-secondary">{note}</p>{/if}
+		{#if note}<p class="text-body-sm text-secondary">{note}</p>{/if}
 		{@render themes(content)}
 	</section>
 {/snippet}
 
 <div class="mx-auto flex max-w-6xl flex-col gap-10 px-4 py-6">
 	<header class="flex items-center gap-4">
-		<h1 class="flex-1 font-serif text-3xl font-bold">Hyggr design board</h1>
+		<h1 class="flex-1 text-h1">Hyggr design board</h1>
 		<Button
 			variant="icon"
 			onClick={toggleTheme}
@@ -137,16 +143,17 @@
 		</Button>
 	</header>
 
-	<nav class="flex flex-wrap gap-x-4 gap-y-1 text-sm font-bold text-accent-primary">
+	<nav class="flex flex-wrap gap-x-4 gap-y-1 text-label-sm text-accent-primary">
 		<a href="#palette">Palette</a>
 		<a href="#semantic">Semantic colors</a>
 		<a href="#type">Type</a>
+		<a href="#radius">Radius</a>
 		<a href="#components">Components</a>
 	</nav>
 
 	<!-- Palette -->
 	<section id="palette" class="flex flex-col gap-3">
-		<h2 class="font-serif text-2xl font-bold">Palette</h2>
+		<h2 class="text-h2">Palette</h2>
 		<p class="text-secondary">
 			The raw colors in <code>app.css</code>. Prefer the semantic colors below in components, so
 			dark mode works by itself.
@@ -154,11 +161,11 @@
 		<div class="flex flex-col gap-4">
 			{#each hues as { hue, colors } (hue)}
 				<div class="flex flex-wrap items-center gap-3">
-					<span class="w-14 font-bold">{hue}</span>
+					<span class="w-14 text-label">{hue}</span>
 					{#each colors as c (c.name)}
-						<div class="flex w-28 flex-col gap-1 text-xs">
+						<div class="flex w-28 flex-col gap-1 text-caption">
 							<div
-								class="h-14 rounded-lg border border-default"
+								class="h-14 rounded-md border border-default"
 								style="background: var(--color-{c.name})"
 							></div>
 							<span class="font-bold">{c.name}</span>
@@ -172,16 +179,16 @@
 
 	<!-- Semantic colors -->
 	<section id="semantic" class="flex flex-col gap-3">
-		<h2 class="font-serif text-2xl font-bold">Semantic colors</h2>
+		<h2 class="text-h2">Semantic colors</h2>
 		<p class="text-secondary">
 			Use these with any color utility: <code>bg-surface</code>, <code>text-secondary</code>,
 			<code>border-default</code>, <code>outline-accent-primary</code>, …
 		</p>
 		{#each groups as { group, colors } (group)}
-			<h3 class="text-lg font-bold">{group}</h3>
+			<h3 class="text-h3">{group}</h3>
 			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 				{#each colors as c (c.name)}
-					<div class="flex overflow-hidden rounded-xl border border-default bg-surface">
+					<div class="flex overflow-hidden rounded-md border border-default bg-surface">
 						{#each [{ scheme: 'light', name: c.light }, { scheme: 'dark', name: c.dark }] as side (side.scheme)}
 							<div
 								class="h-20 w-14 shrink-0"
@@ -189,8 +196,8 @@
 								title="{side.scheme}: {side.name}"
 							></div>
 						{/each}
-						<div class="flex min-w-0 flex-col justify-center gap-0.5 px-3 text-xs">
-							<span class="text-sm font-bold">{c.name}</span>
+						<div class="flex min-w-0 flex-col justify-center gap-0.5 px-3 text-caption">
+							<span class="text-label-sm">{c.name}</span>
 							<span class="text-secondary">light: {c.light} {hex(c.light)}</span>
 							<span class="text-secondary">dark: {c.dark} {hex(c.dark)}</span>
 						</div>
@@ -202,37 +209,46 @@
 
 	<!-- Type -->
 	<section id="type" class="flex flex-col gap-3">
-		<h2 class="font-serif text-2xl font-bold">Type</h2>
-		<div class="grid gap-3 lg:grid-cols-2">
-			<div class="flex flex-col gap-1 rounded-xl border border-default bg-surface p-4">
-				<span class="text-xs text-secondary">Body (sans): {family(sansSample)}</span>
-				<p bind:this={sansSample} class="text-2xl">Movie night at Anna's</p>
-			</div>
-			<div class="flex flex-col gap-1 rounded-xl border border-default bg-surface p-4">
-				<span class="text-xs text-secondary">Headings (font-serif): {family(serifSample)}</span>
-				<p bind:this={serifSample} class="font-serif text-2xl font-bold">Movie night at Anna's</p>
-			</div>
-		</div>
-		<div class="flex flex-col gap-1 rounded-xl border border-default bg-surface p-4">
-			{#each SIZES as size (size)}
-				<div class="flex items-baseline gap-4">
-					<code class="w-24 shrink-0 text-xs text-secondary">{size}</code>
-					<span class={size}>Who's bringing the snacks?</span>
-				</div>
-			{/each}
-			<div class="mt-2 flex flex-wrap gap-6">
-				{#each WEIGHTS as weight (weight)}
-					<span class={weight}>{weight}</span>
+		<h2 class="text-h2">Type</h2>
+		<p class="text-secondary">The text styles in app.css, with their comments.</p>
+		{#each textGroups as group (group)}
+			<div class="flex flex-col gap-3 rounded-md border border-default bg-surface p-4">
+				<h3 class="font-sans text-label-sm text-secondary">{group}</h3>
+				{#each textStyles.filter((t) => t.group === group) as t (t.name)}
+					<div class="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-4">
+						<code class="w-28 shrink-0 text-caption text-secondary">text-{t.name}</code>
+						<span class="min-w-0 flex-1 truncate" style={textStyle(t.name, t.heading)}
+							>Who's bringing the snacks?</span
+						>
+						<span class="text-caption text-secondary sm:w-64 sm:shrink-0">{t.note}</span>
+					</div>
 				{/each}
 			</div>
+		{/each}
+	</section>
+
+	<!-- Radius -->
+	<section id="radius" class="flex flex-col gap-3">
+		<h2 class="text-h2">Radius</h2>
+		<div class="flex flex-wrap gap-4">
+			{#each [...radii, { name: 'full', value: '9999px', note: 'pills and circles, e.g. avatars' }] as r (r.name)}
+				<div class="flex w-44 flex-col gap-2">
+					<div
+						class="h-20 border-2 border-accent-primary bg-surface"
+						style="border-radius: {r.name === 'full' ? '9999px' : `var(--radius-${r.name})`}"
+					></div>
+					<code class="text-label-sm">rounded-{r.name}</code>
+					<span class="text-caption text-secondary">{r.value}: {r.note}</span>
+				</div>
+			{/each}
 		</div>
 	</section>
 
 	<!-- Components -->
 	<section id="components" class="flex flex-col gap-8">
-		<h2 class="font-serif text-2xl font-bold">Components</h2>
+		<h2 class="text-h2">Components</h2>
 		{#if missing.length}
-			<p class="rounded-lg bg-accent-glow/15 px-3 py-2 text-sm">
+			<p class="rounded-md bg-accent-glow/15 px-3 py-2 text-body-sm">
 				Not on the board:
 				{#each missing as name, i (name)}
 					<code>{name}</code>{NOT_SHOWN[name] ? ` (${NOT_SHOWN[name]})` : ''}{i < missing.length - 1
@@ -281,6 +297,7 @@
 		{#snippet titles()}
 			<Title title="ExtraLarge" size="ExtraLarge" />
 			<Title title="Large" />
+			<Title title="Medium" size="Medium" />
 		{/snippet}
 		{@render component('title', '', titles)}
 
@@ -323,7 +340,7 @@
 		{@render component('errorMessage', '', errors)}
 
 		{#snippet chat()}
-			<ol class="flex flex-col gap-2 rounded-xl border border-default bg-surface px-6 py-4">
+			<ol class="flex flex-col gap-2 rounded-md border border-default bg-surface px-6 py-4">
 				{#each messages as m, i (m.id)}
 					<ChatMessage
 						message={m}
@@ -342,10 +359,10 @@
 		)}
 
 		{#snippet pinned()}
-			<div class="overflow-hidden rounded-xl border border-default bg-surface">
+			<div class="overflow-hidden rounded-md border border-default bg-surface">
 				<PinnedMessages pinned={pins.slice(0, 1)} onJump={() => {}} />
 			</div>
-			<div class="overflow-hidden rounded-xl border border-default bg-surface">
+			<div class="overflow-hidden rounded-md border border-default bg-surface">
 				<PinnedMessages
 					pinned={pins}
 					onJump={() => {}}
