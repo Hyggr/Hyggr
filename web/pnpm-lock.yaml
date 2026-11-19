@@ -11,6 +11,9 @@ importers:
       '@iconify-svelte/akar-icons':
         specifier: ^1.0.2
         version: 1.0.2(svelte@5.57.2)
+      events:
+        specifier: 3.3.0
+        version: 3.3.0
       matrix-js-sdk:
         specifier: ^45.1.0
         version: 45.1.0
