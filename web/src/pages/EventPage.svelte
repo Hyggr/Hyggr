@@ -363,7 +363,7 @@
 						variant="secondary"
 						onClick={copyInvite}
 						ariaLabel={copied ? 'Invite link copied' : 'Copy invite link'}
-						class="shrink-0 px-3 text-lg font-semibold"
+						class="text-lg shrink-0 px-3 font-semibold"
 					>
 						{#if copied}
 							<Check class="h-5 w-5 text-going" /> Copied

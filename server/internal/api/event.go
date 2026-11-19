@@ -27,9 +27,7 @@ type CreateEventResponse struct {
 	AccessToken string `json:"accessToken,omitempty"`
 	DeviceID    string `json:"deviceId,omitempty"`
 	RoomID      string `json:"roomId"`
-	// InviteLink is left out if the link couldn't be saved. The event exists
-	// anyway, so the request still succeeds.
-	InviteLink string `json:"inviteLink,omitempty"`
+	InviteLink  string `json:"inviteLink"`
 }
 
 // createEvent creates a room for the event, with the bot as the room's
@@ -98,13 +96,12 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "couldn't create the event on the homeserver")
 		return
 	}
-	res.RoomID = roomID
+	res.RoomID, res.InviteLink = roomID, link
 
 	if err := s.store.CreateInvite(r.Context(), roomID, token); err != nil {
-		// The event exists anyway, so still answer with it.
+		// The event and its link exist anyway, so still answer with them. The
+		// link only leads to the event once its token is saved.
 		slog.Error("saving an event's invite link", "room_id", roomID, "err", err)
-	} else {
-		res.InviteLink = link
 	}
 	writeJSON(w, http.StatusCreated, res)
 }
