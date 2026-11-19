@@ -58,6 +58,7 @@ jobs:
               run: |
                   pnpm lint
                   pnpm format --check
+                  pnpm exec eslint .
 
     test_database:
         runs-on: ubuntu-latest

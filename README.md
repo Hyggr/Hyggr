@@ -48,6 +48,7 @@ Run `mise tasks` to see them all.
 | `mise run design` | Open the design board (colors, type, radius and every component, light and dark) on :5174. Needs no server. Add a sample to `web/src/design/Board.svelte` when you add a component. |
 | `mise run test` | Run the Go server's tests |
 | `mise run check` | Check the Go and Svelte code for mistakes |
+| `mise run lint` | Check formatting, and the Tailwind classes against the design system |
 | `mise run build` | Build `server/hyggr` and `web/dist` |
 | `mise run db:new <name>` | Create the next numbered migration in `server/internal/store/migrations/` |
 | `mise run db:status` / `db:up` / `db:down` | Show, apply or roll back migrations with [goose](https://github.com/pressly/goose). The server applies pending ones on startup anyway. |

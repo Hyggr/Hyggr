@@ -7,7 +7,7 @@ The design tokens (colors, type, radius) are in `web/src/app.css`, which mirrors
 - Use the tokens as they are, not the raw palette or one-off values (`bg-[#...]`, `rounded-[...]`, `text-[...]`).
 - Reuse the components in `web/src/components/` instead of restyling a `<button>` or `<input>` in a page.
 
-`pnpm lint` (also in CI) checks this: it reports classes that don't exist, the raw palette and one-off values.
+`mise run lint` (also in CI) checks this: it reports classes that don't exist, the raw palette and one-off values.
 
 ## Design board
 

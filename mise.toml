@@ -131,6 +131,13 @@ run = "go test -count=1 -tags=database ./..."
 description = "Check the Go code and the Svelte code for mistakes"
 run = ["cd server && go vet ./...", "cd web && pnpm check"]
 
+[tasks.lint]
+description = "Check formatting, and the Tailwind classes against the design system (web/src/app.css)"
+run = [
+  "cd server && test -z \"$(gofmt -l .)\" || { gofmt -l .; exit 1; }",
+  "cd web && pnpm exec prettier --check . && pnpm exec eslint .",
+]
+
 [tasks.format]
 description = "Format the Go code and the Svelte code"
 run = ["cd server && go fmt ./...", "cd web && pnpm format"]
