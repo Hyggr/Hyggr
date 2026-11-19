@@ -26,6 +26,14 @@ import {
 /** The state event holding one person's answer. Its state key is their user ID. */
 export const HYGGR_RSVP = 'hyggr.rsvp';
 
+/** The state event holding the event's invite link. The server sets it. */
+export const HYGGR_INVITE = 'hyggr.invite';
+
+/** The content of a "hyggr.invite" state event. */
+export interface InviteContent {
+	link: string;
+}
+
 /** Answers someone can give before the event. */
 export type Answer = Extract<RSVPStatus, 'going' | 'maybe' | 'cant-go'>;
 export const ANSWERS: Answer[] = ['going', 'maybe', 'cant-go'];
@@ -41,6 +49,7 @@ declare module 'matrix-js-sdk' {
 	interface StateEvents {
 		[HYGGR_RSVP]: RsvpContent;
 		[HYGGR_EVENT]: EventDetails;
+		[HYGGR_INVITE]: InviteContent;
 	}
 }
 
@@ -95,6 +104,8 @@ export interface EventRoom {
 	canPin: boolean;
 	/** Your name in this event. */
 	myName: string;
+	/** The link others can join the event with. Null in events made before links. */
+	inviteLink: string | null;
 }
 
 /**
@@ -116,7 +127,8 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		picture: null,
 		canChangePicture: false,
 		canPin: false,
-		myName: ''
+		myName: '',
+		inviteLink: null
 	});
 
 	let client: MatrixClient;
@@ -147,6 +159,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
 		state.picture = room.getMxcAvatarUrl();
 		state.myName = room.getMember(me)?.name ?? matrix.displayName;
+		state.inviteLink = inviteLink(room);
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
@@ -256,6 +269,12 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 					? 'sending'
 					: 'sent'
 	};
+}
+
+/** The event's invite link, from the room's "hyggr.invite" state event. */
+export function inviteLink(room: Room): string | null {
+	const link: unknown = room.currentState.getStateEvents(HYGGR_INVITE, '')?.getContent().link;
+	return typeof link === 'string' && link ? link : null;
 }
 
 /** The IDs of the room's pinned events, oldest pin first. */

@@ -198,13 +198,14 @@
 		});
 	}
 
-	// The event's invite link.
-	// TODO: get the room's invite token from the server once there's an endpoint for it.
-	const inviteLink = $derived(`${location.origin}/invitation?token=TODO`);
+	// The event's invite link, from the room's "hyggr.invite" state. Null in
+	// events made before invite links.
+	const inviteLink = $derived(room?.inviteLink ?? null);
 	let copied = $state(false);
 	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => () => clearTimeout(copiedTimer));
 	async function copyInvite() {
+		if (!inviteLink) return;
 		await run(async () => {
 			await navigator.clipboard.writeText(inviteLink);
 			copied = true;
@@ -350,28 +351,30 @@
 						>
 					{/if}
 				</form>
-				<div class="flex items-end gap-2 px-2 pt-2">
-					<InputField
-						label="Invite link"
-						bold
-						readonly
-						value={inviteLink}
-						onfocus={(e) => e.currentTarget.select()}
-						class="min-w-0 flex-1"
-					/>
-					<Button
-						variant="secondary"
-						onClick={copyInvite}
-						ariaLabel={copied ? 'Invite link copied' : 'Copy invite link'}
-						class="text-lg shrink-0 px-3 font-semibold"
-					>
-						{#if copied}
-							<Check class="h-5 w-5 text-going" /> Copied
-						{:else}
-							<Copy class="h-5 w-5" /> Copy
-						{/if}
-					</Button>
-				</div>
+				{#if inviteLink}
+					<div class="flex items-end gap-2 px-2 pt-2">
+						<InputField
+							label="Invite link"
+							bold
+							readonly
+							value={inviteLink}
+							onfocus={(e) => e.currentTarget.select()}
+							class="min-w-0 flex-1"
+						/>
+						<Button
+							variant="secondary"
+							onClick={copyInvite}
+							ariaLabel={copied ? 'Invite link copied' : 'Copy invite link'}
+							class="shrink-0 py-2.5"
+						>
+							{#if copied}
+								<Check class="h-5 w-5 text-going" /> Copied
+							{:else}
+								<Copy class="h-5 w-5" /> Copy
+							{/if}
+						</Button>
+					</div>
+				{/if}
 			{:else if going}
 				<p class="text-body-sm text-secondary">{going} going</p>
 			{/if}
