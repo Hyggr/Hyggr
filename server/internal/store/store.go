@@ -33,7 +33,7 @@ type Store struct {
 // The caller should provide a startup timeout through ctx.
 func Open(ctx context.Context, databaseURL string) (*Store, error) {
 	if strings.TrimSpace(databaseURL) == "" {
-		return nil, errors.New("Hyggr database URL must not be empty")
+		return nil, errors.New("the Hyggr database URL must not be empty")
 	}
 
 	db, err := sql.Open("pgx", databaseURL)

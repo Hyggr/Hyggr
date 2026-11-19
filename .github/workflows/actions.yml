@@ -3,8 +3,13 @@ name: Hyggr Actions
 # Runs the mise tasks from mise.toml, with the tool versions pinned there, so
 # CI checks the same things as `mise run check` and the tests locally.
 
+# On main too: it can't be protected (private repo on the free plan), so this
+# shows when a merge broke it.
 on:
     pull_request:
+        branches:
+            - main
+    push:
         branches:
             - main
 
@@ -20,12 +25,17 @@ jobs:
             - name: Install tools (mise.toml)
               uses: jdx/mise-action@v5
               with:
-                  install_args: go
+                  install_args: go staticcheck actionlint
 
-            - name: Test, check and build the server
+            - name: Test the server
+              env:
+                  GOFLAGS: -race
+              run: mise run test:server
+
+            - name: Check and build the server, check the workflows
               run: |
-                  mise run test:server
                   mise run check:server
+                  mise run check:workflows
                   mise run build:server
 
     test_web:
@@ -41,12 +51,26 @@ jobs:
               with:
                   install_args: node pnpm
 
-            - name: Install, check and build the web app
+            - name: Install and check the web app
               run: |
                   mise run setup
-                  mise run test:web
                   mise run check:web
-                  mise run build:web
+
+            - name: Install the browser's system libraries
+              working-directory: web
+              run: pnpm exec playwright install-deps chromium
+
+            # Also builds the web app.
+            - name: Test the web app
+              run: mise run test:web
+
+            - name: Upload the Playwright traces of failed tests
+              if: failure()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: playwright-traces
+                  path: web/test-results/
+                  retention-days: 7
 
     test_database:
         runs-on: ubuntu-latest

@@ -2,6 +2,9 @@
 node_modules/
 web/dist/
 web/.vscode/
+# Playwright test output (mise run test:web)
+web/test-results/
+web/playwright-report/
 
 web/FigmaDesigns/
 
