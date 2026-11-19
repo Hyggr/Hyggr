@@ -6,6 +6,9 @@ node = "26.13.0"
 pnpm = "12.17.0"
 # Database migrations (same version as server/go.mod). See the db:* tasks.
 "aqua:pressly/goose" = "3.30.1"
+# Checks run by `mise run check` (and CI).
+staticcheck = "2026.2.2"
+actionlint = "1.7.12"
 
 # Point the goose CLI at the local "hyggr" database and our migrations, so
 # plain `goose status` etc. work from any directory in the repo.
@@ -117,9 +120,10 @@ dir = "server"
 run = "go test ./..."
 
 [tasks."test:web"]
-description = "Run the web app's tests"
+description = "Build the web app and check that its pages load in a phone-sized browser (web/tests)"
 dir = "web"
-run = "echo 'No tests for the web app yet :('"
+depends = ["build:web"]
+run = ["pnpm exec playwright install chromium", "pnpm exec playwright test"]
 
 [tasks."test:database"]
 description = "Run database integration tests against local PostgreSQL"
@@ -130,12 +134,21 @@ run = "go test -count=1 -tags=database ./..."
 # CI runs these too (.github/workflows/actions.yml), so run it before pushing.
 [tasks.check]
 description = "Check the Go and Svelte code: mistakes, formatting, and Tailwind classes against the design system"
-depends = ["check:server", "check:web"]
+depends = ["check:server", "check:web", "check:workflows"]
 
 [tasks."check:server"]
-description = "Check the Go code for mistakes and formatting"
+description = "Check the Go code: mistakes (go vet, staticcheck), formatting, and that go.mod is tidy"
 dir = "server"
-run = ["go vet ./...", "test -z \"$(gofmt -l .)\" || { gofmt -l .; exit 1; }"]
+run = [
+  "go vet ./...",
+  "staticcheck ./...",
+  "test -z \"$(gofmt -l .)\" || { gofmt -l .; exit 1; }",
+  "go mod tidy -diff",
+]
+
+[tasks."check:workflows"]
+description = "Check the GitHub Actions workflows (.github/workflows)"
+run = "actionlint"
 
 [tasks."check:web"]
 description = "Check the Svelte code: types, formatting, and Tailwind classes against the design system"
