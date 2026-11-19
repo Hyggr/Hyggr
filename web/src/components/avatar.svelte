@@ -3,8 +3,8 @@
 
 	type Size = 'small' | 'large';
 	const sizeClass: Record<Size, string> = {
-		small: 'h-7 w-7 text-sm',
-		large: 'h-26 w-26 text-5xl font-serif'
+		small: 'h-7 w-7 text-label-sm',
+		large: 'h-26 w-26 font-display text-display'
 	};
 	const pixels: Record<Size, number> = { small: 56, large: 208 };
 
@@ -27,7 +27,7 @@
 </script>
 
 <span
-	class={'flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-primary font-bold text-on-accent ' +
+	class={'flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-accent-primary text-on-accent ' +
 		sizeClass[size]}
 	aria-hidden="true"
 >

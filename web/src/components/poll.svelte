@@ -37,7 +37,7 @@
 	}
 </script>
 
-<section class="overflow-hidden rounded-2xl border border-default bg-surface">
+<section class="overflow-hidden rounded-md border border-default bg-surface">
 	<div class="bg-accent-primary px-4 py-3 text-center">
 		<Title title={question} />
 	</div>
@@ -50,7 +50,7 @@
 					onclick={() => vote(i)}
 					aria-pressed={selected === i}
 					aria-label="{option}, {p}% ({votes[i] ?? 0} votes)"
-					class={'relative grid w-full overflow-hidden rounded-lg bg-subtle text-left text-sm ' +
+					class={'relative grid w-full overflow-hidden rounded-md bg-subtle text-left text-body-sm ' +
 						(selected === i ? 'ring-2 ring-secondary ring-offset-2 ring-offset-surface' : '')}
 				>
 					<!-- Base layer: dark text on the light track -->

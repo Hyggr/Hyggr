@@ -127,9 +127,20 @@ dir = "server"
 env = { HYGGR_TEST_DATABASE_URL = "postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable" }
 run = "go test -count=1 -tags=database ./..."
 
+# CI runs these too (.github/workflows/actions.yml), so run it before pushing.
 [tasks.check]
-description = "Check the Go code and the Svelte code for mistakes"
-run = ["cd server && go vet ./...", "cd web && pnpm check"]
+description = "Check the Go and Svelte code: mistakes, formatting, and Tailwind classes against the design system"
+depends = ["check:server", "check:web"]
+
+[tasks."check:server"]
+description = "Check the Go code for mistakes and formatting"
+dir = "server"
+run = ["go vet ./...", "test -z \"$(gofmt -l .)\" || { gofmt -l .; exit 1; }"]
+
+[tasks."check:web"]
+description = "Check the Svelte code: types, formatting, and Tailwind classes against the design system"
+dir = "web"
+run = ["pnpm check", "pnpm exec prettier --check .", "pnpm exec eslint ."]
 
 [tasks.format]
 description = "Format the Go code and the Svelte code"
@@ -137,4 +148,14 @@ run = ["cd server && go fmt ./...", "cd web && pnpm format"]
 
 [tasks.build]
 description = "Build the server binary (server/hyggr) and the web app (web/dist)"
-run = ["cd server && go build -o hyggr ./cmd/hyggr", "cd web && pnpm build"]
+depends = ["build:server", "build:web"]
+
+[tasks."build:server"]
+description = "Build the server binary (server/hyggr)"
+dir = "server"
+run = "go build -o hyggr ./cmd/hyggr"
+
+[tasks."build:web"]
+description = "Build the web app (web/dist)"
+dir = "web"
+run = "pnpm build"

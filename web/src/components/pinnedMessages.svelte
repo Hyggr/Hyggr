@@ -48,11 +48,11 @@
 		type="button"
 		onclick={() => sheet?.showModal()}
 		aria-haspopup="dialog"
-		class="flex w-full items-center gap-4 border-b border-default bg-subtle px-4 py-3 text-left text-sm hover:bg-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-primary"
+		class="flex w-full items-center gap-4 border-b border-default bg-subtle px-4 py-3 text-left text-body-sm hover:bg-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-primary"
 	>
 		<Pin class="h-5 w-5 shrink-0 text-accent-primary" aria-hidden="true" />
 		<span class="flex min-w-0 flex-1 flex-col gap-1">
-			<span class="font-bold">
+			<span class="text-label-sm">
 				{pinned.length}
 				{pinned.length === 1 ? 'pinned message' : 'pinned messages'}
 			</span>
@@ -66,11 +66,11 @@
 	bind:this={sheet}
 	onclick={onSheetClick}
 	aria-labelledby="pinned-title"
-	class="mx-auto mt-auto mb-0 max-h-[80dvh] w-full max-w-lg rounded-t-2xl border border-b-0 border-default bg-surface p-0 text-primary shadow-lg transition-transform duration-200 backdrop:bg-black/40 open:flex open:flex-col starting:open:translate-y-full"
+	class="mx-auto mt-auto mb-0 max-h-[80dvh] w-full max-w-lg rounded-t-md border border-b-0 border-default bg-surface p-0 text-primary shadow-lg transition-transform duration-200 backdrop:bg-scrim/40 open:flex open:flex-col starting:open:translate-y-full"
 >
 	<header class="flex items-center gap-3 border-b border-default px-4 py-3">
 		<Pin class="h-5 w-5 shrink-0 text-accent-primary" aria-hidden="true" />
-		<h2 id="pinned-title" class="flex-1 font-bold">Pinned messages ({pinned.length})</h2>
+		<h2 id="pinned-title" class="flex-1 text-h3">Pinned messages ({pinned.length})</h2>
 		<button
 			type="button"
 			onclick={close}
@@ -88,7 +88,7 @@
 					onclick={() => jump(pin.id)}
 					class="flex min-w-0 flex-1 flex-col gap-1 py-3 pl-4 text-left hover:bg-subtle focus-visible:bg-subtle focus-visible:outline-none"
 				>
-					<span class="text-sm text-secondary">
+					<span class="text-body-sm text-secondary">
 						<span class="font-bold text-primary">{pin.senderName}</span>
 						{#if pin.ts}· {formatTime(pin.ts)}{/if}
 					</span>
@@ -98,7 +98,7 @@
 					<button
 						type="button"
 						onclick={() => onUnpin(pin.id)}
-						class="mt-3 mr-4 shrink-0 rounded-full border border-default bg-surface px-3 text-sm font-semibold hover:bg-subtle"
+						class="mt-3 mr-4 shrink-0 rounded-full border border-default bg-surface px-3 text-label-sm hover:bg-subtle"
 					>
 						Unpin
 					</button>

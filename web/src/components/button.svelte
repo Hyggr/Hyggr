@@ -6,17 +6,17 @@
 	// Each variant sets its own shape and padding, so `class` only needs to add
 	// things like a width.
 	const variantClass: Record<Variant, string> = {
-		primary: 'rounded-xl p-2 bg-accent-primary text-on-accent',
-		secondary: 'rounded-xl p-2 border border-default bg-surface text-primary',
-		danger: 'rounded-xl p-2 bg-cant-go text-on-accent',
+		primary: 'rounded-md px-5 py-2 text-label bg-accent-primary text-on-accent',
+		secondary: 'rounded-md px-5 py-2 text-label border border-default bg-surface text-primary',
+		danger: 'rounded-md px-5 py-2 text-label bg-cant-go text-on-accent',
 		/** Text that looks like a link, e.g. "Change photo". */
-		link: 'text-sm font-bold text-accent-primary',
+		link: 'text-label-sm text-accent-primary',
 		/** A quieter link, e.g. "Remove" or "Cancel". */
-		mutedLink: 'text-sm font-bold text-secondary',
+		mutedLink: 'text-label-sm text-secondary',
 		/** Just an icon, e.g. a back arrow. Give it an ariaLabel. */
-		icon: 'shrink-0 rounded-lg p-1 text-primary hover:bg-subtle',
+		icon: 'shrink-0 rounded-md p-1 text-primary hover:bg-subtle',
 		/** A rounded pill, e.g. the account button in the header. */
-		pill: 'rounded-full border border-default bg-surface p-1 font-bold hover:bg-subtle'
+		pill: 'rounded-full border border-default bg-surface p-1 text-label hover:bg-subtle'
 	};
 
 	let {

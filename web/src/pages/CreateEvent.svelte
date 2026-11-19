@@ -166,7 +166,7 @@
 				class="min-w-32 flex-1"
 			/>
 		</div>
-		<span class="-mt-3 text-sm text-secondary">Leave both empty if it isn't decided yet.</span>
+		<span class="-mt-3 text-body-sm text-secondary">Leave both empty if it isn't decided yet.</span>
 
 		<InputField
 			label="Where?"
@@ -178,7 +178,7 @@
 		/>
 
 		<div class="flex flex-col gap-2">
-			<label for="event-picture" class="text-lg">Picture</label>
+			<label for="event-picture" class="text-label">Picture</label>
 			<input
 				id="event-picture"
 				type="file"
@@ -188,10 +188,10 @@
 					image = e.currentTarget.files?.[0] ?? null;
 					error = '';
 				}}
-				class="text-sm text-secondary file:mr-3 file:rounded-xl file:border-0 file:bg-accent-primary file:px-4 file:py-2 file:text-on-accent"
+				class="text-body-sm text-secondary file:mr-3 file:rounded-md file:border-0 file:bg-accent-primary file:px-4 file:py-2 file:text-label-sm file:text-on-accent"
 			/>
 			{#if preview}
-				<img src={preview} alt="" class="h-40 w-full rounded-xl object-cover" />
+				<img src={preview} alt="" class="h-40 w-full rounded-md object-cover" />
 				<button
 					type="button"
 					onclick={() => {
@@ -200,7 +200,7 @@
 						if (input) input.value = '';
 					}}
 					disabled={creating}
-					class="w-fit text-sm text-secondary underline"
+					class="w-fit text-body-sm text-secondary underline"
 				>
 					Remove picture
 				</button>

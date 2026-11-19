@@ -183,7 +183,7 @@
 
 	<ErrorMessage message={error} />
 	{#if notice}
-		<p role="status" class="rounded-lg bg-going/10 px-3 py-2 text-sm text-going">{notice}</p>
+		<p role="status" class="rounded-md bg-going/10 px-3 py-2 text-body-sm text-going">{notice}</p>
 	{/if}
 
 	<!-- Name -->
@@ -197,7 +197,7 @@
 			bold
 		/>
 		<div class="flex flex-col gap-1">
-			<span class="text-sm text-secondary">Matrix ID</span>
+			<span class="text-body-sm text-secondary">Matrix ID</span>
 			<span class="break-all">{session.matrix?.userId}</span>
 		</div>
 		<Button type="submit" name="Save name" disabled={busy || !nameChanged} />
@@ -206,14 +206,16 @@
 	<!-- Email -->
 	<section class="flex flex-col gap-3">
 		<Title title="Email" />
-		<p class="text-sm text-secondary">Used to recover your account if you forget your password.</p>
+		<p class="text-body-sm text-secondary">
+			Used to recover your account if you forget your password.
+		</p>
 
 		{#if emails === null}
 			<p class="text-secondary">Loading…</p>
 		{:else}
 			{#each emails as address (address)}
 				<div
-					class="flex items-center justify-between gap-2 rounded-xl border border-default bg-surface px-3 py-2"
+					class="flex items-center justify-between gap-2 rounded-md border border-default bg-surface px-3 py-2"
 				>
 					<span class="truncate">{address}</span>
 					<Button
@@ -228,11 +230,11 @@
 		{/if}
 
 		{#if !session.matrix?.hasPassword}
-			<p class="text-sm text-secondary">
+			<p class="text-body-sm text-secondary">
 				Your account has no password, so an email can't be added to it yet.
 			</p>
 		{:else if pending}
-			<form onsubmit={confirm} class="flex flex-col gap-3 rounded-xl bg-surface p-3">
+			<form onsubmit={confirm} class="flex flex-col gap-3 rounded-md bg-surface p-3">
 				<p>
 					We sent a link to <strong>{pending.address}</strong>. Open it, then enter your password to
 					finish.

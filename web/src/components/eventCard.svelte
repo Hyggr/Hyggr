@@ -11,7 +11,7 @@
 	}: { title: string; alt?: string; src?: string; date: string; rsvp?: RSVPStatus } = $props();
 </script>
 
-<div class="flex flex-row gap-4 rounded-2xl border border-default bg-surface p-4">
+<div class="flex flex-row gap-4 rounded-md border border-default bg-surface p-4">
 	<div class="relative shrink-0">
 		{#if src}
 			<img
@@ -20,11 +20,11 @@
 				sizes="auto, (max-width: 30em) 100vw, (max-width: 50em) 50vw, calc(33vw - 100px)"
 				width="100"
 				height="100"
-				class="rounded-2xl"
+				class="rounded-md"
 			/>
 		{:else}
 			<!-- No picture for the event yet -->
-			<div class="h-[100px] w-[100px] rounded-2xl bg-subtle"></div>
+			<div class="h-[100px] w-[100px] rounded-md bg-subtle"></div>
 		{/if}
 		{#if rsvp}
 			<div class="absolute bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2">
@@ -33,7 +33,7 @@
 		{/if}
 	</div>
 	<div class="flex flex-col justify-around">
-		<Title {title} />
+		<Title {title} size="Medium" />
 		<p>{date}</p>
 	</div>
 </div>
