@@ -49,6 +49,8 @@ Run `mise tasks` to see them all.
 | `mise run test` | Run the Go server's tests |
 | `mise run check` | Check the Go and Svelte code for mistakes |
 | `mise run build` | Build `server/hyggr` and `web/dist` |
+| `mise run db:new <name>` | Create the next numbered migration in `server/internal/store/migrations/` |
+| `mise run db:status` / `db:up` / `db:down` | Show, apply or roll back migrations with [goose](https://github.com/pressly/goose). The server applies pending ones on startup anyway. |
 
 ## Claude Code
 

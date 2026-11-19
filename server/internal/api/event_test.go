@@ -20,7 +20,7 @@ func newTestServer(t *testing.T) (*Server, *matrixtest.Synapse) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(config.Config{ServerName: matrixtest.ServerName}, bot), syn
+	return New(config.Config{ServerName: matrixtest.ServerName}, nil, bot), syn
 }
 
 func post(s *Server, path, body string) *httptest.ResponseRecorder {

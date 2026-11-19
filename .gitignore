@@ -2,13 +2,28 @@
 node_modules/
 web/dist/
 web/.vscode/
+
 web/FigmaDesigns/
-# Go server
+
+# Go server (built binary on Linux/macOS and on Windows)
 server/hyggr
+server/hyggr.exe
+# Go test binaries and coverage output
+*.test
+*.out
 
 # Local settings
 .env
 .env.local
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
 
 # Screenshots and page snapshots from the Playwright MCP server (.mcp.json)
 .playwright-mcp/

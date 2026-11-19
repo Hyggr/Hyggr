@@ -18,6 +18,7 @@ jobs:
               uses: actions/setup-go@v5
               with:
                   go-version-file: server/go.mod
+                  cache-dependency-path: server/go.sum
 
             - name: Test Go server
               working-directory: server
@@ -27,7 +28,7 @@ jobs:
               working-directory: server
               run: |
                   go vet ./...
-                  go fmt ./...
+                  test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
                   go build -o hyggr ./cmd/hyggr
 
     test_web:
@@ -87,6 +88,14 @@ jobs:
                       sleep 1
                   done
 
+            - name: Set up Go
+              uses: actions/setup-go@v5
+              with:
+                  go-version-file: server/go.mod
+                  cache-dependency-path: server/go.sum
+
             - name: Run database tests
               working-directory: server
-              run: go test ./... -tags=database
+              env:
+                  HYGGR_TEST_DATABASE_URL: postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable
+              run: go test -race -tags=database ./...
