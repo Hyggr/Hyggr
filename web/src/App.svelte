@@ -13,7 +13,7 @@
 
 	// /home and /account are only for logged-in users: send everyone else to the
 	// login page. Also runs when someone logs out while on one of them.
-	const signedInOnly = ['/home', '/account'];
+	const signedInOnly = ['/home', '/account', '/create-event'];
 	$effect(() => {
 		if (signedInOnly.includes(route.path) && !session.matrix) navigate('/', { replace: true });
 	});
