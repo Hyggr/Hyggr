@@ -114,6 +114,11 @@ description = "Open the design board (colors, type, components) on :5174; no ser
 dir = "web"
 run = "pnpm exec vite --port 5174 --open /design.html"
 
+# test:database is left out, as it needs the containers (`mise run up`).
+[tasks.test]
+description = "Run the server's and the web app's tests"
+depends = ["test:server", "test:web"]
+
 [tasks."test:server"]
 description = "Run the Go server's tests"
 dir = "server"
