@@ -9,7 +9,7 @@ const PALETTE = 'frost|amber|fjord|pine|ink|berry';
 
 /** @type {import('eslint').Linter.Config[]} */
 export default [
-	{ ignores: ['dist/', 'node_modules/', 'static/'] },
+	{ ignores: ['dist/', 'node_modules/', 'static/', 'test-results/', 'playwright-report/'] },
 	// Parse .svelte files, with TypeScript in <script lang="ts">.
 	...svelte.configs['flat/base'],
 	{
