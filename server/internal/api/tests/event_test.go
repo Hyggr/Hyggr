@@ -1,4 +1,4 @@
-package api
+package api_test
 
 import (
 	"context"
@@ -8,22 +8,23 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Hyggr/Hyggr/server/internal/api"
 	"github.com/Hyggr/Hyggr/server/internal/config"
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
 	"github.com/Hyggr/Hyggr/server/internal/matrix/matrixtest"
 )
 
-func newTestServer(t *testing.T) (*Server, *matrixtest.Synapse) {
+func newTestServer(t *testing.T) (*api.Server, *matrixtest.Synapse) {
 	t.Helper()
 	syn := matrixtest.New(t, "test-secret")
 	bot, err := matrix.NewBot(context.Background(), matrix.NewClient(syn.URL, "test-secret"), "hyggrbot")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(config.Config{ServerName: matrixtest.ServerName}, nil, bot), syn
+	return api.New(config.Config{ServerName: matrixtest.ServerName}, nil, bot), syn
 }
 
-func post(s *Server, path, body string) *httptest.ResponseRecorder {
+func post(s *api.Server, path, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -38,7 +39,7 @@ func TestCreateEvent(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
-	var res createEventResponse
+	var res api.CreateEventResponse
 	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +83,7 @@ func TestCreateEventValidation(t *testing.T) {
 }
 
 // postAs is post with a Matrix access token, as a signed-in web app sends it.
-func postAs(s *Server, token, path, body string) *httptest.ResponseRecorder {
+func postAs(s *api.Server, token, path, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -94,7 +95,7 @@ func postAs(s *Server, token, path, body string) *httptest.ResponseRecorder {
 func TestCreateEventSignedIn(t *testing.T) {
 	s, syn := newTestServer(t)
 	first := post(s, "/api/events", `{"title": "Movie night", "displayName": "Alex"}`)
-	var alex createEventResponse
+	var alex api.CreateEventResponse
 	if err := json.NewDecoder(first.Body).Decode(&alex); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +106,7 @@ func TestCreateEventSignedIn(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
-	var res createEventResponse
+	var res api.CreateEventResponse
 	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
 		t.Fatal(err)
 	}
