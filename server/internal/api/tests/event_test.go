@@ -74,6 +74,16 @@ func TestCreateEvent(t *testing.T) {
 	if roomID, err := db.LookupInvite(context.Background(), token); err != nil || roomID != res.RoomID {
 		t.Errorf("invite token leads to %q, %v; want %q", roomID, err, res.RoomID)
 	}
+	// ...and the room was created with the same link.
+	var roomLink any
+	for _, e := range syn.Rooms[0].Body["initial_state"].([]any) {
+		if e := e.(map[string]any); e["type"] == "hyggr.invite" {
+			roomLink = e["content"].(map[string]any)["link"]
+		}
+	}
+	if roomLink != res.InviteLink {
+		t.Errorf("room's invite link = %v, want %q", roomLink, res.InviteLink)
+	}
 	if invite := syn.Rooms[0].Body["invite"].([]any); len(invite) != 1 || invite[0] != res.UserID {
 		t.Errorf("invite = %v, want the organiser", invite)
 	}

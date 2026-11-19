@@ -149,7 +149,7 @@ func TestCreateEventRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	roomID, err := bot.CreateEventRoom(context.Background(), config.Event{Title: "Movie night"}, "@alex:test.local", true)
+	roomID, err := bot.CreateEventRoom(context.Background(), config.Event{Title: "Movie night"}, "@alex:test.local", "https://hyggr.example/invitation?token=abc", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,6 +172,9 @@ func TestCreateEventRoom(t *testing.T) {
 	if ev := state["hyggr.event"]; ev["title"] != "Movie night" || ev["organizer"] != "@alex:test.local" || ev["date"] != nil {
 		t.Errorf("hyggr.event = %v", ev)
 	}
+	if state["hyggr.invite"]["link"] != "https://hyggr.example/invitation?token=abc" {
+		t.Errorf("hyggr.invite = %v", state["hyggr.invite"])
+	}
 	if state["m.room.encryption"]["algorithm"] != "m.megolm.v1.aes-sha2" {
 		t.Errorf("m.room.encryption = %v", state["m.room.encryption"])
 	}
@@ -191,7 +194,7 @@ func TestCreateEventRoomUnencrypted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bot.CreateEventRoom(context.Background(), config.Event{Title: "Picnic"}, "@alex:test.local", false); err != nil {
+	if _, err := bot.CreateEventRoom(context.Background(), config.Event{Title: "Picnic"}, "@alex:test.local", "https://hyggr.example/invitation?token=abc", false); err != nil {
 		t.Fatal(err)
 	}
 	for _, e := range syn.Rooms[0].Body["initial_state"].([]any) {

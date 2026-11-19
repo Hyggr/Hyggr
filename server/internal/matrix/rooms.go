@@ -27,13 +27,21 @@ type EventDetails struct {
 	Organizer string `json:"organizer"`
 }
 
-// CreateEventRoom creates the Matrix room for a new event and invites the
-// organiser, who then joins it from their own client. With encrypted, the
+// InviteLink is the content of an event room's "hyggr.invite" state event: the
+// link people can join the event with. The server sets it when it creates the
+// room.
+type InviteLink struct {
+	Link string `json:"link"`
+}
+
+// CreateEventRoom creates the Matrix room for a new event, with its invite
+// link, and invites the organiser, who then joins it from their own client. With encrypted, the
 // room's messages are end-to-end encrypted; Matrix can't turn that off later.
-func (b *Bot) CreateEventRoom(ctx context.Context, event config.Event, organizer string, encrypted bool) (roomID string, err error) {
+func (b *Bot) CreateEventRoom(ctx context.Context, event config.Event, organizer, inviteLink string, encrypted bool) (roomID string, err error) {
 	initialState := []map[string]any{
 		{"type": "m.room.guest_access", "state_key": "", "content": map[string]string{"guest_access": "forbidden"}},
 		{"type": "hyggr.event", "state_key": "", "content": EventDetails{Title: event.Title, Description: event.Description, Organizer: organizer}},
+		{"type": "hyggr.invite", "state_key": "", "content": InviteLink{Link: inviteLink}},
 	}
 	if encrypted {
 		initialState = append(initialState, map[string]any{
@@ -65,6 +73,8 @@ func (b *Bot) CreateEventRoom(ctx context.Context, event config.Event, organizer
 			"redact":         OrganizerLevel,
 			"events": map[string]int{
 				"hyggr.event": OrganizerLevel,
+				// Only the bot sets it: a link only works once its token is saved.
+				"hyggr.invite": 100,
 				// Everyone answers for themselves: Matrix only lets a user set
 				// state keys that are their own user ID.
 				"hyggr.rsvp":           0,

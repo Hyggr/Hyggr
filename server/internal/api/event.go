@@ -87,7 +87,12 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 		res.UserID, res.AccessToken, res.DeviceID = organizer.UserID, organizer.AccessToken, organizer.DeviceID
 	}
 
-	roomID, err := s.bot.CreateEventRoom(r.Context(), in.Event, res.UserID, in.Encrypted)
+	// The link goes into the room as it's created, so its token is made first
+	// and saved once the room has an ID.
+	token := rand.Text()
+	link := strings.TrimRight(s.cfg.PublicURL, "/") + "/invitation?token=" + token
+
+	roomID, err := s.bot.CreateEventRoom(r.Context(), in.Event, res.UserID, link, in.Encrypted)
 	if err != nil {
 		slog.Error("creating an event room", "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't create the event on the homeserver")
@@ -95,22 +100,13 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	res.RoomID = roomID
 
-	if link, err := s.createInviteLink(r, roomID); err != nil {
-		slog.Error("creating an event's invite link", "room_id", roomID, "err", err)
+	if err := s.store.CreateInvite(r.Context(), roomID, token); err != nil {
+		// The event exists anyway, so still answer with it.
+		slog.Error("saving an event's invite link", "room_id", roomID, "err", err)
 	} else {
 		res.InviteLink = link
 	}
 	writeJSON(w, http.StatusCreated, res)
-}
-
-// createInviteLink saves a new random invite token for the room and returns
-// the web app's link for it.
-func (s *Server) createInviteLink(r *http.Request, roomID string) (string, error) {
-	token := rand.Text()
-	if err := s.store.CreateInvite(r.Context(), roomID, token); err != nil {
-		return "", err
-	}
-	return strings.TrimRight(s.cfg.PublicURL, "/") + "/invitation?token=" + token, nil
 }
 
 // requireText trims s and checks that it is not empty and at most max
