@@ -48,11 +48,13 @@ export const matrix = $state<{
 	status: 'signedOut' | 'starting' | 'ready' | 'offline';
 	/** Your display name on Matrix, once loaded. */
 	displayName: string;
+	/** Your profile picture as an mxc:// URL, or '' for none. */
+	avatarUrl: string;
 	/** Events you have joined, soonest first. */
 	events: EventSummary[];
 	/** Events you are invited to but haven't joined yet. */
 	invites: EventSummary[];
-}>({ status: 'signedOut', displayName: '', events: [], invites: [] });
+}>({ status: 'signedOut', displayName: '', avatarUrl: '', events: [], invites: [] });
 
 // Synapse is reached through the address the page came from: Vite forwards
 // /_matrix in development, Caddy in production.
@@ -121,7 +123,9 @@ export async function start(s: MatrixSession): Promise<void> {
 	client = c;
 	c.getProfileInfo(s.userId)
 		.then((p) => {
-			if (client === c) matrix.displayName = p.displayname ?? '';
+			if (client !== c) return;
+			matrix.displayName = p.displayname ?? '';
+			matrix.avatarUrl = p.avatar_url ?? '';
 		})
 		.catch(() => {});
 	c.on(ClientEvent.Room, refresh);
@@ -165,6 +169,7 @@ export function stop() {
 	client = null;
 	matrix.status = 'signedOut';
 	matrix.displayName = '';
+	matrix.avatarUrl = '';
 	matrix.events = [];
 	matrix.invites = [];
 }

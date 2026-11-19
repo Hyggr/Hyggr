@@ -9,11 +9,13 @@
 	import Register from './pages/Register.svelte';
 	import Home from './pages/Home.svelte';
 	import EventPage from './pages/EventPage.svelte';
+	import Account from './pages/Account.svelte';
 
-	// /home is only for logged-in users: send everyone else to the login page.
-	// Also runs when someone logs out while on /home.
+	// /home and /account are only for logged-in users: send everyone else to the
+	// login page. Also runs when someone logs out while on one of them.
+	const signedInOnly = ['/home', '/account'];
 	$effect(() => {
-		if (route.path === '/home' && !session.matrix) navigate('/', { replace: true });
+		if (signedInOnly.includes(route.path) && !session.matrix) navigate('/', { replace: true });
 	});
 </script>
 
@@ -27,6 +29,8 @@
 		<Register />
 	{:else if route.path === '/home'}
 		<Home />
+	{:else if route.path === '/account'}
+		<Account />
 	{:else if route.path.startsWith('/event/')}
 		{@const roomId = decodeURIComponent(route.path.slice('/event/'.length))}
 		<!-- Keyed so opening another event starts from a fresh page -->

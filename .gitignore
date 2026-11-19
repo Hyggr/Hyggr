@@ -24,3 +24,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Screenshots and page snapshots from the Playwright MCP server (.mcp.json)
+.playwright-mcp/

@@ -41,14 +41,26 @@ Run `mise tasks` to see them all.
 
 | Command | What it does |
 |---|---|
+| `mise run setup-all` | After `git pull`: install tools and packages, start the containers and run the dev servers |
 | `mise run up` / `mise run down` | Start or stop the containers (data is kept). Uses Podman if installed, otherwise Docker. |
 | `mise run reset` | Delete all data (both databases, Synapse's accounts and rooms) and start the containers fresh. Asks first. |
 | `mise run dev` | Run the Go server and the web app together |
+| `mise run design` | Open the design board (colors, type and every component, light and dark) on :5174. Needs no server. Add a sample to `web/src/design/Board.svelte` when you add a component. |
 | `mise run test` | Run the Go server's tests |
 | `mise run check` | Check the Go and Svelte code for mistakes |
 | `mise run build` | Build `server/hyggr` and `web/dist` |
 | `mise run db:new <name>` | Create the next numbered migration in `server/internal/store/migrations/` |
 | `mise run db:status` / `db:up` / `db:down` | Show, apply or roll back migrations with [goose](https://github.com/pressly/goose). The server applies pending ones on startup anyway. |
+
+## Claude Code
+
+`.mcp.json` adds the [Playwright MCP server](https://github.com/microsoft/playwright-mcp), so Claude Code can open the app in a browser, click through it and take screenshots. Claude Code asks once whether to enable it. Then download its browser:
+
+```sh
+mise run setup:playwright
+```
+
+Screenshots end up in `.playwright-mcp/` (ignored by git).
 
 ## Where things are
 

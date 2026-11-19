@@ -1,37 +1,45 @@
 <script lang="ts">
-	import { matrix, signOut } from '../lib/matrix.svelte.ts';
+	import Moon from '@iconify-svelte/akar-icons/moon';
+	import Sun from '@iconify-svelte/akar-icons/sun';
+	import { matrix } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
 	import { theme, toggleTheme } from '../lib/theme.svelte.ts';
+	import Avatar from './avatar.svelte';
 	import Button from './button.svelte';
-	import TextField from './textField.svelte';
 
-	async function signOutAndLeave() {
-		// A name-only account has no password, so signing out loses it for good.
-		if (
-			!session.matrix?.hasPassword &&
-			!confirm("Your account has no password, so you can't sign in to it again. Sign out anyway?")
-		)
-			return;
-		await signOut();
-		navigate('/');
-	}
+	let name = $derived(matrix.displayName || session.matrix?.userId || '');
 </script>
 
 <div class="grid grid-cols-[1fr_auto_1fr] items-center px-7 pt-4 pb-2">
 	<span aria-hidden="true"></span>
 	<h1 class="text-center font-serif text-5xl font-bold">Hyggr</h1>
 
-	<!-- TODO: make symbol instead of text -->
-	<div class="flex flex-row items-center justify-end gap-4">
+	<div class="flex flex-row items-center justify-end gap-2 sm:gap-4">
 		{#if session.matrix}
-			<TextField text={'Hello, ' + (matrix.displayName || session.matrix.userId)} />
-			<Button name="Sign out" onClick={signOutAndLeave} />
+			<!-- Opens your account settings -->
+			<Button
+				variant="pill"
+				onClick={() => navigate('/account')}
+				ariaLabel="Account settings"
+				class="max-w-48 sm:pr-3"
+			>
+				<Avatar mxc={matrix.avatarUrl} {name} />
+				<!-- Phones only have room for the avatar next to the title. -->
+				<span class="hidden truncate text-sm sm:inline">{name}</span>
+			</Button>
 		{/if}
+		<!-- Shows the theme you'd switch to: a sun in dark mode, a moon in light mode. -->
 		<Button
-			name={theme.current}
+			variant="icon"
 			onClick={toggleTheme}
 			ariaLabel={theme.current === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-		/>
+		>
+			{#if theme.current === 'dark'}
+				<Sun class="h-6 w-6" />
+			{:else}
+				<Moon class="h-6 w-6" />
+			{/if}
+		</Button>
 	</div>
 </div>

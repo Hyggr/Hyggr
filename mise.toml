@@ -15,11 +15,28 @@ GOOSE_DBSTRING = "postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable"
 GOOSE_MIGRATION_DIR = "{{config_root}}/server/internal/store/migrations"
 
 [tasks.setup]
-description = "Install the web app's packages (run once after cloning)"
+description = "Install the web app's packages, exactly as pnpm-lock.yaml lists them"
 dir = "web"
-run = "pnpm install"
+run = "pnpm install --frozen-lockfile"
+
+# Run after `git pull`. Each step is its own `mise run`, so the steps after
+# `mise install` use the tool versions it just installed.
+[tasks.setup-all]
+description = "After git pull: install tools and packages, start the containers and run the dev servers"
+run = [
+  "mise install",
+  "mise run setup",
+  "mise run up",
+  "echo 'Waiting for Synapse...' && timeout 90 sh -c 'until curl -sf http://127.0.0.1:8008/health > /dev/null; do sleep 1; done'",
+  "mise run dev",
+]
 
 # up and down use Podman when it is installed, and Docker otherwise.
+# Same version as in .mcp.json; update both together.
+[tasks."setup:playwright"]
+description = "Download the browser for the Playwright MCP server (.mcp.json) that Claude Code uses"
+run = "npx -y @playwright/mcp@0.0.85 install-browser chrome-for-testing"
+
 [tasks.up]
 description = "Start PostgreSQL, Synapse, Mailpit and pgweb (Podman or Docker)"
 run = [
@@ -87,6 +104,12 @@ run = "go run ./cmd/hyggr"
 description = "Run the web app on :5173"
 dir = "web"
 run = "pnpm dev"
+
+# Also at http://localhost:5173/design.html while `mise run dev` runs.
+[tasks.design]
+description = "Open the design board (colors, type, components) on :5174; no server needed"
+dir = "web"
+run = "pnpm exec vite --port 5174 --open /design.html"
 
 [tasks."test:server"]
 description = "Run the Go server's tests"
