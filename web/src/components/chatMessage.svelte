@@ -141,7 +141,7 @@
 	class={'flex flex-col ' + (message.own ? 'items-end' : 'items-start')}
 >
 	{#if showSender && !message.own}
-		<span class="mt-3 mb-1 font-bold">{message.senderName}</span>
+		<span class="mt-3 mb-1 text-label-sm">{message.senderName}</span>
 	{/if}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<p
@@ -155,7 +155,7 @@
 		onpointercancel={cancelPress}
 		onpointerleave={cancelPress}
 		oncontextmenu={onContextMenu}
-		class={'max-w-[80%] rounded-lg px-4 py-2 font-semibold break-words whitespace-pre-line transition-transform ' +
+		class={'max-w-[80%] rounded-md px-4 py-2 break-words whitespace-pre-line transition-transform ' +
 			(message.own
 				? 'bg-accent-primary text-on-accent'
 				: 'border border-default bg-canvas text-primary') +
@@ -167,13 +167,13 @@
 		{message.body}
 	</p>
 	{#if message.pinned}
-		<span class="mt-1 flex items-center gap-1 text-xs text-secondary">
+		<span class="mt-1 flex items-center gap-1 text-caption text-secondary">
 			<Pin class="h-3 w-3" aria-hidden="true" />
 			Pinned
 		</span>
 	{/if}
 	{#if copyResult}
-		<span role="status" class="mt-1 flex items-center gap-1 text-xs text-secondary">
+		<span role="status" class="mt-1 flex items-center gap-1 text-caption text-secondary">
 			{#if copyResult === 'copied'}
 				<Check class="h-3 w-3" aria-hidden="true" />
 				Copied
@@ -188,14 +188,14 @@
 			role="menu"
 			aria-label="Message options"
 			style={menuStyle ?? 'visibility: hidden'}
-			class="fixed z-50 flex min-w-40 flex-col overflow-hidden rounded-xl border border-default bg-surface shadow-lg"
+			class="fixed z-50 flex min-w-40 flex-col overflow-hidden rounded-md border border-default bg-surface shadow-lg"
 		>
 			{#snippet item(label: string, Icon: typeof Pin, onclick: () => void)}
 				<button
 					type="button"
 					role="menuitem"
 					{onclick}
-					class="flex items-center gap-3 px-4 py-2.5 text-left font-semibold hover:bg-subtle focus:bg-subtle focus:outline-none"
+					class="flex items-center gap-3 px-4 py-2.5 text-left text-label hover:bg-subtle focus:bg-subtle focus:outline-none"
 				>
 					<Icon class="h-4 w-4 shrink-0" aria-hidden="true" />
 					{label}
@@ -208,7 +208,7 @@
 		</div>
 	{/if}
 	{#if message.state === 'failed'}
-		<button type="button" onclick={onRetry} class="mt-1 text-xs text-cant-go underline">
+		<button type="button" onclick={onRetry} class="mt-1 text-caption text-cant-go underline">
 			Not sent. Tap to retry
 		</button>
 	{/if}

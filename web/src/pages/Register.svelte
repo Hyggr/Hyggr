@@ -52,7 +52,7 @@
 		<SearchField type="password" bind:value={password} />
 
 		{#if error}
-			<p class="color-crimson">{error}</p>
+			<p class="text-cant-go">{error}</p>
 		{/if}
 
 		<div class="flex flex-col items-center">

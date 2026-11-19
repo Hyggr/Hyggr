@@ -13,7 +13,7 @@
 
 <div class="grid grid-cols-[1fr_auto_1fr] items-center px-7 pt-4 pb-2">
 	<span aria-hidden="true"></span>
-	<h1 class="text-center font-serif text-5xl font-bold">Hyggr</h1>
+	<h1 class="text-center text-display">Hyggr</h1>
 
 	<div class="flex flex-row items-center justify-end gap-2 sm:gap-4">
 		{#if session.matrix}
@@ -26,7 +26,7 @@
 			>
 				<Avatar mxc={matrix.avatarUrl} {name} />
 				<!-- Phones only have room for the avatar next to the title. -->
-				<span class="hidden truncate text-sm sm:inline">{name}</span>
+				<span class="hidden truncate text-body-sm sm:inline">{name}</span>
 			</Button>
 		{/if}
 		<!-- Shows the theme you'd switch to: a sun in dark mode, a moon in light mode. -->

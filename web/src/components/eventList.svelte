@@ -14,11 +14,11 @@
 
 <div class="flex w-full flex-row justify-between">
 	<div class="flex flex-row">
-		<h1 class="pr-2 text-2xl font-bold">{title}</h1>
+		<h1 class="pr-2 text-h3">{title}</h1>
 		<TextField text={events.length.toString()} border={true} />
 	</div>
 	<button
-		class="bg-accent rounded-xl border border-none bg-none p-1"
+		class="rounded-md p-1 hover:bg-subtle"
 		onclick={() => (closed = !closed)}
 		aria-label="Show events"
 	>
@@ -38,7 +38,7 @@
 					e.preventDefault();
 					navigate(eventPath(event.roomId));
 				}}
-				class="rounded-2xl"
+				class="rounded-md"
 			>
 				<EventCard title={event.title} date={formatDate(event.date)} />
 			</a>

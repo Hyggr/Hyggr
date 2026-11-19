@@ -25,11 +25,11 @@
 	} & Omit<HTMLInputAttributes, 'value' | 'class'> = $props();
 
 	const inputClass =
-		'w-full rounded-xl border border-default bg-subtle px-3 py-2 text-lg placeholder:text-secondary focus:outline-2 focus:outline-accent-primary disabled:opacity-60';
+		'w-full rounded-md border border-default bg-subtle px-3 py-2 text-body placeholder:text-secondary placeholder:italic focus:outline-2 focus:outline-accent-primary disabled:opacity-60';
 </script>
 
 <label class={'flex flex-col gap-2 ' + className}>
-	<span class={'text-lg ' + (bold ? 'font-bold' : '')}>{label}</span>
+	<span class={bold ? 'text-label' : 'text-body'}>{label}</span>
 	{#if multiline}
 		<!-- The same attributes (placeholder, maxlength, disabled, events) work on both. -->
 		<textarea bind:value {rows} {...rest as HTMLTextareaAttributes} class={inputClass + ' resize-y'}
@@ -38,6 +38,6 @@
 		<input bind:value {...rest} class={inputClass} />
 	{/if}
 	{#if hint}
-		<span class="text-sm text-secondary">{hint}</span>
+		<span class="text-body-sm text-secondary">{hint}</span>
 	{/if}
 </label>

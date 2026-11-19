@@ -104,7 +104,7 @@
 </script>
 
 <section
-	class="flex flex-col items-center gap-4 rounded-2xl border border-default bg-surface p-6 text-center"
+	class="flex flex-col items-center gap-4 rounded-md border border-default bg-surface p-6 text-center"
 >
 	<div class="flex flex-col gap-1">
 		<Title {title} />
@@ -169,7 +169,7 @@
 			</svg>
 		</div>
 
-		<p class="min-h-6 font-semibold" aria-live="polite">
+		<p class="min-h-6 text-label" aria-live="polite">
 			{#if result}
 				{result}!
 			{/if}

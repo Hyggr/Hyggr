@@ -1,8 +1,24 @@
 @import 'tailwindcss';
 
 /* ---------------------------------------------------------------------------
- * Palette: the raw colors. Usable directly (bg-frost-200, text-ink-900, ...),
- * but prefer the semantic tokens below so dark mode works automatically.
+ * The Hyggr design system, matching the Figma file "Hyggr Design"
+ * (variables "Hyggr Primitives", "Hyggr Light", "Hyggr Dark" and the
+ * "Hyggr/..." text styles). Change a value here and in Figma together.
+ *
+ * Tailwind's own defaults are removed, so only these tokens exist: bg-red-500,
+ * text-2xl or rounded-xl simply do nothing, and `pnpm lint` reports them.
+ * ------------------------------------------------------------------------- */
+@theme {
+	--color-*: initial;
+	--font-*: initial;
+	--text-*: initial;
+	--font-weight-*: initial;
+	--radius-*: initial;
+}
+
+/* ---------------------------------------------------------------------------
+ * Palette: the raw colors. Only for defining the semantic tokens below; use
+ * those in components, so dark mode works by itself (lint enforces it).
  * `static` makes Tailwind always output these, since the dark theme refers to them.
  * ------------------------------------------------------------------------- */
 @theme static {
@@ -64,6 +80,72 @@
 	--color-going: light-dark(var(--color-pine-500), var(--color-pine-300));
 	--color-maybe: light-dark(var(--color-amber-700), var(--color-amber-300));
 	--color-cant-go: light-dark(var(--color-berry-500), var(--color-berry-300));
+	--color-past: light-dark(var(--color-ink-300), var(--color-ink-300)); /* went, didn't go */
+
+	/* Overlays */
+	--color-scrim: light-dark(var(--color-ink-900), var(--color-ink-900)); /* backdrop:bg-scrim/40 */
+}
+
+/* ---------------------------------------------------------------------------
+ * Type: the Figma text styles. Each text-* sets size, line height, letter
+ * spacing and weight together, so don't add font-bold etc. to them.
+ * Headings (display, h1-h3) are Fraunces: h1-h3 elements get it below, anything
+ * else adds font-display (e.g. the wordmark). Everything else is Nunito.
+ * ------------------------------------------------------------------------- */
+@theme static {
+	--font-sans: 'Nunito Variable', system-ui, sans-serif;
+	--font-display: 'Fraunces Variable', Georgia, serif;
+
+	/* For emphasis inside body text, e.g. a name in a sentence */
+	--font-weight-normal: 400;
+	--font-weight-semibold: 600;
+	--font-weight-bold: 700;
+
+	/* Headings (Fraunces SemiBold) */
+	--text-display: 2.5rem; /* 40/48: the wordmark, the large avatar */
+	--text-display--line-height: 3rem;
+	--text-display--letter-spacing: -0.01em;
+	--text-display--font-weight: 600;
+	--text-h1: 2rem; /* 32/40: the event's title */
+	--text-h1--line-height: 2.5rem;
+	--text-h1--letter-spacing: -0.005em;
+	--text-h1--font-weight: 600;
+	--text-h2: 1.5rem; /* 24/32: page titles, poll questions */
+	--text-h2--line-height: 2rem;
+	--text-h2--font-weight: 600;
+	--text-h3: 1.25rem; /* 20/28: section headers, event card titles */
+	--text-h3--line-height: 1.75rem;
+	--text-h3--font-weight: 600;
+
+	/* Body (Nunito Regular) */
+	--text-body-lg: 1.125rem; /* 18/28: the event's date and place */
+	--text-body-lg--line-height: 1.75rem;
+	--text-body: 1rem; /* 16/24: the default, chat messages, fields */
+	--text-body--line-height: 1.5rem;
+	--text-body-sm: 0.875rem; /* 14/20: hints, secondary info */
+	--text-body-sm--line-height: 1.25rem;
+
+	/* Labels (Nunito Bold): buttons, badges, names */
+	--text-label: 1rem; /* 16/20: buttons, RSVP buttons */
+	--text-label--line-height: 1.25rem;
+	--text-label--font-weight: 700;
+	--text-label-sm: 0.875rem; /* 14/18: badges, small buttons, links */
+	--text-label-sm--line-height: 1.125rem;
+	--text-label-sm--letter-spacing: 0.005em;
+	--text-label-sm--font-weight: 700;
+
+	/* Caption (Nunito Regular) */
+	--text-caption: 0.75rem; /* 12/16: timestamps, fine print */
+	--text-caption--line-height: 1rem;
+	--text-caption--letter-spacing: 0.005em;
+}
+
+/* ---------------------------------------------------------------------------
+ * Corner radius. rounded-full stays for pills and circles (avatars).
+ * ------------------------------------------------------------------------- */
+@theme static {
+	--radius-sm: 4px; /* checkboxes and other tiny controls */
+	--radius-md: 10px; /* everything else: buttons, fields, cards, bubbles, sheets */
 }
 
 :root {
@@ -78,9 +160,20 @@
 
 body {
 	margin: 0;
-	font-family: system-ui, sans-serif;
+	font-family: var(--font-sans);
+	font-size: var(--text-body);
+	line-height: var(--text-body--line-height);
 	background-color: var(--color-canvas);
 	color: var(--color-primary);
+}
+
+/* In the base layer, so a class on the element still wins. */
+@layer base {
+	h1,
+	h2,
+	h3 {
+		font-family: var(--font-display);
+	}
 }
 
 main {
