@@ -2,14 +2,12 @@ The application is mobile first. So make sure the UI looks good on a mobile if t
 
 ## Design system
 
-The tokens live in `web/src/app.css` and match the Figma file [Hyggr Design](https://www.figma.com/design/ihKlbo4qSAndXcvbsVQnyc/Hyggr-Design) (its color variables and `Hyggr/...` text styles). Tailwind's own colors, text sizes, fonts, weights and radii are removed, so only these exist:
+The design tokens (colors, type, radius) are in `web/src/app.css`, which mirrors the Figma file [Hyggr Design](https://www.figma.com/design/ihKlbo4qSAndXcvbsVQnyc/Hyggr-Design). Read it before styling anything, and change a token in both places together. Tailwind's own defaults are removed, so only the tokens defined there exist.
 
-- Colors: the semantic ones (`bg-surface`, `text-secondary`, `border-default`, `bg-accent-primary`, `text-going`, ...), never the raw palette (`fjord-500`) or `bg-[#...]`.
-- Type: one class per Figma text style, which sets size, line height and weight: `text-display`, `text-h1`-`text-h3` (Fraunces), `text-body-lg`, `text-body`, `text-body-sm`, `text-label`, `text-label-sm`, `text-caption` (Nunito). Don't add `font-bold` to them; `h1`-`h3` get Fraunces by themselves, other elements add `font-display`.
-- Radius: `rounded-md` (10px) for nearly everything, `rounded-sm` (4px) for tiny controls, `rounded-full` for pills and circles.
-- Reuse the components in `web/src/components/` (Button, Title, InputField, ...) instead of restyling a `<button>` or `<input>` in a page.
+- Use the tokens as they are, not the raw palette or one-off values (`bg-[#...]`, `rounded-[...]`, `text-[...]`).
+- Reuse the components in `web/src/components/` instead of restyling a `<button>` or `<input>` in a page.
 
-`pnpm lint` (also in CI) reports classes that don't exist (e.g. `text-2xl`, `rounded-xl`, typos), the raw palette, and one-off colors, radii and font sizes. A new token goes in `app.css` and in Figma together.
+`pnpm lint` (also in CI) checks this: it reports classes that don't exist, the raw palette and one-off values.
 
 ## Design board
 

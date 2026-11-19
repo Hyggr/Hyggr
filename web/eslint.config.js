@@ -51,8 +51,7 @@ export default [
 					restrict: [
 						{
 							pattern: `^(.*:)?[\\w-]+-(${PALETTE})-\\d+(\\/\\d+)?$`,
-							message:
-								'"$0" uses the raw palette. Use a semantic color from src/app.css such as bg-surface or text-secondary.'
+							message: '"$0" uses the raw palette. Use a semantic color from src/app.css.'
 						},
 						{
 							pattern:
@@ -61,12 +60,11 @@ export default [
 						},
 						{
 							pattern: '^(.*:)?rounded(-\\w+)?-\\[.*\\]$',
-							message: '"$0" is a one-off radius. Use rounded-md, rounded-sm or rounded-full.'
+							message: '"$0" is a one-off radius. Use a radius from src/app.css.'
 						},
 						{
 							pattern: '^(.*:)?(text|leading|tracking|font)-\\[.*\\]$',
-							message:
-								'"$0" is a one-off type value. Use a text style such as text-body, text-label or text-h2.'
+							message: '"$0" is a one-off type value. Use a text style from src/app.css.'
 						}
 					]
 				}

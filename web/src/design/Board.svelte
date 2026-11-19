@@ -210,11 +210,7 @@
 	<!-- Type -->
 	<section id="type" class="flex flex-col gap-3">
 		<h2 class="text-h2">Type</h2>
-		<p class="text-secondary">
-			The Figma text styles. Each <code>text-*</code> class sets the size, line height, letter
-			spacing and weight, so don't add <code>font-bold</code> to it. Headings are Fraunces (h1-h3
-			get it by themselves, other elements add <code>font-display</code>); the rest is Nunito.
-		</p>
+		<p class="text-secondary">The text styles in app.css, with their comments.</p>
 		{#each textGroups as group (group)}
 			<div class="flex flex-col gap-3 rounded-md border border-default bg-surface p-4">
 				<h3 class="font-sans text-label-sm text-secondary">{group}</h3>
