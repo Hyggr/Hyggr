@@ -1,4 +1,4 @@
-// Smoke tests: the built app (web/dist) in a phone-sized Chromium.
+// Browser tests (web/tests) against the built app (web/dist).
 // Run with `mise run test:web`, which builds the app first.
 import { defineConfig, devices } from '@playwright/test';
 

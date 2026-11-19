@@ -47,7 +47,7 @@ Run `mise tasks` to see them all.
 | `mise run dev` | Run the Go server and the web app together |
 | `mise run design` | Open the design board (colors, type, radius and every component, light and dark) on :5174. Needs no server. Add a sample to `web/src/design/Board.svelte` when you add a component. |
 | `mise run test:server` | Run the Go server's tests |
-| `mise run test:web` | Build the web app and check that its pages load in a phone-sized browser |
+| `mise run test:web` | Build the web app and run its browser tests |
 | `mise run check` | Check the Go and Svelte code: mistakes, formatting, and Tailwind classes against the design system |
 | `mise run build` | Build `server/hyggr` and `web/dist` |
 | `mise run db:new <name>` | Create the next numbered migration in `server/internal/store/migrations/` |

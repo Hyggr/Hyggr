@@ -120,7 +120,7 @@ dir = "server"
 run = "go test ./..."
 
 [tasks."test:web"]
-description = "Build the web app and check that its pages load in a phone-sized browser (web/tests)"
+description = "Build the web app and run its browser tests (web/tests)"
 dir = "web"
 depends = ["build:web"]
 run = ["pnpm exec playwright install chromium", "pnpm exec playwright test"]
