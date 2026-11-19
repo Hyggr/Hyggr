@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/rand"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -19,13 +20,16 @@ func (s *Server) registerEventRoutes() {
 }
 
 // CreateEventResponse is the new room and its organiser, plus a Matrix login
-// when the server made the organiser an account. The web app joins the room (the
+// when the server made the organiser an account, and the event's invite link. The web app joins the room (the
 // organiser is invited) and talks to Synapse from then on.
 type CreateEventResponse struct {
 	UserID      string `json:"userId"`
 	AccessToken string `json:"accessToken,omitempty"`
 	DeviceID    string `json:"deviceId,omitempty"`
 	RoomID      string `json:"roomId"`
+	// InviteLink is left out if the link couldn't be saved. The event exists
+	// anyway, so the request still succeeds.
+	InviteLink string `json:"inviteLink,omitempty"`
 }
 
 // createEvent creates a room for the event, with the bot as the room's
@@ -90,7 +94,23 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res.RoomID = roomID
+
+	if link, err := s.createInviteLink(r, roomID); err != nil {
+		slog.Error("creating an event's invite link", "room_id", roomID, "err", err)
+	} else {
+		res.InviteLink = link
+	}
 	writeJSON(w, http.StatusCreated, res)
+}
+
+// createInviteLink saves a new random invite token for the room and returns
+// the web app's link for it.
+func (s *Server) createInviteLink(r *http.Request, roomID string) (string, error) {
+	token := rand.Text()
+	if err := s.store.CreateInvite(r.Context(), roomID, token); err != nil {
+		return "", err
+	}
+	return strings.TrimRight(s.cfg.PublicURL, "/") + "/invitation?token=" + token, nil
 }
 
 // requireText trims s and checks that it is not empty and at most max

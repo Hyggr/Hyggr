@@ -45,6 +45,8 @@ export interface CreatedEvent {
 	accessToken?: string;
 	deviceId?: string;
 	roomId: string;
+	/** Link others can join the event with. Missing if the server couldn't save it. */
+	inviteLink?: string;
 }
 
 /** A login for a Matrix user the server just created. */

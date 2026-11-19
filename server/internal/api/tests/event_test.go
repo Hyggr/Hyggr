@@ -16,12 +16,20 @@ import (
 
 func newTestServer(t *testing.T) (*api.Server, *matrixtest.Synapse) {
 	t.Helper()
+	s, syn, _ := newTestServerWithStore(t)
+	return s, syn
+}
+
+func newTestServerWithStore(t *testing.T) (*api.Server, *matrixtest.Synapse, *memStore) {
+	t.Helper()
+	db := newMemStore()
 	syn := matrixtest.New(t, "test-secret")
 	bot, err := matrix.NewBot(context.Background(), matrix.NewClient(syn.URL, "test-secret"), "hyggrbot")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return api.New(config.Config{ServerName: matrixtest.ServerName}, nil, bot), syn
+	cfg := config.Config{ServerName: matrixtest.ServerName, PublicURL: "https://hyggr.example/"}
+	return api.New(cfg, db, bot), syn, db
 }
 
 func post(s *api.Server, path, body string) *httptest.ResponseRecorder {
@@ -33,7 +41,7 @@ func post(s *api.Server, path, body string) *httptest.ResponseRecorder {
 }
 
 func TestCreateEvent(t *testing.T) {
-	s, syn := newTestServer(t)
+	s, syn, db := newTestServerWithStore(t)
 
 	rec := post(s, "/api/events", `{"title": " Movie night ", "displayName": "Alex", "encrypted": true}`)
 	if rec.Code != http.StatusCreated {
@@ -57,6 +65,14 @@ func TestCreateEvent(t *testing.T) {
 	}
 	if name := syn.Rooms[0].Body["name"]; name != "Movie night" {
 		t.Errorf("room name = %v", name)
+	}
+	// The invite link's token leads to the new room.
+	token, ok := strings.CutPrefix(res.InviteLink, "https://hyggr.example/invitation?token=")
+	if !ok || token == "" {
+		t.Fatalf("invite link = %q", res.InviteLink)
+	}
+	if roomID, err := db.LookupInvite(context.Background(), token); err != nil || roomID != res.RoomID {
+		t.Errorf("invite token leads to %q, %v; want %q", roomID, err, res.RoomID)
 	}
 	if invite := syn.Rooms[0].Body["invite"].([]any); len(invite) != 1 || invite[0] != res.UserID {
 		t.Errorf("invite = %v, want the organiser", invite)
