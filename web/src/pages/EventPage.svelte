@@ -198,8 +198,8 @@
 		});
 	}
 
-	// The event's invite link, from the room's "hyggr.invite" state. Null in
-	// events made before invite links.
+	// The event's invite link, from the Hyggr server. Null until it has loaded,
+	// or if the event has none.
 	const inviteLink = $derived(room?.inviteLink ?? null);
 	let copied = $state(false);
 	let copiedTimer: ReturnType<typeof setTimeout> | undefined;

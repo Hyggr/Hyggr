@@ -24,6 +24,18 @@ func (m *memStore) CreateInvite(_ context.Context, roomID, token string) error {
 	return nil
 }
 
+// RoomInvite returns one of the room's tokens. Tests give a room at most one.
+func (m *memStore) RoomInvite(_ context.Context, roomID string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for token, room := range m.invites {
+		if room == roomID {
+			return token, nil
+		}
+	}
+	return "", store.ErrNotFound
+}
+
 func (m *memStore) LookupInvite(_ context.Context, token string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

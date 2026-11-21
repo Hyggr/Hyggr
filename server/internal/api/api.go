@@ -16,6 +16,7 @@ import (
 type Store interface {
 	CreateInvite(ctx context.Context, roomID, token string) error
 	LookupInvite(ctx context.Context, token string) (string, error)
+	RoomInvite(ctx context.Context, roomID string) (string, error)
 }
 
 type Server struct {

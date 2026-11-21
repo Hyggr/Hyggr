@@ -27,7 +27,7 @@ type CreateEventResponse struct {
 	AccessToken string `json:"accessToken,omitempty"`
 	DeviceID    string `json:"deviceId,omitempty"`
 	RoomID      string `json:"roomId"`
-	InviteLink  string `json:"inviteLink"`
+	InviteLink  string `json:"inviteLink,omitempty"`
 }
 
 // createEvent creates a room for the event, with the bot as the room's
@@ -85,23 +85,22 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 		res.UserID, res.AccessToken, res.DeviceID = organizer.UserID, organizer.AccessToken, organizer.DeviceID
 	}
 
-	// The link goes into the room as it's created, so its token is made first
-	// and saved once the room has an ID.
-	token := rand.Text()
-	link := strings.TrimRight(s.cfg.PublicURL, "/") + "/invitation?token=" + token
-
-	roomID, err := s.bot.CreateEventRoom(r.Context(), in.Event, res.UserID, link, in.Encrypted)
+	roomID, err := s.bot.CreateEventRoom(r.Context(), in.Event, res.UserID, in.Encrypted)
 	if err != nil {
 		slog.Error("creating an event room", "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't create the event on the homeserver")
 		return
 	}
-	res.RoomID, res.InviteLink = roomID, link
+	res.RoomID = roomID
 
+	// The invite link lives only in the server's database: its token leads to
+	// the room.
+	token := rand.Text()
 	if err := s.store.CreateInvite(r.Context(), roomID, token); err != nil {
-		// The event and its link exist anyway, so still answer with them. The
-		// link only leads to the event once its token is saved.
+		// The event exists anyway, so still answer, just without a link.
 		slog.Error("saving an event's invite link", "room_id", roomID, "err", err)
+	} else {
+		res.InviteLink = s.inviteLink(token)
 	}
 	writeJSON(w, http.StatusCreated, res)
 }

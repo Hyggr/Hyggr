@@ -15,6 +15,7 @@ import {
 	type Room
 } from 'matrix-js-sdk';
 import type { RSVPStatus } from '../components/RSVPBadge.svelte';
+import { api } from './api.ts';
 import {
 	eventDetails,
 	getClient,
@@ -25,14 +26,6 @@ import {
 
 /** The state event holding one person's answer. Its state key is their user ID. */
 export const HYGGR_RSVP = 'hyggr.rsvp';
-
-/** The state event holding the event's invite link. The server sets it. */
-export const HYGGR_INVITE = 'hyggr.invite';
-
-/** The content of a "hyggr.invite" state event. */
-export interface InviteContent {
-	link: string;
-}
 
 /** Answers someone can give before the event. */
 export type Answer = Extract<RSVPStatus, 'going' | 'maybe' | 'cant-go'>;
@@ -49,7 +42,6 @@ declare module 'matrix-js-sdk' {
 	interface StateEvents {
 		[HYGGR_RSVP]: RsvpContent;
 		[HYGGR_EVENT]: EventDetails;
-		[HYGGR_INVITE]: InviteContent;
 	}
 }
 
@@ -104,7 +96,10 @@ export interface EventRoom {
 	canPin: boolean;
 	/** Your name in this event. */
 	myName: string;
-	/** The link others can join the event with. Null in events made before links. */
+	/**
+	 * The link others can join the event with, from the Hyggr server. Null until
+	 * you've joined and it has loaded, or if the event has none.
+	 */
 	inviteLink: string | null;
 }
 
@@ -138,6 +133,25 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		return { room: state, close: () => {} };
 	}
 
+	// The invite link is asked for once, after you've joined: the server only
+	// gives it to people in the room.
+	let inviteRequested = false;
+	let closed = false;
+	function fetchInviteLink() {
+		inviteRequested = true;
+		const token = client.getAccessToken();
+		if (!token) return;
+		api
+			.roomInvite(roomId, token)
+			.then((res) => {
+				if (!closed) state.inviteLink = res.inviteLink;
+			})
+			.catch(() => {
+				// No link for this event, or the server couldn't be reached: the
+				// page just doesn't show one.
+			});
+	}
+
 	// Pinned events not in the loaded timeline, fetched once each.
 	const fetchedPins = new Map<string, PinnedMessage | null>();
 
@@ -159,10 +173,10 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
 		state.picture = room.getMxcAvatarUrl();
 		state.myName = room.getMember(me)?.name ?? matrix.displayName;
-		state.inviteLink = inviteLink(room);
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
+		if (!inviteRequested) fetchInviteLink();
 		const ids = pinnedIds(room);
 		state.messages = room
 			.getLiveTimeline()
@@ -228,6 +242,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 	return {
 		room: state,
 		close: () => {
+			closed = true;
 			client.off(RoomEvent.Timeline, onTimeline);
 			client.off(RoomEvent.LocalEchoUpdated, onTimeline);
 			client.off(RoomEvent.Redaction, onTimeline);
@@ -269,12 +284,6 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 					? 'sending'
 					: 'sent'
 	};
-}
-
-/** The event's invite link, from the room's "hyggr.invite" state event. */
-export function inviteLink(room: Room): string | null {
-	const link: unknown = room.currentState.getStateEvents(HYGGR_INVITE, '')?.getContent().link;
-	return typeof link === 'string' && link ? link : null;
 }
 
 /** The IDs of the room's pinned events, oldest pin first. */
