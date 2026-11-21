@@ -28,7 +28,7 @@
 	});
 	let error = $state('');
 	let creating = $state(false);
-
+	let encrypted = $state(false);
 	// Signed in, start from your current name (it loads after the first sync),
 	// unless you've already typed one.
 	let nameTouched = false;
@@ -84,7 +84,7 @@
 					title: title.trim(),
 					description: description.trim() || undefined,
 					displayName: signedIn ? undefined : name,
-					encrypted: false
+					encrypted: true
 				},
 				signedIn?.accessToken
 			);
@@ -206,7 +206,20 @@
 				</button>
 			{/if}
 		</div>
-
+		<label class="flex items-start gap3">
+				<input 
+					type="checkbox"
+					bind:checked={encrypted}
+					disabled={creating}
+					class="mt-1 size-5 accent-accent-primary"
+				/>
+				<span class="flex flex-col gap-1">
+					<span class="text-label">Encrypt event</span>
+					<span class"text-body-sm text-secondary">
+						if enabled, only people in the event can read the chat. This can't be turned off later.
+					</span>
+				</span>
+		</label>
 		<InputField
 			label="Description"
 			multiline
