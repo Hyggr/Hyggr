@@ -30,7 +30,7 @@
 	{:else if route.path === '/login'}
 		<Login />
 	{:else if route.path === '/account'}
-	<Account />
+		<Account />
 	{:else if route.path.startsWith('/event/')}
 		{@const roomId = decodeURIComponent(route.path.slice('/event/'.length))}
 		<!-- Keyed so opening another event starts from a fresh page -->
