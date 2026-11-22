@@ -215,7 +215,7 @@
 				/>
 				<span class="flex flex-col gap-1">
 					<span class="text-label">Encrypt event</span>
-					<span class"text-body-sm text-secondary">
+					<span class="text-body-sm text-secondary">
 						if enabled, only people in the event can read the chat. This can't be turned off later.
 					</span>
 				</span>
