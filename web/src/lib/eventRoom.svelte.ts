@@ -203,10 +203,10 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 	const onState = (ev: MatrixEvent) => {
 		if (ev.getRoomId() === roomId) update();
 	};
-	//Encrypted messages are decrypted a moment after they arrive.
-	const onDecrypted = (ev:MatrixEvent) => {
+	// Encrypted messages are decrypted a moment after they arrive.
+	const onDecrypted = (ev: MatrixEvent) => {
 		if (ev.getRoomId() === roomId) update();
-	}
+	};
 
 	client.on(RoomEvent.Timeline, onTimeline);
 	client.on(RoomEvent.LocalEchoUpdated, onTimeline);
@@ -228,6 +228,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 			client.off(RoomStateEvent.Events, onState);
 			client.off(ClientEvent.Room, update);
 			client.off(ClientEvent.Sync, update);
+			client.off(MatrixEventEvent.Decrypted, onDecrypted);
 		}
 	};
 }
@@ -241,8 +242,9 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 		if (typeof content.body !== 'string') return null;
 		body = content.msgtype === MsgType.Emote ? `* ${content.body}` : content.body;
 	} else if (type === EventType.RoomMessageEncrypted || ev.isDecryptionFailure()) {
-		// The web app doesn't set up end-to-end encryption yet.
-		body = ev.isDecryptionFailure()? '🔒 Unable to decrypt this message' : '🔒 Decrypting...';
+		// Not decrypted (yet). A failure usually means this device never got the
+		// key, e.g. the message is older than this device.
+		body = ev.isDecryptionFailure() ? '🔒 Unable to decrypt this message' : '🔒 Decrypting...';
 	} else {
 		return null;
 	}

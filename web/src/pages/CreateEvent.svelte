@@ -1,5 +1,3 @@
-
-
 <script lang="ts">
 	import Button from '../components/button.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
@@ -209,18 +207,18 @@
 			{/if}
 		</div>
 		<label class="flex items-start gap-3">
-				<input 
-					type="checkbox"
-					bind:checked={encrypted}
-					disabled={creating}
-					class="mt-1 size-5 accent-accent-primary"
-				/>
-				<span class="flex flex-col gap-1">
-					<span class="text-label">Encrypt event</span>
-					<span class="text-body-sm text-secondary">
-						if enabled, only people in the event can read the chat. This can't be turned off later.
-					</span>
+			<input
+				type="checkbox"
+				bind:checked={encrypted}
+				disabled={creating}
+				class="mt-1 size-5 accent-accent-primary"
+			/>
+			<span class="flex flex-col gap-1">
+				<span class="text-label">Encrypt event</span>
+				<span class="text-body-sm text-secondary">
+					if enabled, only people in the event can read the chat. This can't be turned off later.
 				</span>
+			</span>
 		</label>
 		<InputField
 			label="Description"
