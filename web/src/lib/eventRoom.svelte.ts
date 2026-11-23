@@ -7,6 +7,7 @@ import {
 	EventStatus,
 	EventType,
 	MatrixError,
+	MatrixEventEvent,
 	MsgType,
 	RoomEvent,
 	RoomStateEvent,
@@ -202,6 +203,10 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 	const onState = (ev: MatrixEvent) => {
 		if (ev.getRoomId() === roomId) update();
 	};
+	//Encrypted messages are decrypted a moment after they arrive.
+	const onDecrypted = (ev:MatrixEvent) => {
+		if (ev.getRoomId() === roomId) update();
+	}
 
 	client.on(RoomEvent.Timeline, onTimeline);
 	client.on(RoomEvent.LocalEchoUpdated, onTimeline);
@@ -210,6 +215,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 	client.on(RoomStateEvent.Events, onState);
 	client.on(ClientEvent.Room, update);
 	client.on(ClientEvent.Sync, update);
+	client.on(MatrixEventEvent.Decrypted, onDecrypted);
 	update();
 
 	return {
@@ -236,7 +242,7 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 		body = content.msgtype === MsgType.Emote ? `* ${content.body}` : content.body;
 	} else if (type === EventType.RoomMessageEncrypted || ev.isDecryptionFailure()) {
 		// The web app doesn't set up end-to-end encryption yet.
-		body = '🔒 Encrypted message';
+		body = ev.isDecryptionFailure()? '🔒 Unable to decrypt this message' : '🔒 Decrypting...';
 	} else {
 		return null;
 	}

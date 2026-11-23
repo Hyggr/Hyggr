@@ -67,6 +67,15 @@ export function getClient(): MatrixClient {
 	if (!client) throw new Error('Not signed in to Matrix');
 	return client;
 }
+/**
+ * Each device gets its own crypto database, so a store left behind by another 
+ * account or device can never be opened by mistake.
+ * @param MatrixSession
+ * 
+ */
+function cryptoPrefix(s: MatrixSession): string {
+	return `hyggr:${s.userId}:${s.deviceId}`;
+}
 
 /** Signs in with a username (or full Matrix ID) and password, then starts syncing. */
 export async function login(username: string, password: string): Promise<void> {
@@ -147,12 +156,16 @@ export async function start(s: MatrixSession): Promise<void> {
 			}
 		});
 	});
+	//End-to-end encryption. Keys are kept in IndexedDB, per device.
+	await c.initRustCrypto({ cryptoDatabasePrefix: cryptoPrefix(s) });
+	if(client !== c) return; //stop() was called while waiting
 
 	await c.startClient({ filter: syncFilter(s.userId), lazyLoadMembers: true });
 	try {
 		await firstSync;
 	} catch (e) {
 		stop();
+		await c.clearStores({ cryptoDatabasePrefix: cryptoPrefix(s) }).catch(() => {});
 		clearSession();
 		throw e;
 	}
@@ -179,14 +192,18 @@ export function stop() {
  * name-only account can't sign in again, so this browser just forgets it.
  */
 export async function signOut(): Promise<void> {
-	if (client && session.matrix?.hasPassword) {
+	const c = client;
+	const s = session.matrix;
+
+	if (c && s?.hasPassword) {
 		try {
-			await client.logout(true);
+			await c.logout(true);
 		} catch {
 			// Offline, or the token is already gone: forget it anyway.
 		}
 	}
 	stop();
+	if(c && s) await c.clearStores({ cryptoDatabasePrefix: cryptoPrefix(s) }).catch(() => {});
 	clearSession();
 }
 

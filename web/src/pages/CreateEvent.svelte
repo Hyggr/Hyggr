@@ -1,3 +1,5 @@
+
+
 <script lang="ts">
 	import Button from '../components/button.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
@@ -84,7 +86,7 @@
 					title: title.trim(),
 					description: description.trim() || undefined,
 					displayName: signedIn ? undefined : name,
-					encrypted: true
+					encrypted
 				},
 				signedIn?.accessToken
 			);
@@ -206,7 +208,7 @@
 				</button>
 			{/if}
 		</div>
-		<label class="flex items-start gap3">
+		<label class="flex items-start gap-3">
 				<input 
 					type="checkbox"
 					bind:checked={encrypted}
@@ -215,7 +217,7 @@
 				/>
 				<span class="flex flex-col gap-1">
 					<span class="text-label">Encrypt event</span>
-					<span class"text-body-sm text-secondary">
+					<span class="text-body-sm text-secondary">
 						if enabled, only people in the event can read the chat. This can't be turned off later.
 					</span>
 				</span>
