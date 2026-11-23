@@ -34,9 +34,9 @@
 	}
 </script>
 
-<div class="justify-items-center">
+<div class="flex flex-col items-center">
 	<div class="flex w-100 flex-col gap-5">
-		<div class="justify-items-center">
+		<div class="flex flex-col items-center">
 			<Title title="Login Screen" size="ExtraLarge" />
 		</div>
 		<TextField text="Username: " />
