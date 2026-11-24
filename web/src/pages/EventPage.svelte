@@ -5,10 +5,12 @@
 	import Clock from '@iconify-svelte/akar-icons/clock';
 	import Copy from '@iconify-svelte/akar-icons/copy';
 	import Location from '@iconify-svelte/akar-icons/location';
+	import Pencil from '@iconify-svelte/akar-icons/pencil';
 	import Send from '@iconify-svelte/akar-icons/send';
 	import { tick } from 'svelte';
 	import Button from '../components/button.svelte';
 	import ChatMessage from '../components/chatMessage.svelte';
+	import EditEvent from '../components/editEvent.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import InputField from '../components/inputField.svelte';
 	import PinnedMessages from '../components/pinnedMessages.svelte';
@@ -25,6 +27,7 @@
 		setMyName,
 		setPicture,
 		setPinned,
+		updateDetails,
 		type Answer,
 		type EventRoom
 	} from '../lib/eventRoom.svelte.ts';
@@ -50,6 +53,7 @@
 	});
 
 	let expanded = $state(false);
+	let editing = $state(false);
 	let draft = $state('');
 	let error = $state('');
 	let busy = $state(false);
@@ -276,10 +280,15 @@
 				<button
 					onclick={() => (expanded = !expanded)}
 					aria-expanded={expanded}
-					class="min-w-0 text-left"
+					class="min-w-0 text-left wrap-break-word"
 				>
 					<Title title={details.title} size="ExtraLarge" />
 				</button>
+				{#if expanded && room.canEdit}
+					<Button onClick={() => (editing = true)} class="ml-auto shrink-0 whitespace-nowrap">
+						<Pencil class="h-5 w-5" /> Edit event
+					</Button>
+				{/if}
 			</div>
 			<button
 				onclick={() => (expanded = !expanded)}
@@ -379,6 +388,14 @@
 				<p class="text-body-sm text-secondary">{going} going</p>
 			{/if}
 		</section>
+
+		{#if editing}
+			<EditEvent
+				{details}
+				onSave={(changes) => updateDetails(roomId, changes)}
+				onClose={() => (editing = false)}
+			/>
+		{/if}
 
 		<ErrorMessage message={error} />
 
