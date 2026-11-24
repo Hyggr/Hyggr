@@ -2,18 +2,60 @@
 	import Button from '../components/button.svelte';
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
+	import { formatDate } from '../lib/format.ts';
+	import { loadInvite } from '../lib/invite.svelte.ts';
+	import type { EventDetails } from '../lib/matrix.svelte';
+
+	/** The invite link's token, from /invitation?token=… */
+	let { token }: { token: string } = $props();
+
+	let event: EventDetails | null = $state(null);
+	let organizerName = $state('');
+	let picture: string | null = $state(null);
+	let loading = $state(true);
+
+	// Loads the event each time the page opens (or the token changes).
+	$effect(() => {
+		let cancelled = false;
+		loading = true;
+		event = null;
+		loadInvite(token)
+			.then((invite) => {
+				if (cancelled) return;
+				event = invite.details;
+				organizerName = invite.organizerName;
+				picture = invite.picture;
+			})
+			.catch(() => {
+				// Unknown or revoked link: event stays null.
+			})
+			.finally(() => {
+				if (!cancelled) loading = false;
+			});
+		return () => (cancelled = true);
+	});
 </script>
 
 <div class="flex flex-col items-center">
 	<div class="flex w-200 flex-col items-center gap-4">
-		<TextField text="Alfred has invited you to" />
-		<Title title="Alfred's Birthday Party" size="ExtraLarge" />
-		<img src="../static/rush_hour_2.jpg" alt="Party" class="rounded-md" />
-		<TextField text="Sat, 31th October  at 18.30" symbol="clock-1.svg" />
-		<TextField text="A.C. Meyers Vænge 15" symbol="Map-pin-icon.svg" />
-		<TextField
-			text="Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat."
-		/>
-		<Button name="Join Event" onClick={() => {}} />
+		{#if loading}
+			<p class="rounded-md bg-surface p-4 text-secondary">Loading the invitation…</p>
+		{:else if !event}
+			<p class="rounded-md bg-surface p-4">This invite link doesn't work any more.</p>
+		{:else}
+			<TextField text={`${organizerName || 'Someone'} has invited you to`} />
+			<Title title={event.title} size="ExtraLarge" />
+			{#if picture}
+				<img src={picture} alt={event.title} class="rounded-md" />
+			{/if}
+			<TextField text={formatDate(event.date)} symbol="clock-1.svg" />
+			{#if event.location}
+				<TextField text={event.location} symbol="Map-pin-icon.svg" />
+			{/if}
+			{#if event.description}
+				<TextField text={event.description} />
+			{/if}
+			<Button name="Join Event" onClick={() => {}} />
+		{/if}
 	</div>
 </div>

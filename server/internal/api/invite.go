@@ -12,23 +12,101 @@ import (
 
 func (s *Server) registerInviteRoutes() {
 	s.mux.HandleFunc("GET /api/invites/{token}", s.lookupInvite)
+	s.mux.HandleFunc("GET /api/invites/{token}/picture", s.invitePicture)
 	s.mux.HandleFunc("GET /api/events/{roomId}/invite", s.roomInvite)
 }
 
-// lookupInvite returns the room an invite link's token leads to. A revoked or
-// unknown token is a 404.
-func (s *Server) lookupInvite(w http.ResponseWriter, r *http.Request) {
+// InviteResponse is what an invite link's token leads to: the event's room and
+// what the invitation page shows. The bot reads it from the room, because the
+// person with the link usually isn't in it (or signed in) yet.
+type InviteResponse struct {
+	RoomID  string              `json:"roomId"`
+	Details matrix.EventDetails `json:"details"`
+	// OrganizerName is the organiser's name in the event, or "" if unknown.
+	OrganizerName string `json:"organizerName"`
+	// HasPicture says whether GET /api/invites/{token}/picture has a picture.
+	HasPicture bool `json:"hasPicture"`
+}
+
+// inviteRoom returns the room an invite link's token leads to. If it can't, it
+// writes the error response and returns false: a revoked or unknown token is a
+// 404.
+func (s *Server) inviteRoom(w http.ResponseWriter, r *http.Request) (string, bool) {
 	roomID, err := s.store.LookupInvite(r.Context(), r.PathValue("token"))
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeError(w, http.StatusNotFound, "this invite link isn't valid")
-		return
+		return "", false
 	case err != nil:
 		slog.Error("looking up an invite", "err", err)
 		writeError(w, http.StatusInternalServerError, "couldn't look up the invite")
+		return "", false
+	}
+	return roomID, true
+}
+
+// lookupInvite returns the event an invite link leads to, with its details.
+func (s *Server) lookupInvite(w http.ResponseWriter, r *http.Request) {
+	roomID, ok := s.inviteRoom(w, r)
+	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
+	ctx := r.Context()
+	details, err := s.bot.EventDetails(ctx, roomID)
+	if err != nil {
+		slog.Error("reading an invited event's details", "room_id", roomID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't load the event")
+		return
+	}
+	picture, err := s.bot.RoomPicture(ctx, roomID)
+	if err != nil {
+		// The page can do without the picture.
+		slog.Warn("reading an invited event's picture", "room_id", roomID, "err", err)
+	}
+	name, err := s.bot.MemberName(ctx, roomID, details.Organizer)
+	if err != nil && !matrix.HasCode(err, "M_NOT_FOUND") {
+		slog.Warn("reading an invited event's organiser", "room_id", roomID, "err", err)
+	}
+	writeJSON(w, http.StatusOK, InviteResponse{
+		RoomID:        roomID,
+		Details:       details,
+		OrganizerName: name,
+		HasPicture:    picture != "",
+	})
+}
+
+// invitePicture serves the picture of the event an invite link leads to, so
+// the invitation page can show it before the person has signed in.
+func (s *Server) invitePicture(w http.ResponseWriter, r *http.Request) {
+	roomID, ok := s.inviteRoom(w, r)
+	if !ok {
+		return
+	}
+	mxc, err := s.bot.RoomPicture(r.Context(), roomID)
+	if err != nil {
+		slog.Error("reading an invited event's picture", "room_id", roomID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't load the picture")
+		return
+	}
+	if mxc == "" {
+		writeError(w, http.StatusNotFound, "this event has no picture")
+		return
+	}
+	img, contentType, err := s.bot.DownloadPicture(r.Context(), mxc, 800, 600)
+	if err != nil {
+		slog.Error("downloading an invited event's picture", "room_id", roomID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't load the picture")
+		return
+	}
+	// Only ever serve an image from our own origin, whatever was uploaded.
+	if !strings.HasPrefix(contentType, "image/") {
+		writeError(w, http.StatusNotFound, "this event has no picture")
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	w.Write(img)
 }
 
 // roomInvite returns an event's invite link, from the database. Only people

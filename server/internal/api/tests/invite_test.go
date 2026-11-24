@@ -5,9 +5,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/Hyggr/Hyggr/server/internal/api"
+	"github.com/Hyggr/Hyggr/server/internal/matrix/matrixtest"
 )
 
 // getRoomInvite asks for a room's invite link, with token as the Matrix access
@@ -80,6 +82,64 @@ func TestRoomInviteNeedsSignIn(t *testing.T) {
 	for _, token := range []string{"", "not-a-token"} {
 		if rec := getRoomInvite(s, token, "!room1:test.local"); rec.Code != http.StatusUnauthorized {
 			t.Errorf("token %q: status = %d, want 401", token, rec.Code)
+		}
+	}
+}
+
+func get(s *api.Server, path string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	return rec
+}
+
+func TestLookupInvite(t *testing.T) {
+	s, syn := newTestServer(t)
+	rec := post(s, "/api/events", `{"title": "Movie night", "description": "Bring snacks", "displayName": "Alex"}`)
+	var event api.CreateEventResponse
+	if err := json.NewDecoder(rec.Body).Decode(&event); err != nil {
+		t.Fatal(err)
+	}
+	token := strings.TrimPrefix(event.InviteLink, "https://hyggr.example/invitation?token=")
+	syn.SetState(event.RoomID, "m.room.member", event.UserID, map[string]string{"membership": "join", "displayname": "Alex"})
+
+	// Anyone with the link sees the event, without signing in.
+	rec = get(s, "/api/invites/"+token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	var res api.InviteResponse
+	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
+		t.Fatal(err)
+	}
+	if res.RoomID != event.RoomID || res.Details.Title != "Movie night" || res.Details.Description != "Bring snacks" ||
+		res.OrganizerName != "Alex" || res.HasPicture {
+		t.Errorf("response = %+v", res)
+	}
+	if rec := get(s, "/api/invites/"+token+"/picture"); rec.Code != http.StatusNotFound {
+		t.Errorf("no picture: status = %d, want 404", rec.Code)
+	}
+
+	// Once the organiser adds a picture, the link serves it.
+	syn.Media["mxc://test.local/pic"] = matrixtest.Media{ContentType: "image/png", Data: []byte("png")}
+	syn.SetState(event.RoomID, "m.room.avatar", "", map[string]string{"url": "mxc://test.local/pic"})
+	rec = get(s, "/api/invites/"+token)
+	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil || !res.HasPicture {
+		t.Errorf("hasPicture = %v, %v; want true", res.HasPicture, err)
+	}
+	rec = get(s, "/api/invites/"+token+"/picture")
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/png" || rec.Body.String() != "png" {
+		t.Errorf("picture: status %d, type %q, body %q", rec.Code, rec.Header().Get("Content-Type"), rec.Body)
+	}
+
+	// Something that isn't an image is never served.
+	syn.Media["mxc://test.local/pic"] = matrixtest.Media{ContentType: "text/html", Data: []byte("<script>")}
+	if rec := get(s, "/api/invites/"+token+"/picture"); rec.Code != http.StatusNotFound {
+		t.Errorf("html: status = %d, want 404", rec.Code)
+	}
+
+	for _, path := range []string{"/api/invites/nope", "/api/invites/nope/picture"} {
+		if rec := get(s, path); rec.Code != http.StatusNotFound {
+			t.Errorf("%s: status = %d, want 404", path, rec.Code)
 		}
 	}
 }

@@ -24,7 +24,9 @@
 	{#if route.path === '/create-event'}
 		<CreateEvent />
 	{:else if route.path === '/invitation'}
-		<Invitation />
+		<!-- Invite links look like /invitation?token=…; the server turns the token into the event's room -->
+		{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
+		<Invitation {token} />
 	{:else if route.path === '/register'}
 		<Register />
 	{:else if route.path === '/login'}

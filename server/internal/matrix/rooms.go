@@ -2,6 +2,11 @@ package matrix
 
 import (
 	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/Hyggr/Hyggr/server/internal/config"
 )
@@ -76,4 +81,78 @@ func (b *Bot) CreateEventRoom(ctx context.Context, event config.Event, organizer
 		},
 	}, &res)
 	return res.RoomID, err
+}
+
+// RoomState reads the content of one state event in a room the bot is in, such
+// as ("hyggr.event", "") or ("m.room.member", userID), into out. A state event
+// the room doesn't have gives an *Error with the code "M_NOT_FOUND".
+func (b *Bot) RoomState(ctx context.Context, roomID, eventType, stateKey string, out any) error {
+	path := "/_matrix/client/v3/rooms/" + url.PathEscape(roomID) +
+		"/state/" + url.PathEscape(eventType) + "/" + url.PathEscape(stateKey)
+	return b.do(ctx, "GET", path, b.AccessToken, nil, out)
+}
+
+// EventDetails reads an event room's "hyggr.event" state.
+func (b *Bot) EventDetails(ctx context.Context, roomID string) (EventDetails, error) {
+	var d EventDetails
+	err := b.RoomState(ctx, roomID, "hyggr.event", "", &d)
+	return d, err
+}
+
+// MemberName is the name userID goes by in a room, or "" if they have none.
+func (b *Bot) MemberName(ctx context.Context, roomID, userID string) (string, error) {
+	var m struct {
+		DisplayName string `json:"displayname"`
+	}
+	err := b.RoomState(ctx, roomID, "m.room.member", userID, &m)
+	return m.DisplayName, err
+}
+
+// RoomPicture is the room's picture (its avatar) as an mxc:// URL, or "" if it
+// has none.
+func (b *Bot) RoomPicture(ctx context.Context, roomID string) (string, error) {
+	var a struct {
+		URL string `json:"url"`
+	}
+	err := b.RoomState(ctx, roomID, "m.room.avatar", "", &a)
+	if HasCode(err, "M_NOT_FOUND") {
+		return "", nil
+	}
+	return a.URL, err
+}
+
+// maxPicture is the largest picture DownloadPicture reads. The web app lets
+// organisers upload at most 10 MB, and a thumbnail is smaller.
+const maxPicture = 10 << 20
+
+// DownloadPicture fetches an mxc:// picture from the homeserver, scaled to
+// about width × height. It returns the image and its content type.
+func (b *Bot) DownloadPicture(ctx context.Context, mxc string, width, height int) ([]byte, string, error) {
+	serverAndID, ok := strings.CutPrefix(mxc, "mxc://")
+	server, mediaID, ok2 := strings.Cut(serverAndID, "/")
+	if !ok || !ok2 || server == "" || mediaID == "" {
+		return nil, "", fmt.Errorf("matrix: not a picture address: %q", mxc)
+	}
+	// Synapse only serves media to signed-in users, so this goes through the
+	// authenticated media API with the bot's token.
+	path := fmt.Sprintf("/_matrix/client/v1/media/thumbnail/%s/%s?width=%d&height=%d&method=scale",
+		url.PathEscape(server), url.PathEscape(mediaID), width, height)
+	req, err := http.NewRequestWithContext(ctx, "GET", b.baseURL+path, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+b.AccessToken)
+	res, err := b.http.Do(req)
+	if err != nil {
+		return nil, "", fmt.Errorf("matrix: downloading %s: %w", mxc, err)
+	}
+	defer res.Body.Close()
+	if res.StatusCode >= 300 {
+		return nil, "", &Error{Status: res.StatusCode, Message: res.Status}
+	}
+	img, err := io.ReadAll(io.LimitReader(res.Body, maxPicture))
+	if err != nil {
+		return nil, "", fmt.Errorf("matrix: downloading %s: %w", mxc, err)
+	}
+	return img, res.Header.Get("Content-Type"), nil
 }

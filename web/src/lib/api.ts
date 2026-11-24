@@ -1,5 +1,7 @@
 // Calls to our Go server. Every route lives under /api.
 
+import type { EventDetails } from './matrix.svelte.ts';
+
 // accessToken is the caller's Matrix access token, for routes that act as them.
 async function get<T>(path: string, accessToken?: string): Promise<T> {
 	const headers: Record<string, string> = {};
@@ -32,9 +34,14 @@ export interface Root {
 	res: string;
 }
 
-/** The room an invite link leads to. */
+/** The event an invite link leads to. */
 export interface Invite {
 	roomId: string;
+	details: EventDetails;
+	/** The organiser's name in the event, or "" if unknown. */
+	organizerName: string;
+	/** Whether /api/invites/{token}/picture has a picture. */
+	hasPicture: boolean;
 }
 
 /**
