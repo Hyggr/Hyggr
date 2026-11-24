@@ -1,0 +1,5 @@
+# Config for jactionlint (mise run check:workflows).
+# The correctness profile reports mistakes, like actionlint did. The default
+# profile adds hardening rules (actions pinned to commit SHAs, job timeouts, ...)
+# that the workflows don't follow yet.
+profile: correctness
