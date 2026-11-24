@@ -171,7 +171,10 @@ export async function start(s: MatrixSession): Promise<void> {
 	refresh();
 	matrix.status = 'ready';
 	// In the background: the app works without it, it's retried on the next start.
-	setUpCrossSigning(c).catch((e) => console.warn('Could not set up cross-signing', e));
+	setUpCrossSigning(c)
+		.then(() => setUpKeyBackup(c))
+		.catch((e) => console.warn('Could not set up encryption keys',e));
+
 }
 
 /**
@@ -193,6 +196,36 @@ async function setUpCrossSigning(c: MatrixClient): Promise<void> {
 	await crypto.bootstrapCrossSigning({
 		authUploadDeviceSigningKeys: (makeRequest) => makeRequest(null)
 	});
+}
+
+/** 
+ * Turns on the key backup: this decice uploads the keys of the encrypted
+ * messages it can read to the homeserver, encrypted with a backup key the
+ * server never sees. A new device can download them once it has that key, 
+ * which it gets by being verified from one of your other devices.
+ * 
+ * Only a device that has the account's cross-signing keys makes a new backup.
+ * A new, unverified device must never make on: it would replace backup
+ * the account's other devices are using.
+ * 
+ */
+async function setUpKeyBackup(c:MatrixClient): Promise<void> {
+	const crypto = c.getCrypto();
+	if (!crypto) return;
+
+	const backup = await crypto?.getKeyBackupInfo();
+	if (client !== c) return; //signed out while waiting
+
+
+	if (backup) {
+		// The account already has one. Use it if this device trusts it.
+		await crypto.checkKeyBackupAndEnable();
+		return;
+	}
+	if(!(await crypto.isCrossSigningReady())) return;
+	if (client !== c) return; 
+	await crypto.resetKeyBackup();
+
 }
 
 /** Stops syncing. The session stays saved, so the next page load resumes it. */
