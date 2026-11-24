@@ -1,14 +1,16 @@
 <script lang="ts">
 	import ChevronLeft from '@iconify-svelte/akar-icons/chevron-left';
-	import CirclePlusFill from '@iconify-svelte/akar-icons/circle-plus-fill';
 	import Check from '@iconify-svelte/akar-icons/check';
 	import Clock from '@iconify-svelte/akar-icons/clock';
 	import Copy from '@iconify-svelte/akar-icons/copy';
 	import Location from '@iconify-svelte/akar-icons/location';
 	import Send from '@iconify-svelte/akar-icons/send';
+	import StatisticUp from '@iconify-svelte/akar-icons/statistic-up';
 	import { tick } from 'svelte';
 	import Button from '../components/button.svelte';
+	import ChatActions, { type ChatAction } from '../components/chatActions.svelte';
 	import ChatMessage from '../components/chatMessage.svelte';
+	import CreatePoll from '../components/createPoll.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import InputField from '../components/inputField.svelte';
 	import PinnedMessages from '../components/pinnedMessages.svelte';
@@ -30,6 +32,7 @@
 	} from '../lib/eventRoom.svelte.ts';
 	import { formatDate } from '../lib/format.ts';
 	import { joinEvent, matrix } from '../lib/matrix.svelte.ts';
+	import { endPoll, startPoll, votePoll } from '../lib/polls.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 
 	let { roomId }: { roomId: string } = $props();
@@ -54,6 +57,15 @@
 	let error = $state('');
 	let busy = $state(false);
 	let chat = $state<HTMLElement>();
+	let createPoll = $state<CreatePoll>();
+	// What the + in the chat offers. A location pin, a route or a doodle go here too.
+	const actions: ChatAction[] = [
+		{
+			label: 'Poll',
+			icon: StatisticUp,
+			onSelect: () => createPoll?.open()
+		}
+	];
 	// Stick to the newest message unless the user has scrolled up to read.
 	let atBottom = true;
 
@@ -415,15 +427,14 @@
 							onTogglePin={room.canPin
 								? () => run(() => setPinned(roomId, message.id, !message.pinned))
 								: undefined}
+							onVote={(answerId) => run(() => votePoll(roomId, message.id, answerId))}
+							onEndPoll={() => run(() => endPoll(roomId, message.id))}
 						/>
 					{/each}
 				</ol>
 
 				<form onsubmit={send} class="flex items-center gap-2 p-3">
-					<!-- TODO: attachments, polls -->
-					<button type="button" disabled aria-label="Add attachment" class="text-secondary">
-						<CirclePlusFill class="h-7 w-7" />
-					</button>
+					<ChatActions {actions} />
 					<input
 						bind:value={draft}
 						placeholder="Write something..."
@@ -441,6 +452,13 @@
 					</button>
 				</form>
 			</section>
+			<CreatePoll
+				bind:this={createPoll}
+				onCreate={async (question, answers) => {
+					atBottom = true;
+					await startPoll(roomId, question, answers);
+				}}
+			/>
 		{/if}
 	{/if}
 </div>

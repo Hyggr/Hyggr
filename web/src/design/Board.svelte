@@ -20,6 +20,9 @@
 	import InputField from '../components/inputField.svelte';
 	import PinnedMessages from '../components/pinnedMessages.svelte';
 	import Poll from '../components/poll.svelte';
+	import CreatePoll from '../components/createPoll.svelte';
+	import ChatActions from '../components/chatActions.svelte';
+	import StatisticUp from '@iconify-svelte/akar-icons/statistic-up';
 	import RSVPBadge, { type RSVPStatus } from '../components/RSVPBadge.svelte';
 	import RsvpPicker from '../components/rsvpPicker.svelte';
 	import SearchField from '../components/searchField.svelte';
@@ -35,8 +38,10 @@
 	const SHOWN = [
 		'avatar',
 		'button',
+		'chatActions',
 		'chatMessage',
 		'checkbox',
+		'createPoll',
 		'errorMessage',
 		'eventCard',
 		'eventList',
@@ -86,8 +91,43 @@
 		message({ body: 'Ring the bell marked "Hansen".' }),
 		message({ body: 'Bring your own drinks!', own: true, senderName: 'You' }),
 		message({ body: 'Still sending…', own: true, state: 'sending' }),
-		message({ body: "Couldn't send this one", own: true, state: 'failed' })
+		message({ body: "Couldn't send this one", own: true, state: 'failed' }),
+		message({
+			body: 'Which day?',
+			poll: {
+				question: 'Which day?',
+				answers: [
+					{ id: 'fri', text: 'Friday' },
+					{ id: 'sat', text: 'Saturday' }
+				],
+				votes: [2, 1],
+				mine: null,
+				ended: false,
+				canEnd: false
+			}
+		}),
+		message({
+			body: 'Pizza or sushi?',
+			own: true,
+			senderName: 'You',
+			poll: {
+				question: 'Pizza or sushi?',
+				answers: [
+					{ id: 'pizza', text: 'Pizza' },
+					{ id: 'sushi', text: 'Sushi' }
+				],
+				votes: [1, 3],
+				mine: 1,
+				ended: false,
+				canEnd: true
+			}
+		})
 	]);
+	const endPoll = (id: string) => {
+		const m = messages.find((m) => m.id === id);
+		if (m?.poll) m.poll = { ...m.poll, ended: true, canEnd: false };
+	};
+	let createPoll = $state<CreatePoll>();
 	const togglePin = (id: string) => {
 		const m = messages.find((m) => m.id === id);
 		if (m) m.pinned = !m.pinned;
@@ -362,13 +402,14 @@
 						highlighted={i === 1}
 						onRetry={() => {}}
 						onTogglePin={() => togglePin(m.id)}
+						onEndPoll={() => endPoll(m.id)}
 					/>
 				{/each}
 			</ol>
 		{/snippet}
 		{@render component(
 			'chatMessage',
-			'Others, own, sending, failed, pinned, and outlined (after jumping to it). Right click or long press for the menu.',
+			'Others, own, sending, failed, pinned, outlined (after jumping to it), and polls (yours can be ended). Right click or long press a text message for the menu.',
 			chat
 		)}
 
@@ -392,8 +433,41 @@
 
 		{#snippet polls()}
 			<Poll question="Which day?" options={['Friday', 'Saturday', 'Sunday']} votes={[3, 1, 0]} />
+			<Poll
+				question="Pizza or sushi?"
+				options={['Pizza', 'Sushi']}
+				votes={[1, 3]}
+				selected={1}
+				ended
+			>
+				<span>4 votes · Final result</span>
+			</Poll>
 		{/snippet}
-		{@render component('poll', 'Interactive: tap to vote.', polls)}
+		{@render component('poll', 'Interactive: tap to vote. Ended, with a footer.', polls)}
+
+		{#snippet actionsMenu()}
+			<!-- Room above for the menu, which opens upwards. -->
+			<div class="flex h-24 items-end">
+				<ChatActions
+					actions={[{ label: 'Poll', icon: StatisticUp, onSelect: () => createPoll?.open() }]}
+				/>
+			</div>
+		{/snippet}
+		{@render component(
+			'chatActions',
+			'The + next to the message box. Its menu lists what can be added; Poll opens the poll sheet.',
+			actionsMenu
+		)}
+
+		{#snippet pollSheet()}
+			<Button name="Create a poll" onClick={() => createPoll?.open()} class="self-start" />
+			<CreatePoll bind:this={createPoll} onCreate={async () => {}} />
+		{/snippet}
+		{@render component(
+			'createPoll',
+			'The sheet behind the + in the chat. Only one copy opens, from either theme.',
+			pollSheet
+		)}
 
 		{#snippet wheel()}
 			<SpinWheel options={['Pizza', 'Sushi', 'Tacos', 'Burgers']} />

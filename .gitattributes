@@ -1,1 +1,4 @@
-* text = auto eol=lf
+# Check out text files with LF line endings on every OS. Without this, Git for
+# Windows (core.autocrlf=true) checks them out with CRLF, and gofmt and
+# Prettier in `mise run check` then report every file.
+* text=auto eol=lf
