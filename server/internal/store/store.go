@@ -133,6 +133,33 @@ func (s *Store) LookupInvite(
 	return roomID, nil
 }
 
+// RoomInvite returns the token of a room's newest active invite. A room
+// without one, or whose invites are all revoked, gives ErrNotFound.
+func (s *Store) RoomInvite(
+	ctx context.Context,
+	roomID string,
+) (string, error) {
+	var token string
+
+	err := s.db.QueryRowContext(
+		ctx,
+		`SELECT token FROM invites
+		 WHERE room_id = $1 AND NOT revoked
+		 ORDER BY created_at DESC
+		 LIMIT 1`,
+		roomID,
+	).Scan(&token)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("room invite: %w", err)
+	}
+
+	return token, nil
+}
+
 // RevokeInvites invalidates all currently active links for a room.
 // The caller must check Matrix power levels before calling this method.
 func (s *Store) RevokeInvites(

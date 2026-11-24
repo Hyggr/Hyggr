@@ -1,6 +1,7 @@
 package api
 
 import (
+	"crypto/rand"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -18,14 +19,15 @@ func (s *Server) registerEventRoutes() {
 	s.mux.HandleFunc("POST /api/events", s.createEvent)
 }
 
-// createEventResponse is the new room and its organiser, plus a Matrix login
-// when the server made the organiser an account. The web app joins the room (the
+// CreateEventResponse is the new room and its organiser, plus a Matrix login
+// when the server made the organiser an account, and the event's invite link. The web app joins the room (the
 // organiser is invited) and talks to Synapse from then on.
-type createEventResponse struct {
+type CreateEventResponse struct {
 	UserID      string `json:"userId"`
 	AccessToken string `json:"accessToken,omitempty"`
 	DeviceID    string `json:"deviceId,omitempty"`
 	RoomID      string `json:"roomId"`
+	InviteLink  string `json:"inviteLink,omitempty"`
 }
 
 // createEvent creates a room for the event, with the bot as the room's
@@ -56,7 +58,7 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var res createEventResponse
+	var res CreateEventResponse
 	if token, signedIn := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); signedIn {
 		userID, err := s.bot.WhoAmI(r.Context(), token)
 		switch {
@@ -90,6 +92,16 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res.RoomID = roomID
+
+	// The invite link lives only in the server's database: its token leads to
+	// the room.
+	token := rand.Text()
+	if err := s.store.CreateInvite(r.Context(), roomID, token); err != nil {
+		// The event exists anyway, so still answer, just without a link.
+		slog.Error("saving an event's invite link", "room_id", roomID, "err", err)
+	} else {
+		res.InviteLink = s.inviteLink(token)
+	}
 	writeJSON(w, http.StatusCreated, res)
 }
 

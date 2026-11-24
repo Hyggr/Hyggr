@@ -1,4 +1,4 @@
-package api
+package api_test
 
 import (
 	"encoding/json"
@@ -6,11 +6,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Hyggr/Hyggr/server/internal/api"
 	"github.com/Hyggr/Hyggr/server/internal/config"
 )
 
 func TestConfig(t *testing.T) {
-	s := New(
+	s := api.New(
 		config.Config{
 			ServerName: "example.org",
 			PublicURL:  "https://example.org",
@@ -34,7 +35,7 @@ func TestConfig(t *testing.T) {
 }
 
 func TestUnknownRoute(t *testing.T) {
-	s := New(config.Config{ServerName: "example.org"}, nil, nil)
+	s := api.New(config.Config{ServerName: "example.org"}, nil, nil)
 	rec := httptest.NewRecorder()
 	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/nope", nil))
 	if rec.Code != http.StatusNotFound {

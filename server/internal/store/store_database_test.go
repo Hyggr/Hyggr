@@ -83,6 +83,12 @@ func TestInviteLifecycle(t *testing.T) {
 	if got, err := s.LookupInvite(ctx, "first"); err != nil || got != "!one:example.org" {
 		t.Fatalf("duplicate changed original invite: %q, %v", got, err)
 	}
+	if got, err := s.RoomInvite(ctx, "!two:example.org"); err != nil || got != "other" {
+		t.Fatalf("RoomInvite = %q, %v; want other", got, err)
+	}
+	if _, err := s.RoomInvite(ctx, "!absent:example.org"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("RoomInvite(absent) = %v; want ErrNotFound", err)
+	}
 	for range 2 {
 		if err := s.RevokeInvites(ctx, "!one:example.org"); err != nil {
 			t.Fatal(err)
@@ -104,6 +110,9 @@ func TestInviteLifecycle(t *testing.T) {
 	}
 	if _, err := s.LookupInvite(ctx, "new"); err != nil {
 		t.Fatal("new invite after revocation:", err)
+	}
+	if got, err := s.RoomInvite(ctx, "!one:example.org"); err != nil || got != "new" {
+		t.Fatalf("RoomInvite after revocation = %q, %v; want new", got, err)
 	}
 	if err := s.RevokeInvites(ctx, "!absent:example.org"); err != nil {
 		t.Fatal(err)

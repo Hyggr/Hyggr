@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -108,6 +109,19 @@ func (c *Client) do(ctx context.Context, method, path, token string, in, out any
 		}
 	}
 	return nil
+}
+
+// InRoom reports whether the user an access token belongs to has joined
+// roomID. Synapse checks the token: one it doesn't know gives an *Error with
+// the code "M_UNKNOWN_TOKEN".
+func (c *Client) InRoom(ctx context.Context, token, roomID string) (bool, error) {
+	var res struct {
+		JoinedRooms []string `json:"joined_rooms"`
+	}
+	if err := c.do(ctx, "GET", "/_matrix/client/v3/joined_rooms", token, nil, &res); err != nil {
+		return false, err
+	}
+	return slices.Contains(res.JoinedRooms, roomID), nil
 }
 
 // WhoAmI returns the user an access token belongs to. Synapse checks the token,
