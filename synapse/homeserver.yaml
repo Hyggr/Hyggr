@@ -48,3 +48,12 @@ rc_login:
 room_prejoin_state:
   additional_event_types:
     - hyggr.event
+# Synapse sends email through Mailpit (see compose.yml): the confirmation link
+# when someone adds an email address to their account. Read them at
+# http://localhost:8025. Mailpit has no TLS, so don't try it.
+email:
+  smtp_host: mailpit
+  smtp_port: 1025
+  enable_tls: false
+  notif_from: "%(app)s <noreply@localhost>"
+  app_name: Hyggr

@@ -11,7 +11,7 @@
 	<input
 		{type}
 		bind:value
-		class="w-full rounded-xl border-default bg-subtle pl-2 text-2xl"
+		class="w-full rounded-md border-default bg-subtle pl-2 text-body-lg placeholder:text-secondary placeholder:italic"
 		placeholder="Write here"
 	/>
 	{#if showSearchIcon}

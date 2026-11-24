@@ -56,7 +56,7 @@
 		{#if config}
 			<p>Connected to the server for <strong>{config.serverName}</strong>.</p>
 		{:else if error}
-			<p class="color-crimson">Can't reach the server: {error}</p>
+			<p class="text-cant-go">Can't reach the server: {error}</p>
 		{:else}
 			<p>Connecting…</p>
 		{/if}

@@ -172,6 +172,10 @@ func TestCreateEventRoom(t *testing.T) {
 	if ev := state["hyggr.event"]; ev["title"] != "Movie night" || ev["organizer"] != "@alex:test.local" || ev["date"] != nil {
 		t.Errorf("hyggr.event = %v", ev)
 	}
+	// The invite link is kept in the server's database, not in the room.
+	if _, ok := state["hyggr.invite"]; ok {
+		t.Errorf("hyggr.invite = %v, want no invite link in the room", state["hyggr.invite"])
+	}
 	if state["m.room.encryption"]["algorithm"] != "m.megolm.v1.aes-sha2" {
 		t.Errorf("m.room.encryption = %v", state["m.room.encryption"])
 	}

@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 )
 
 type Event struct {
@@ -45,6 +46,9 @@ func FromEnv() (Config, error) {
 	}
 	if c.ServerName == "" {
 		return c, fmt.Errorf("HYGGR_SERVER_NAME must not be empty")
+	}
+	if strings.TrimSpace(c.DatabaseURL) == "" {
+		return c, fmt.Errorf("HYGGR_DATABASE_URL must not be empty")
 	}
 	if c.SharedSecret == "" {
 		return c, fmt.Errorf("HYGGR_SHARED_SECRET must not be empty")

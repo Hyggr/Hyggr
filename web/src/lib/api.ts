@@ -1,13 +1,15 @@
 // Calls to our Go server. Every route lives under /api.
 
-async function get<T>(path: string): Promise<T> {
-	const res = await fetch(`/api${path}`);
+// accessToken is the caller's Matrix access token, for routes that act as them.
+async function get<T>(path: string, accessToken?: string): Promise<T> {
+	const headers: Record<string, string> = {};
+	if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+	const res = await fetch(`/api${path}`, { headers });
 	const body = await res.json();
 	if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
 	return body as T;
 }
 
-// accessToken is the caller's Matrix access token, for routes that act as them.
 async function post<T>(path: string, body: unknown, accessToken?: string): Promise<T> {
 	const headers: Record<string, string> = { 'Content-Type': 'application/json' };
 	if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
@@ -30,6 +32,11 @@ export interface Root {
 	res: string;
 }
 
+/** The room an invite link leads to. */
+export interface Invite {
+	roomId: string;
+}
+
 /**
  * A new event's room and its organiser, who is invited to it. accessToken and
  * deviceId are a login for the name-only account the server made, and are only
@@ -40,6 +47,13 @@ export interface CreatedEvent {
 	accessToken?: string;
 	deviceId?: string;
 	roomId: string;
+	/** Link others can join the event with. Missing if the server couldn't save it. */
+	inviteLink?: string;
+}
+
+/** An event's invite link. */
+export interface RoomInvite {
+	inviteLink: string;
 }
 
 /** A login for a Matrix user the server just created. */
@@ -67,5 +81,10 @@ export const api = {
 	 * Without one, the server makes a name-only account from displayName.
 	 */
 	createEvent: (event: Event, accessToken?: string) =>
-		post<CreatedEvent>('/events', event, accessToken)
+		post<CreatedEvent>('/events', event, accessToken),
+	/** Looks up the room an invite link's token leads to. */
+	lookupInvite: (token: string) => get<Invite>(`/invites/${encodeURIComponent(token)}`),
+	/** Gets an event's invite link from the server. Only people in the event's room may. */
+	roomInvite: (roomId: string, accessToken: string) =>
+		get<RoomInvite>(`/events/${encodeURIComponent(roomId)}/invite`, accessToken)
 };

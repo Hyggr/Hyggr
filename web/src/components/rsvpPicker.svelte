@@ -32,7 +32,7 @@
 			onclick={() => !chosen && onChoose(a)}
 			{disabled}
 			aria-pressed={chosen}
-			class={'rounded-lg border-2 py-2 font-bold disabled:opacity-60 ' +
+			class={'rounded-md border-2 py-2 text-label disabled:opacity-60 ' +
 				(chosen ? styles[a].chosen : styles[a].idle)}
 		>
 			{RSVP_LABELS[a]}

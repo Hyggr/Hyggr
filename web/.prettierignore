@@ -7,3 +7,9 @@ bun.lockb
 
 # Miscellaneous
 /static/
+
+# Build and test output (also git-ignored in ../.gitignore, which Prettier
+# doesn't read from here)
+/dist/
+/test-results/
+/playwright-report/

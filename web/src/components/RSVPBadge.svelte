@@ -19,15 +19,15 @@
 		maybe: { label: RSVP_LABELS.maybe, bg: 'bg-maybe' },
 		'cant-go': { label: RSVP_LABELS['cant-go'], bg: 'bg-cant-go' },
 		// Past events stay neutral
-		went: { label: RSVP_LABELS.went, bg: 'bg-ink-300' },
-		'didnt-go': { label: RSVP_LABELS['didnt-go'], bg: 'bg-ink-300' }
+		went: { label: RSVP_LABELS.went, bg: 'bg-past' },
+		'didnt-go': { label: RSVP_LABELS['didnt-go'], bg: 'bg-past' }
 	};
 
 	let variant = $derived(variants[status]);
 </script>
 
 <span
-	class="py-0.1 inline-flex items-center rounded-full px-5 text-sm font-semibold whitespace-nowrap text-on-accent {variant.bg}"
+	class="inline-flex items-center rounded-md px-1.5 py-0.5 text-label-sm whitespace-nowrap text-on-accent {variant.bg}"
 >
 	{variant.label}
 </span>

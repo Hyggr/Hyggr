@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Button from '../components/button.svelte';
+	import Checkbox from '../components/checkbox.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import InputField from '../components/inputField.svelte';
 	import Title from '../components/title.svelte';
@@ -28,7 +29,7 @@
 	});
 	let error = $state('');
 	let creating = $state(false);
-
+	let encrypted = $state(false);
 	// Signed in, start from your current name (it loads after the first sync),
 	// unless you've already typed one.
 	let nameTouched = false;
@@ -84,7 +85,7 @@
 					title: title.trim(),
 					description: description.trim() || undefined,
 					displayName: signedIn ? undefined : name,
-					encrypted: false
+					encrypted
 				},
 				signedIn?.accessToken
 			);
@@ -166,7 +167,7 @@
 				class="min-w-32 flex-1"
 			/>
 		</div>
-		<span class="-mt-3 text-sm text-secondary">Leave both empty if it isn't decided yet.</span>
+		<span class="-mt-3 text-body-sm text-secondary">Leave both empty if it isn't decided yet.</span>
 
 		<InputField
 			label="Where?"
@@ -178,7 +179,7 @@
 		/>
 
 		<div class="flex flex-col gap-2">
-			<label for="event-picture" class="text-lg">Picture</label>
+			<label for="event-picture" class="text-label">Picture</label>
 			<input
 				id="event-picture"
 				type="file"
@@ -188,10 +189,10 @@
 					image = e.currentTarget.files?.[0] ?? null;
 					error = '';
 				}}
-				class="text-sm text-secondary file:mr-3 file:rounded-xl file:border-0 file:bg-accent-primary file:px-4 file:py-2 file:text-on-accent"
+				class="text-body-sm text-secondary file:mr-3 file:rounded-md file:border-0 file:bg-accent-primary file:px-4 file:py-2 file:text-label-sm file:text-on-accent"
 			/>
 			{#if preview}
-				<img src={preview} alt="" class="h-40 w-full rounded-xl object-cover" />
+				<img src={preview} alt="" class="h-40 w-full rounded-md object-cover" />
 				<button
 					type="button"
 					onclick={() => {
@@ -200,13 +201,18 @@
 						if (input) input.value = '';
 					}}
 					disabled={creating}
-					class="w-fit text-sm text-secondary underline"
+					class="w-fit text-body-sm text-secondary underline"
 				>
 					Remove picture
 				</button>
 			{/if}
 		</div>
-
+		<Checkbox
+			label="Encrypt event"
+			hint="If enabled, only people in the event can read the chat. This can't be turned off later."
+			bind:checked={encrypted}
+			disabled={creating}
+		/>
 		<InputField
 			label="Description"
 			multiline

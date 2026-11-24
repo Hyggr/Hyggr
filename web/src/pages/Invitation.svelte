@@ -8,7 +8,7 @@
 	<div class="flex w-200 flex-col items-center gap-4">
 		<TextField text="Alfred has invited you to" />
 		<Title title="Alfred's Birthday Party" size="ExtraLarge" />
-		<img src="../static/rush_hour_2.jpg" alt="Party" class="rounded-2xl" />
+		<img src="../static/rush_hour_2.jpg" alt="Party" class="rounded-md" />
 		<TextField text="Sat, 31th October  at 18.30" symbol="clock-1.svg" />
 		<TextField text="A.C. Meyers Vænge 15" symbol="Map-pin-icon.svg" />
 		<TextField

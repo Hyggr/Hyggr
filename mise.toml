@@ -4,13 +4,42 @@
 go = "1.27.3"
 node = "26.13.0"
 pnpm = "12.17.0"
+# Database migrations (same version as server/go.mod). See the db:* tasks.
+"aqua:pressly/goose" = "3.30.1"
+# Checks run by `mise run check` (and CI).
+staticcheck = "2026.2.2"
+actionlint = "1.7.12"
+
+# Point the goose CLI at the local "hyggr" database and our migrations, so
+# plain `goose status` etc. work from any directory in the repo.
+[env]
+GOOSE_DRIVER = "postgres"
+GOOSE_DBSTRING = "postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable"
+GOOSE_MIGRATION_DIR = "{{config_root}}/server/internal/store/migrations"
 
 [tasks.setup]
-description = "Install the web app's packages (run once after cloning)"
+description = "Install the web app's packages, exactly as pnpm-lock.yaml lists them"
 dir = "web"
-run = "pnpm install"
+run = "pnpm install --frozen-lockfile"
+
+# Run after `git pull`. Each step is its own `mise run`, so the steps after
+# `mise install` use the tool versions it just installed.
+[tasks.setup-all]
+description = "After git pull: install tools and packages, start the containers and run the dev servers"
+run = [
+  "mise install",
+  "mise run setup",
+  "mise run up",
+  "echo 'Waiting for Synapse...' && timeout 90 sh -c 'until curl -sf http://127.0.0.1:8008/health > /dev/null; do sleep 1; done'",
+  "mise run dev",
+]
 
 # up and down use Podman when it is installed, and Docker otherwise.
+# Same version as in .mcp.json; update both together.
+[tasks."setup:playwright"]
+description = "Download the browser for the Playwright MCP server (.mcp.json) that Claude Code uses"
+run = "npx -y @playwright/mcp@0.0.85 install-browser chrome-for-testing"
+
 [tasks.up]
 description = "Start PostgreSQL, Synapse, Mailpit and pgweb (Podman or Docker)"
 run = [
@@ -46,6 +75,25 @@ run = [
   "echo 'Data deleted. Restart `mise run dev` and log out in the browser.'",
 ]
 
+# The Go server applies pending migrations itself when it starts, so these
+# are for checking, creating and rolling back migrations by hand.
+[tasks."db:status"]
+description = "Show which database migrations have been applied"
+run = "goose status"
+
+[tasks."db:new"]
+description = "Create the next numbered migration, e.g. `mise run db:new add_rsvps`"
+usage = 'arg "<name>" help="Short snake_case name for the migration"'
+run = "goose create -s {{usage.name}} sql"
+
+[tasks."db:up"]
+description = "Apply all pending migrations (the server also does this on startup)"
+run = "goose up"
+
+[tasks."db:down"]
+description = "Roll back the latest migration"
+run = "goose down"
+
 [tasks.dev]
 description = "Run the Go server and the web app together; open http://localhost:5173"
 depends = ["dev:server", "dev:web"]
@@ -60,19 +108,57 @@ description = "Run the web app on :5173"
 dir = "web"
 run = "pnpm dev"
 
+# Also at http://localhost:5173/design.html while `mise run dev` runs.
+[tasks.design]
+description = "Open the design board (colors, type, components) on :5174; no server needed"
+dir = "web"
+run = "pnpm exec vite --port 5174 --open /design.html"
+
+# test:database is left out, as it needs the containers (`mise run up`).
+[tasks.test]
+description = "Run the server's and the web app's tests"
+depends = ["test:server", "test:web"]
+
 [tasks."test:server"]
 description = "Run the Go server's tests"
 dir = "server"
 run = "go test ./..."
 
 [tasks."test:web"]
-description = "Run the web app's tests"
+description = "Build the web app and run its browser tests (web/tests)"
 dir = "web"
-run = "echo 'No tests for the web app yet :('"
+depends = ["build:web"]
+run = ["pnpm exec playwright install chromium", "pnpm exec playwright test"]
 
+[tasks."test:database"]
+description = "Run database integration tests against local PostgreSQL"
+dir = "server"
+env = { HYGGR_TEST_DATABASE_URL = "postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable" }
+run = "go test -count=1 -tags=database ./..."
+
+# CI runs these too (.github/workflows/actions.yml), so run it before pushing.
 [tasks.check]
-description = "Check the Go code and the Svelte code for mistakes"
-run = ["cd server && go vet ./...", "cd web && pnpm check"]
+description = "Check the Go and Svelte code: mistakes, formatting, and Tailwind classes against the design system"
+depends = ["check:server", "check:web", "check:workflows"]
+
+[tasks."check:server"]
+description = "Check the Go code: mistakes (go vet, staticcheck), formatting, and that go.mod is tidy"
+dir = "server"
+run = [
+  "go vet ./...",
+  "staticcheck ./...",
+  "test -z \"$(gofmt -l .)\" || { gofmt -l .; exit 1; }",
+  "go mod tidy -diff",
+]
+
+[tasks."check:workflows"]
+description = "Check the GitHub Actions workflows (.github/workflows)"
+run = "actionlint"
+
+[tasks."check:web"]
+description = "Check the Svelte code: types, formatting, and Tailwind classes against the design system"
+dir = "web"
+run = ["pnpm check", "pnpm exec prettier --check .", "pnpm exec eslint ."]
 
 [tasks.format]
 description = "Format the Go code and the Svelte code"
@@ -80,4 +166,14 @@ run = ["cd server && go fmt ./...", "cd web && pnpm format"]
 
 [tasks.build]
 description = "Build the server binary (server/hyggr) and the web app (web/dist)"
-run = ["cd server && go build -o hyggr ./cmd/hyggr", "cd web && pnpm build"]
+depends = ["build:server", "build:web"]
+
+[tasks."build:server"]
+description = "Build the server binary (server/hyggr)"
+dir = "server"
+run = "go build -o hyggr ./cmd/hyggr"
+
+[tasks."build:web"]
+description = "Build the web app (web/dist)"
+dir = "web"
+run = "pnpm build"
