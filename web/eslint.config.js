@@ -41,7 +41,7 @@ export default [
 			'better-tailwindcss/no-unknown-classes': [
 				'error',
 				// Classes defined in a component's own <style> block.
-				{ ignore: ['^fill$', '^wheel$'] }
+				{ ignore: ['^fill$', '^wheel$', '^spinning$'] }
 			],
 			'better-tailwindcss/no-conflicting-classes': 'error',
 			'better-tailwindcss/no-duplicate-classes': 'error',

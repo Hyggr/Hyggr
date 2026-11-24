@@ -2,6 +2,7 @@
 	import Check from '@iconify-svelte/akar-icons/check';
 	import Copy from '@iconify-svelte/akar-icons/copy';
 	import Pin from '@iconify-svelte/akar-icons/pin';
+	import type { Snippet } from 'svelte';
 	import { formatTime } from '../lib/format.ts';
 	import type { ChatMessage } from '../lib/eventRoom.svelte.ts';
 	import Poll from './poll.svelte';
@@ -13,7 +14,8 @@
 		onRetry,
 		onTogglePin,
 		onVote,
-		onEndPoll
+		onEndPoll,
+		content
 	}: {
 		message: ChatMessage;
 		/** Show the name above the bubble (the first of a run from one person). */
@@ -28,6 +30,8 @@
 		onVote?: (answerId: string | null) => void;
 		/** For a poll you started: ends it. */
 		onEndPoll?: () => void;
+		/** Shown in place of the text bubble, e.g. a plugin's message such as a wheel. */
+		content?: Snippet;
 	} = $props();
 
 	const votes = $derived(message.poll?.votes.reduce((sum, n) => sum + n, 0) ?? 0);
@@ -152,7 +156,14 @@
 	{#if showSender && !message.own}
 		<span class="mt-3 mb-1 text-label-sm">{message.senderName}</span>
 	{/if}
-	{#if message.poll}
+	{#if content}
+		<div
+			class={'w-full max-w-[85%] rounded-md' +
+				(highlighted ? ' outline-2 outline-accent-primary' : '')}
+		>
+			{@render content()}
+		</div>
+	{:else if message.poll}
 		{@const poll = message.poll}
 		<div
 			class={'w-full max-w-[85%] rounded-md' +
