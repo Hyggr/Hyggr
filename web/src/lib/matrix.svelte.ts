@@ -68,6 +68,12 @@ export function getClient(): MatrixClient {
 	return client;
 }
 
+// Each device gets its own crypto database, so a store left behind by another
+// account or device can never be opened by mistake.
+function cryptoPrefix(s: MatrixSession): string {
+	return `hyggr:${s.userId}:${s.deviceId}`;
+}
+
 /** Signs in with a username (or full Matrix ID) and password, then starts syncing. */
 export async function login(username: string, password: string): Promise<void> {
 	const res = await createClient({ baseUrl: homeserverUrl }).loginRequest({
@@ -147,12 +153,16 @@ export async function start(s: MatrixSession): Promise<void> {
 			}
 		});
 	});
+	// End-to-end encryption. Keys are kept in IndexedDB, per device.
+	await c.initRustCrypto({ cryptoDatabasePrefix: cryptoPrefix(s) });
+	if (client !== c) return; // stop() was called while waiting
 
 	await c.startClient({ filter: syncFilter(s.userId), lazyLoadMembers: true });
 	try {
 		await firstSync;
 	} catch (e) {
 		stop();
+		await c.clearStores({ cryptoDatabasePrefix: cryptoPrefix(s) }).catch(() => {});
 		clearSession();
 		throw e;
 	}
@@ -160,6 +170,29 @@ export async function start(s: MatrixSession): Promise<void> {
 	rememberOtherRooms(c);
 	refresh();
 	matrix.status = 'ready';
+	// In the background: the app works without it, it's retried on the next start.
+	setUpCrossSigning(c).catch((e) => console.warn('Could not set up cross-signing', e));
+}
+
+/**
+ * Gives a new account its cross-signing keys: the account's own keys, which
+ * sign each of its devices, so others can tell its real devices from one the
+ * server might add. The first upload needs no password (MSC3967), so name-only
+ * accounts get them too.
+ *
+ * An account that already has the keys is left alone, even when this device
+ * doesn't have them (a new device): making new ones would replace the account's
+ * identity and untrust its other devices. Such a device has to be verified or
+ * restored from the key backup instead.
+ */
+async function setUpCrossSigning(c: MatrixClient): Promise<void> {
+	const crypto = c.getCrypto();
+	if (!crypto || (await crypto.isCrossSigningReady())) return;
+	if (await crypto.userHasCrossSigningKeys(c.getSafeUserId(), true)) return;
+	if (client !== c) return;
+	await crypto.bootstrapCrossSigning({
+		authUploadDeviceSigningKeys: (makeRequest) => makeRequest(null)
+	});
 }
 
 /** Stops syncing. The session stays saved, so the next page load resumes it. */
@@ -179,14 +212,18 @@ export function stop() {
  * name-only account can't sign in again, so this browser just forgets it.
  */
 export async function signOut(): Promise<void> {
-	if (client && session.matrix?.hasPassword) {
+	const c = client;
+	const s = session.matrix;
+
+	if (c && s?.hasPassword) {
 		try {
-			await client.logout(true);
+			await c.logout(true);
 		} catch {
 			// Offline, or the token is already gone: forget it anyway.
 		}
 	}
 	stop();
+	if (c && s) await c.clearStores({ cryptoDatabasePrefix: cryptoPrefix(s) }).catch(() => {});
 	clearSession();
 }
 

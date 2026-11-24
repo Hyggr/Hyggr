@@ -13,6 +13,7 @@
 	import Avatar from '../components/avatar.svelte';
 	import Button from '../components/button.svelte';
 	import ChatMessage from '../components/chatMessage.svelte';
+	import Checkbox from '../components/checkbox.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import EventCard from '../components/eventCard.svelte';
 	import EventList from '../components/eventList.svelte';
@@ -35,6 +36,7 @@
 		'avatar',
 		'button',
 		'chatMessage',
+		'checkbox',
 		'errorMessage',
 		'eventCard',
 		'eventList',
@@ -99,6 +101,7 @@
 
 	let rsvp = $state<Answer | null>('maybe');
 	let inputValue = $state('Movie night');
+	let checked = $state(true);
 	const STATUSES: RSVPStatus[] = ['going', 'maybe', 'cant-go', 'went', 'didnt-go'];
 	const EVENTS = [
 		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null },
@@ -283,6 +286,17 @@
 			<InputField label="Disabled" value="Can't change this" disabled />
 		{/snippet}
 		{@render component('inputField', '', inputs)}
+
+		{#snippet checkboxes()}
+			<Checkbox label="Encrypt event" bind:checked />
+			<Checkbox label="Unchecked" />
+			<Checkbox
+				label="With a hint"
+				hint="If enabled, only people in the event can read the chat. This can't be turned off later."
+			/>
+			<Checkbox label="Disabled" checked disabled />
+		{/snippet}
+		{@render component('checkbox', '', checkboxes)}
 
 		{#snippet search()}
 			<SearchField showSearchIcon />
