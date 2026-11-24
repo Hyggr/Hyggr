@@ -1,0 +1,47 @@
+package api_test
+
+import (
+	"context"
+	"sync"
+
+	"github.com/Hyggr/Hyggr/server/internal/store"
+)
+
+// memStore is an in-memory api.Store for tests.
+type memStore struct {
+	mu      sync.Mutex
+	invites map[string]string // token → room ID
+}
+
+func newMemStore() *memStore {
+	return &memStore{invites: map[string]string{}}
+}
+
+func (m *memStore) CreateInvite(_ context.Context, roomID, token string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.invites[token] = roomID
+	return nil
+}
+
+// RoomInvite returns one of the room's tokens. Tests give a room at most one.
+func (m *memStore) RoomInvite(_ context.Context, roomID string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for token, room := range m.invites {
+		if room == roomID {
+			return token, nil
+		}
+	}
+	return "", store.ErrNotFound
+}
+
+func (m *memStore) LookupInvite(_ context.Context, token string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	roomID, ok := m.invites[token]
+	if !ok {
+		return "", store.ErrNotFound
+	}
+	return roomID, nil
+}

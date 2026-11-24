@@ -16,6 +16,7 @@ import {
 	type Room
 } from 'matrix-js-sdk';
 import type { RSVPStatus } from '../components/RSVPBadge.svelte';
+import { api } from './api.ts';
 import {
 	eventDetails,
 	getClient,
@@ -96,6 +97,11 @@ export interface EventRoom {
 	canPin: boolean;
 	/** Your name in this event. */
 	myName: string;
+	/**
+	 * The link others can join the event with, from the Hyggr server. Null until
+	 * you've joined and it has loaded, or if the event has none.
+	 */
+	inviteLink: string | null;
 }
 
 /**
@@ -117,7 +123,8 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		picture: null,
 		canChangePicture: false,
 		canPin: false,
-		myName: ''
+		myName: '',
+		inviteLink: null
 	});
 
 	let client: MatrixClient;
@@ -125,6 +132,25 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		client = getClient();
 	} catch {
 		return { room: state, close: () => {} };
+	}
+
+	// The invite link is asked for once, after you've joined: the server only
+	// gives it to people in the room.
+	let inviteRequested = false;
+	let closed = false;
+	function fetchInviteLink() {
+		inviteRequested = true;
+		const token = client.getAccessToken();
+		if (!token) return;
+		api
+			.roomInvite(roomId, token)
+			.then((res) => {
+				if (!closed) state.inviteLink = res.inviteLink;
+			})
+			.catch(() => {
+				// No link for this event, or the server couldn't be reached: the
+				// page just doesn't show one.
+			});
 	}
 
 	// Pinned events not in the loaded timeline, fetched once each.
@@ -151,6 +177,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
+		if (!inviteRequested) fetchInviteLink();
 		const ids = pinnedIds(room);
 		state.messages = room
 			.getLiveTimeline()
@@ -221,6 +248,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 	return {
 		room: state,
 		close: () => {
+			closed = true;
 			client.off(RoomEvent.Timeline, onTimeline);
 			client.off(RoomEvent.LocalEchoUpdated, onTimeline);
 			client.off(RoomEvent.Redaction, onTimeline);

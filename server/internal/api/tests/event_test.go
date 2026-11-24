@@ -1,4 +1,4 @@
-package api
+package api_test
 
 import (
 	"context"
@@ -8,22 +8,31 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Hyggr/Hyggr/server/internal/api"
 	"github.com/Hyggr/Hyggr/server/internal/config"
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
 	"github.com/Hyggr/Hyggr/server/internal/matrix/matrixtest"
 )
 
-func newTestServer(t *testing.T) (*Server, *matrixtest.Synapse) {
+func newTestServer(t *testing.T) (*api.Server, *matrixtest.Synapse) {
 	t.Helper()
+	s, syn, _ := newTestServerWithStore(t)
+	return s, syn
+}
+
+func newTestServerWithStore(t *testing.T) (*api.Server, *matrixtest.Synapse, *memStore) {
+	t.Helper()
+	db := newMemStore()
 	syn := matrixtest.New(t, "test-secret")
 	bot, err := matrix.NewBot(context.Background(), matrix.NewClient(syn.URL, "test-secret"), "hyggrbot")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(config.Config{ServerName: matrixtest.ServerName}, nil, bot), syn
+	cfg := config.Config{ServerName: matrixtest.ServerName, PublicURL: "https://hyggr.example/"}
+	return api.New(cfg, db, bot), syn, db
 }
 
-func post(s *Server, path, body string) *httptest.ResponseRecorder {
+func post(s *api.Server, path, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -32,13 +41,13 @@ func post(s *Server, path, body string) *httptest.ResponseRecorder {
 }
 
 func TestCreateEvent(t *testing.T) {
-	s, syn := newTestServer(t)
+	s, syn, db := newTestServerWithStore(t)
 
 	rec := post(s, "/api/events", `{"title": " Movie night ", "displayName": "Alex", "encrypted": true}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
-	var res createEventResponse
+	var res api.CreateEventResponse
 	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
 		t.Fatal(err)
 	}
@@ -56,6 +65,20 @@ func TestCreateEvent(t *testing.T) {
 	}
 	if name := syn.Rooms[0].Body["name"]; name != "Movie night" {
 		t.Errorf("room name = %v", name)
+	}
+	// The invite link's token leads to the new room.
+	token, ok := strings.CutPrefix(res.InviteLink, "https://hyggr.example/invitation?token=")
+	if !ok || token == "" {
+		t.Fatalf("invite link = %q", res.InviteLink)
+	}
+	if roomID, err := db.LookupInvite(context.Background(), token); err != nil || roomID != res.RoomID {
+		t.Errorf("invite token leads to %q, %v; want %q", roomID, err, res.RoomID)
+	}
+	// ...and the link isn't put in the room.
+	for _, e := range syn.Rooms[0].Body["initial_state"].([]any) {
+		if e := e.(map[string]any); e["type"] == "hyggr.invite" {
+			t.Errorf("room has an invite link: %v", e["content"])
+		}
 	}
 	if invite := syn.Rooms[0].Body["invite"].([]any); len(invite) != 1 || invite[0] != res.UserID {
 		t.Errorf("invite = %v, want the organiser", invite)
@@ -82,7 +105,7 @@ func TestCreateEventValidation(t *testing.T) {
 }
 
 // postAs is post with a Matrix access token, as a signed-in web app sends it.
-func postAs(s *Server, token, path, body string) *httptest.ResponseRecorder {
+func postAs(s *api.Server, token, path, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -94,7 +117,7 @@ func postAs(s *Server, token, path, body string) *httptest.ResponseRecorder {
 func TestCreateEventSignedIn(t *testing.T) {
 	s, syn := newTestServer(t)
 	first := post(s, "/api/events", `{"title": "Movie night", "displayName": "Alex"}`)
-	var alex createEventResponse
+	var alex api.CreateEventResponse
 	if err := json.NewDecoder(first.Body).Decode(&alex); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +128,7 @@ func TestCreateEventSignedIn(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
-	var res createEventResponse
+	var res api.CreateEventResponse
 	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
 		t.Fatal(err)
 	}

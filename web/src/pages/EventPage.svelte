@@ -1,7 +1,9 @@
 <script lang="ts">
 	import ChevronLeft from '@iconify-svelte/akar-icons/chevron-left';
 	import CirclePlusFill from '@iconify-svelte/akar-icons/circle-plus-fill';
+	import Check from '@iconify-svelte/akar-icons/check';
 	import Clock from '@iconify-svelte/akar-icons/clock';
+	import Copy from '@iconify-svelte/akar-icons/copy';
 	import Location from '@iconify-svelte/akar-icons/location';
 	import Send from '@iconify-svelte/akar-icons/send';
 	import { tick } from 'svelte';
@@ -196,6 +198,22 @@
 		});
 	}
 
+	// The event's invite link, from the Hyggr server. Null until it has loaded,
+	// or if the event has none.
+	const inviteLink = $derived(room?.inviteLink ?? null);
+	let copied = $state(false);
+	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+	$effect(() => () => clearTimeout(copiedTimer));
+	async function copyInvite() {
+		if (!inviteLink) return;
+		await run(async () => {
+			await navigator.clipboard.writeText(inviteLink);
+			copied = true;
+			clearTimeout(copiedTimer);
+			copiedTimer = setTimeout(() => (copied = false), 2000);
+		});
+	}
+
 	/** Show the sender's name only above the first of consecutive messages from them. */
 	function showSender(i: number) {
 		const m = messages[i];
@@ -333,6 +351,30 @@
 						>
 					{/if}
 				</form>
+				{#if inviteLink}
+					<div class="flex items-end gap-2 px-2 pt-2">
+						<InputField
+							label="Invite link"
+							bold
+							readonly
+							value={inviteLink}
+							onfocus={(e) => e.currentTarget.select()}
+							class="min-w-0 flex-1"
+						/>
+						<Button
+							variant="secondary"
+							onClick={copyInvite}
+							ariaLabel={copied ? 'Invite link copied' : 'Copy invite link'}
+							class="shrink-0 py-2.5"
+						>
+							{#if copied}
+								<Check class="h-5 w-5 text-going" /> Copied
+							{:else}
+								<Copy class="h-5 w-5" /> Copy
+							{/if}
+						</Button>
+					</div>
+				{/if}
 			{:else if going}
 				<p class="text-body-sm text-secondary">{going} going</p>
 			{/if}

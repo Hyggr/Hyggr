@@ -21,12 +21,15 @@ type Synapse struct {
 	URL    string
 	Secret string
 
-	mu      sync.Mutex
-	nonces  map[string]bool
-	tokens  map[string]string // access token → user ID
-	nextID  int
-	Users   map[string]*User // user ID → user
-	Rooms   []Room           // createRoom request bodies, in order
+	mu     sync.Mutex
+	nonces map[string]bool
+	tokens map[string]string // access token → user ID
+	nextID int
+	Users  map[string]*User // user ID → user
+	Rooms  []Room           // createRoom request bodies, in order
+	// Joined lists the rooms each user has joined, by user ID. A room's
+	// creator joins it; Join adds others.
+	Joined  map[string][]string
 	Logouts int
 	// RateLimitLifted lists users whose rate limits were overridden.
 	RateLimitLifted []string
@@ -62,6 +65,7 @@ func New(t *testing.T, secret string) *Synapse {
 		nonces:         map[string]bool{},
 		tokens:         map[string]string{},
 		Users:          map[string]*User{},
+		Joined:         map[string][]string{},
 		TakenUsernames: map[string]bool{},
 	}
 	mux := http.NewServeMux()
@@ -71,6 +75,7 @@ func New(t *testing.T, secret string) *Synapse {
 	mux.HandleFunc("POST /_matrix/client/v3/logout", s.auth(s.logout))
 	mux.HandleFunc("GET /_matrix/client/v3/account/whoami", s.auth(s.whoami))
 	mux.HandleFunc("POST /_matrix/client/v3/createRoom", s.auth(s.createRoom))
+	mux.HandleFunc("GET /_matrix/client/v3/joined_rooms", s.auth(s.joinedRooms))
 	mux.HandleFunc("POST /_synapse/admin/v1/users/{userID}/override_ratelimit", s.auth(s.overrideRatelimit))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -210,7 +215,26 @@ func (s *Synapse) createRoom(w http.ResponseWriter, r *http.Request, userID stri
 	s.nextID++
 	id := fmt.Sprintf("!room%d:%s", s.nextID, ServerName)
 	s.Rooms = append(s.Rooms, Room{ID: id, Creator: userID, Body: body})
+	s.Joined[userID] = append(s.Joined[userID], id)
 	write(w, 200, map[string]string{"room_id": id})
+}
+
+// Join makes userID a member of roomID, as if they had joined it from their
+// own client.
+func (s *Synapse) Join(userID, roomID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Joined[userID] = append(s.Joined[userID], roomID)
+}
+
+func (s *Synapse) joinedRooms(w http.ResponseWriter, r *http.Request, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rooms := s.Joined[userID]
+	if rooms == nil {
+		rooms = []string{}
+	}
+	write(w, 200, map[string]any{"joined_rooms": rooms})
 }
 
 func (s *Synapse) overrideRatelimit(w http.ResponseWriter, r *http.Request, userID string) {

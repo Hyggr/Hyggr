@@ -13,9 +13,9 @@
 
 	// /home and /account are only for logged-in users: send everyone else to the
 	// login page. Also runs when someone logs out while on one of them.
-	const signedInOnly = ['/home', '/account'];
+	const signedInOnly = ['/', '/account', '/create-event'];
 	$effect(() => {
-		if (signedInOnly.includes(route.path) && !session.matrix) navigate('/', { replace: true });
+		if (signedInOnly.includes(route.path) && !session.matrix) navigate('/login', { replace: true });
 	});
 </script>
 
@@ -27,8 +27,8 @@
 		<Invitation />
 	{:else if route.path === '/register'}
 		<Register />
-	{:else if route.path === '/home'}
-		<Home />
+	{:else if route.path === '/login'}
+		<Login />
 	{:else if route.path === '/account'}
 		<Account />
 	{:else if route.path.startsWith('/event/')}
@@ -38,6 +38,6 @@
 			<EventPage {roomId} />
 		{/key}
 	{:else}
-		<Login />
+		<Home />
 	{/if}
 </main>
