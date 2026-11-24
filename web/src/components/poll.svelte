@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import Title from './title.svelte';
 
 	let {
@@ -6,7 +7,9 @@
 		options,
 		votes = $bindable(options.map(() => 0)),
 		selected = $bindable<number | null>(null),
-		onVote
+		ended = false,
+		onVote,
+		children
 	}: {
 		question: string;
 		/** Any number of choices. */
@@ -15,8 +18,12 @@
 		votes?: number[];
 		/** Index of the option the current user voted for, or null. Bindable. */
 		selected?: number | null;
+		/** Ended: shows the final result and takes no more votes. */
+		ended?: boolean;
 		/** Called after the user votes, changes vote, or removes their vote (null). */
 		onVote?: (index: number | null) => void;
+		/** Shown below the answers, e.g. the number of votes. */
+		children?: Snippet;
 	} = $props();
 
 	const total = $derived(options.reduce((sum, _, i) => sum + (votes[i] ?? 0), 0));
@@ -27,6 +34,7 @@
 
 	/** Click an option to vote, another to move your vote, the same one to remove it. */
 	function vote(i: number) {
+		if (ended) return;
 		const next = options.map((_, j) => votes[j] ?? 0);
 		if (selected !== null) next[selected] = Math.max(0, next[selected] - 1);
 		const newSelected = selected === i ? null : i;
@@ -38,7 +46,7 @@
 </script>
 
 <section class="overflow-hidden rounded-md border border-default bg-surface">
-	<div class="bg-accent-primary px-4 py-3 text-center">
+	<div class="bg-accent-primary px-4 py-3 text-center text-on-accent">
 		<Title title={question} />
 	</div>
 
@@ -48,8 +56,9 @@
 			<li>
 				<button
 					onclick={() => vote(i)}
+					disabled={ended}
 					aria-pressed={selected === i}
-					aria-label="{option}, {p}% ({votes[i] ?? 0} votes)"
+					aria-label="{option}, {p}% ({votes[i] ?? 0} {(votes[i] ?? 0) === 1 ? 'vote' : 'votes'})"
 					class={'relative grid w-full overflow-hidden rounded-md bg-subtle text-left text-body-sm ' +
 						(selected === i ? 'ring-2 ring-secondary ring-offset-2 ring-offset-surface' : '')}
 				>
@@ -75,6 +84,11 @@
 			</li>
 		{/each}
 	</ul>
+	{#if children}
+		<div class="flex items-center justify-between gap-2 px-4 pb-3 text-body-sm text-secondary">
+			{@render children()}
+		</div>
+	{/if}
 </section>
 
 <style>
