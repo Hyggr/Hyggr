@@ -17,6 +17,7 @@ import {
 } from 'matrix-js-sdk';
 import type { RSVPStatus } from '../components/RSVPBadge.svelte';
 import { api } from './api.ts';
+import { isPollStart, toPoll, watchPolls, type PollInfo } from './polls.ts';
 import {
 	eventDetails,
 	getClient,
@@ -57,6 +58,8 @@ export interface ChatMessage {
 	state: 'sent' | 'sending' | 'failed';
 	/** Pinned to the top of the chat by an organiser. */
 	pinned: boolean;
+	/** Set when the message is a poll (m.poll.start); body is then its question. */
+	poll?: PollInfo;
 }
 
 export interface Rsvp {
@@ -74,6 +77,9 @@ export interface PinnedMessage {
 	/** When it was sent. */
 	ts: number;
 }
+
+/** Runs an action and reports its error, if it throws, on the event page. Passed down to its parts. */
+export type ReportErrors = (action: () => Promise<void>) => Promise<void>;
 
 export interface EventRoom {
 	/** loading: waiting for the first sync. missing: not in this room or it isn't an event. */
@@ -156,6 +162,8 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 	// Pinned events not in the loaded timeline, fetched once each.
 	const fetchedPins = new Map<string, PinnedMessage | null>();
 
+	const polls = watchPolls(() => update());
+
 	const update = () => {
 		const room = client.getRoom(roomId);
 		const details = room && eventDetails(room);
@@ -178,13 +186,18 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
 		if (!inviteRequested) fetchInviteLink();
+		polls.watch(room);
 		const ids = pinnedIds(room);
 		state.messages = room
 			.getLiveTimeline()
 			.getEvents()
 			.map((ev) => toMessage(client, ev))
 			.filter((m) => m !== null)
-			.map((m) => ({ ...m, pinned: ids.includes(m.id) }));
+			.map((m) => ({
+				...m,
+				pinned: ids.includes(m.id),
+				poll: m.poll && polls.withVotes(room, m.id, m.poll, m.own)
+			}));
 		state.hasOlder = room.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
 		state.pinned = pinned(room, ids);
 	};
@@ -257,6 +270,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 			client.off(ClientEvent.Room, update);
 			client.off(ClientEvent.Sync, update);
 			client.off(MatrixEventEvent.Decrypted, onDecrypted);
+			polls.close();
 		}
 	};
 }
@@ -265,7 +279,12 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 	if (ev.isRedacted()) return null;
 	const type = ev.getType();
 	let body: string;
-	if (type === EventType.RoomMessage) {
+	let poll: PollInfo | undefined;
+	if (isPollStart(type)) {
+		poll = toPoll(type, ev.getContent());
+		if (!poll) return null;
+		body = poll.question;
+	} else if (type === EventType.RoomMessage) {
 		const content = ev.getContent();
 		if (typeof content.body !== 'string') return null;
 		body = content.msgtype === MsgType.Emote ? `* ${content.body}` : content.body;
@@ -285,6 +304,7 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 		ts: ev.getTs(),
 		own: senderId === client.getUserId(),
 		pinned: false,
+		poll,
 		state:
 			ev.status === EventStatus.NOT_SENT
 				? 'failed'

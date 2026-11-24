@@ -17,17 +17,35 @@
 	import EditEvent from '../components/editEvent.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import EventCard from '../components/eventCard.svelte';
+	import EventChat from '../components/eventChat.svelte';
 	import EventList from '../components/eventList.svelte';
+	import EventPicture from '../components/eventPicture.svelte';
+	import EventRsvps from '../components/eventRsvps.svelte';
+	import EventSummary from '../components/eventSummary.svelte';
+	import InviteLink from '../components/inviteLink.svelte';
+	import MessageComposer from '../components/messageComposer.svelte';
+	import YourName from '../components/yourName.svelte';
 	import InputField from '../components/inputField.svelte';
 	import PinnedMessages from '../components/pinnedMessages.svelte';
 	import Poll from '../components/poll.svelte';
+	import CreatePoll from '../components/createPoll.svelte';
+	import ChatActions from '../components/chatActions.svelte';
+	import StatisticUp from '@iconify-svelte/akar-icons/statistic-up';
 	import RSVPBadge, { type RSVPStatus } from '../components/RSVPBadge.svelte';
 	import RsvpPicker from '../components/rsvpPicker.svelte';
 	import SearchField from '../components/searchField.svelte';
 	import SpinWheel from '../components/spinWheel.svelte';
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
-	import type { Answer, ChatMessage as Message, PinnedMessage } from '../lib/eventRoom.svelte.ts';
+	import type {
+		Answer,
+		ChatMessage as Message,
+		EventRoom,
+		PinnedMessage,
+		Rsvp,
+		ReportErrors
+	} from '../lib/eventRoom.svelte.ts';
+	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import { theme, toggleTheme } from '../lib/theme.svelte.ts';
 	import picture from '../../static/rush_hour_2.jpg';
 	import { groups, hex, hues, radii, textStyles } from './tokens.ts';
@@ -36,11 +54,20 @@
 	const SHOWN = [
 		'avatar',
 		'button',
+		'chatActions',
 		'chatMessage',
 		'checkbox',
 		'editEvent',
+		'createPoll',
 		'errorMessage',
 		'eventCard',
+		'eventChat',
+		'eventPicture',
+		'eventRsvps',
+		'eventSummary',
+		'inviteLink',
+		'messageComposer',
+		'yourName',
 		'eventList',
 		'inputField',
 		'pinnedMessages',
@@ -88,8 +115,43 @@
 		message({ body: 'Ring the bell marked "Hansen".' }),
 		message({ body: 'Bring your own drinks!', own: true, senderName: 'You' }),
 		message({ body: 'Still sending…', own: true, state: 'sending' }),
-		message({ body: "Couldn't send this one", own: true, state: 'failed' })
+		message({ body: "Couldn't send this one", own: true, state: 'failed' }),
+		message({
+			body: 'Which day?',
+			poll: {
+				question: 'Which day?',
+				answers: [
+					{ id: 'fri', text: 'Friday' },
+					{ id: 'sat', text: 'Saturday' }
+				],
+				votes: [2, 1],
+				mine: null,
+				ended: false,
+				canEnd: false
+			}
+		}),
+		message({
+			body: 'Pizza or sushi?',
+			own: true,
+			senderName: 'You',
+			poll: {
+				question: 'Pizza or sushi?',
+				answers: [
+					{ id: 'pizza', text: 'Pizza' },
+					{ id: 'sushi', text: 'Sushi' }
+				],
+				votes: [1, 3],
+				mine: 1,
+				ended: false,
+				canEnd: true
+			}
+		})
 	]);
+	const endPoll = (id: string) => {
+		const m = messages.find((m) => m.id === id);
+		if (m?.poll) m.poll = { ...m.poll, ended: true, canEnd: false };
+	};
+	let createPoll = $state<CreatePoll>();
 	const togglePin = (id: string) => {
 		const m = messages.find((m) => m.id === id);
 		if (m) m.pinned = !m.pinned;
@@ -114,6 +176,52 @@
 	let inputValue = $state('Movie night');
 	let checked = $state(true);
 	const STATUSES: RSVPStatus[] = ['going', 'maybe', 'cant-go', 'went', 'didnt-go'];
+	// A sample event room for the event page's parts. Their actions need a
+	// signed-in Matrix client, so here they do nothing (ignoreErrors drops the error).
+	const ignoreErrors: ReportErrors = async (action) => {
+		try {
+			await action();
+		} catch {
+			// No Matrix client on the board.
+		}
+	};
+	const sampleDetails: EventDetails = {
+		title: 'Movie night',
+		description: 'Bring snacks!\nWe start the film at 19:30.',
+		date: '2026-12-04T19:00',
+		endDate: null,
+		location: "Anna's place",
+		finalized: false,
+		version: 1,
+		organizer: '@anna:localhost'
+	};
+	const sampleRsvps: Rsvp[] = [
+		{ userId: '@anna:localhost', name: 'Anna', status: 'going', outdated: false },
+		{ userId: '@you:localhost', name: 'You', status: 'maybe', outdated: false },
+		{ userId: '@bo:localhost', name: 'Bo', status: 'cant-go', outdated: true }
+	];
+	const sampleRoom: EventRoom = {
+		status: 'ready',
+		membership: 'join',
+		details: sampleDetails,
+		messages: [
+			message({ body: 'Who brings popcorn?' }),
+			message({ body: 'I will!', own: true, senderName: 'You' }),
+			message({ body: 'Starting at 19:30 sharp.', pinned: true })
+		],
+		pinned: [{ id: 'p1', senderName: 'Anna', body: 'Starting at 19:30 sharp.', ts: now }],
+		rsvps: sampleRsvps,
+		myRsvp: sampleRsvps[1],
+		hasOlder: false,
+		loadingOlder: false,
+		canEdit: true,
+		picture: null,
+		canChangePicture: true,
+		canPin: true,
+		myName: 'You',
+		inviteLink: 'https://hyggr.example/invitation?token=6f2c9a'
+	};
+
 	const EVENTS = [
 		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null },
 		{ roomId: '!b', title: 'Julefrokost', date: null, location: null }
@@ -373,13 +481,14 @@
 						highlighted={i === 1}
 						onRetry={() => {}}
 						onTogglePin={() => togglePin(m.id)}
+						onEndPoll={() => endPoll(m.id)}
 					/>
 				{/each}
 			</ol>
 		{/snippet}
 		{@render component(
 			'chatMessage',
-			'Others, own, sending, failed, pinned, and outlined (after jumping to it). Right click or long press for the menu.',
+			'Others, own, sending, failed, pinned, outlined (after jumping to it), and polls (yours can be ended). Right click or long press a text message for the menu.',
 			chat
 		)}
 
@@ -424,8 +533,123 @@
 
 		{#snippet polls()}
 			<Poll question="Which day?" options={['Friday', 'Saturday', 'Sunday']} votes={[3, 1, 0]} />
+			<Poll
+				question="Pizza or sushi?"
+				options={['Pizza', 'Sushi']}
+				votes={[1, 3]}
+				selected={1}
+				ended
+			>
+				<span>4 votes · Final result</span>
+			</Poll>
 		{/snippet}
-		{@render component('poll', 'Interactive: tap to vote.', polls)}
+		{@render component('poll', 'Interactive: tap to vote. Ended, with a footer.', polls)}
+
+		{#snippet backButton()}
+			<Button variant="icon" ariaLabel="Back"><ChevronLeft class="h-6 w-6" /></Button>
+		{/snippet}
+
+		{#snippet summaries()}
+			<EventSummary
+				roomId="!sample"
+				room={sampleRoom}
+				details={sampleDetails}
+				reportErrors={ignoreErrors}
+				back={backButton}
+			/>
+			<EventSummary
+				roomId="!sample"
+				room={{ ...sampleRoom, membership: 'invite', myRsvp: null }}
+				details={sampleDetails}
+				reportErrors={ignoreErrors}
+				back={backButton}
+			/>
+		{/snippet}
+		{@render component(
+			'eventSummary',
+			'The top of the event page, joined (tap the title to expand) and invited.',
+			summaries
+		)}
+
+		{#snippet pictures()}
+			<EventPicture roomId="!sample" mxc={null} canChange reportErrors={ignoreErrors} />
+			<EventPicture roomId="!sample" mxc={null} canChange={false} reportErrors={ignoreErrors} />
+		{/snippet}
+		{@render component(
+			'eventPicture',
+			'No picture yet, as an organiser and as a guest. A real picture needs a signed-in client.',
+			pictures
+		)}
+
+		{#snippet rsvpLists()}
+			<EventRsvps roomId="!sample" room={sampleRoom} reportErrors={ignoreErrors} />
+			<EventRsvps
+				roomId="!sample"
+				room={{ ...sampleRoom, rsvps: [], myRsvp: null }}
+				reportErrors={ignoreErrors}
+			/>
+		{/snippet}
+		{@render component(
+			'eventRsvps',
+			"Who's coming (one answer is from before the plan changed), and nobody yet.",
+			rsvpLists
+		)}
+
+		{#snippet names()}
+			<YourName myName="You" reportErrors={ignoreErrors} />
+		{/snippet}
+		{@render component('yourName', 'Saves on Enter or when leaving the field.', names)}
+
+		{#snippet invites()}
+			<InviteLink link={sampleRoom.inviteLink ?? ''} reportErrors={ignoreErrors} />
+		{/snippet}
+		{@render component('inviteLink', 'Copy puts the link on the clipboard.', invites)}
+
+		{#snippet chats()}
+			<div class="flex h-96 flex-col">
+				<EventChat roomId="!sample" room={sampleRoom} reportErrors={ignoreErrors} />
+			</div>
+		{/snippet}
+		{@render component(
+			'eventChat',
+			'Pinned messages, the messages and the composer. Sending needs a signed-in client.',
+			chats
+		)}
+
+		{#snippet composers()}
+			<div class="pt-16">
+				<MessageComposer roomId="!sample" reportErrors={ignoreErrors} />
+			</div>
+		{/snippet}
+		{@render component(
+			'messageComposer',
+			'The bar below the chat: the + menu, the message box and Send.',
+			composers
+		)}
+
+		{#snippet actionsMenu()}
+			<!-- Room above for the menu, which opens upwards. -->
+			<div class="flex h-24 items-end">
+				<ChatActions
+					actions={[{ label: 'Poll', icon: StatisticUp, onSelect: () => createPoll?.open() }]}
+				/>
+			</div>
+		{/snippet}
+		{@render component(
+			'chatActions',
+			'The + next to the message box. Its menu lists what can be added; Poll opens the poll sheet.',
+			actionsMenu
+		)}
+
+		{#snippet pollSheet()}
+			<Button name="Create a poll" onClick={() => createPoll?.open()} class="self-start" />
+			<CreatePoll bind:this={createPoll} onCreate={async () => {}} />
+		{/snippet}
+		{@render component(
+			'createPoll',
+			'The sheet behind the + in the chat. Only one copy opens, from either theme.',
+			pollSheet
+		)}
 
 		{#snippet wheel()}
 			<SpinWheel options={['Pizza', 'Sushi', 'Tacos', 'Burgers']} />

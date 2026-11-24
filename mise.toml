@@ -8,7 +8,10 @@ pnpm = "12.17.0"
 "aqua:pressly/goose" = "3.30.1"
 # Checks run by `mise run check` (and CI).
 staticcheck = "2026.2.2"
-actionlint = "1.7.12"
+# jactionlint: a maintained fork of actionlint (the actionlint package is deprecated in mise).
+jactionlint = "2.5.0"
+# Used by jactionlint to check the shell scripts in the workflows.
+shellcheck = "0.11.0"
 
 # Point the goose CLI at the local "hyggr" database and our migrations, so
 # plain `goose status` etc. work from any directory in the repo.
@@ -30,39 +33,33 @@ run = [
   "mise install",
   "mise run setup",
   "mise run up",
-  "echo 'Waiting for Synapse...' && timeout 90 sh -c 'until curl -sf http://127.0.0.1:8008/health > /dev/null; do sleep 1; done'",
+  "node scripts/wait-for-synapse.mjs",
   "mise run dev",
 ]
 
-# up and down use Podman when it is installed, and Docker otherwise.
 # Same version as in .mcp.json; update both together.
 [tasks."setup:playwright"]
 description = "Download the browser for the Playwright MCP server (.mcp.json) that Claude Code uses"
 run = "npx -y @playwright/mcp@0.0.85 install-browser chrome-for-testing"
 
+# Each task line runs with sh on macOS and Linux but with cmd on Windows, so
+# the lines here stay plain commands that work in both. Anything needing shell
+# syntax goes in scripts/ (Node, which mise installs). Messages are printed
+# with node -e: echo would show the quotes on Windows, and sh would run the
+# backticks (written as \x60 for that reason).
+#
+# up, down and reset use Podman when it is installed, and Docker otherwise
+# (scripts/compose.mjs).
 [tasks.up]
 description = "Start PostgreSQL, Synapse, Mailpit and pgweb (Podman or Docker)"
 run = [
-  "$(command -v podman > /dev/null && echo podman || echo docker) compose up -d",
-  "echo 'Database viewer (pgweb): http://localhost:8081'",
-]
-
-# windows docker only version of up, sorry can't be arsed
-[tasks.up-win]
-description = "Start PostgreSQL, Synapse, Mailpit and pgweb (Podman or Docker)"
-run = [
-  "docker compose up -d",
-  "echo 'Database viewer (pgweb): http://localhost:8081'",
+  "node scripts/compose.mjs up -d",
+  '''node -e "console.log('Database viewer (pgweb): http://localhost:8081')"''',
 ]
 
 [tasks.down]
 description = "Stop PostgreSQL, Synapse, Mailpit and pgweb (data is kept)"
-run = "$(command -v podman > /dev/null && echo podman || echo docker) compose down"
-
-# windows docker only version of down, sorry can't be arsed
-[tasks.down-win]
-description = "Stop PostgreSQL, Synapse, Mailpit and pgweb (data is kept)"
-run = "docker compose down"
+run = "node scripts/compose.mjs down"
 
 # Deletes the postgres-data and synapse-data volumes, so both databases
 # ("hyggr" and "synapse") start empty, then starts the containers again.
@@ -70,9 +67,9 @@ run = "docker compose down"
 description = "Delete all data (both databases, Synapse's accounts and rooms) and start the containers fresh"
 confirm = "Delete all Hyggr and Synapse data?"
 run = [
-  "$(command -v podman > /dev/null && echo podman || echo docker) compose down -v",
-  "$(command -v podman > /dev/null && echo podman || echo docker) compose up -d",
-  "echo 'Data deleted. Restart `mise run dev` and log out in the browser.'",
+  "node scripts/compose.mjs down -v",
+  "node scripts/compose.mjs up -d",
+  '''node -e "console.log('Data deleted. Restart \x60mise run dev\x60 and log out in the browser.')"''',
 ]
 
 # The Go server applies pending migrations itself when it starts, so these
@@ -147,13 +144,13 @@ dir = "server"
 run = [
   "go vet ./...",
   "staticcheck ./...",
-  "test -z \"$(gofmt -l .)\" || { gofmt -l .; exit 1; }",
+  "node ../scripts/gofmt-check.mjs",
   "go mod tidy -diff",
 ]
 
 [tasks."check:workflows"]
 description = "Check the GitHub Actions workflows (.github/workflows)"
-run = "actionlint"
+run = "jactionlint"
 
 [tasks."check:web"]
 description = "Check the Svelte code: types, formatting, and Tailwind classes against the design system"

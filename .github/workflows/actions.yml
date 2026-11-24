@@ -25,7 +25,9 @@ jobs:
             - name: Install tools (mise.toml)
               uses: jdx/mise-action@v5
               with:
-                  install_args: go staticcheck actionlint
+                  # node runs scripts/gofmt-check.mjs in check:server, and shellcheck
+                  # checks the workflows' shell scripts in check:workflows.
+                  install_args: go node staticcheck jactionlint shellcheck
 
             - name: Test the server
               env:

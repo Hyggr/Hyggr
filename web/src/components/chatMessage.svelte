@@ -4,13 +4,16 @@
 	import Pin from '@iconify-svelte/akar-icons/pin';
 	import { formatTime } from '../lib/format.ts';
 	import type { ChatMessage } from '../lib/eventRoom.svelte.ts';
+	import Poll from './poll.svelte';
 
 	let {
 		message,
 		showSender = false,
 		highlighted = false,
 		onRetry,
-		onTogglePin
+		onTogglePin,
+		onVote,
+		onEndPoll
 	}: {
 		message: ChatMessage;
 		/** Show the name above the bubble (the first of a run from one person). */
@@ -21,7 +24,13 @@
 		onRetry?: () => void;
 		/** Given when you may pin: the long-press menu then offers to pin or unpin it. */
 		onTogglePin?: () => void;
+		/** For a poll: called with the answer's ID, or null when you take your vote back. */
+		onVote?: (answerId: string | null) => void;
+		/** For a poll you started: ends it. */
+		onEndPoll?: () => void;
 	} = $props();
+
+	const votes = $derived(message.poll?.votes.reduce((sum, n) => sum + n, 0) ?? 0);
 
 	// Only messages on the server have an event ID to pin.
 	const canPin = $derived(!!onTogglePin && message.state === 'sent');
@@ -143,29 +152,56 @@
 	{#if showSender && !message.own}
 		<span class="mt-3 mb-1 text-label-sm">{message.senderName}</span>
 	{/if}
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<p
-		bind:this={bubble}
-		title={formatTime(message.ts)}
-		tabindex="0"
-		aria-haspopup="menu"
-		onpointerdown={onPointerDown}
-		onpointermove={onPointerMove}
-		onpointerup={cancelPress}
-		onpointercancel={cancelPress}
-		onpointerleave={cancelPress}
-		oncontextmenu={onContextMenu}
-		class={'max-w-[80%] rounded-md px-4 py-2 break-words whitespace-pre-line transition-transform ' +
-			(message.own
-				? 'bg-accent-primary text-on-accent'
-				: 'border border-default bg-canvas text-primary') +
-			(message.state === 'sending' ? ' opacity-60' : '') +
-			// The menu replaces the browser's own long-press callout and text selection.
-			' select-none [-webkit-touch-callout:none]' +
-			(menuOpen || highlighted ? ' scale-[1.02] outline-2 outline-accent-primary' : '')}
-	>
-		{message.body}
-	</p>
+	{#if message.poll}
+		{@const poll = message.poll}
+		<div
+			class={'w-full max-w-[85%] rounded-md' +
+				(highlighted ? ' outline-2 outline-accent-primary' : '')}
+		>
+			<Poll
+				question={poll.question}
+				options={poll.answers.map((a) => a.text)}
+				votes={poll.votes}
+				selected={poll.mine}
+				ended={poll.ended}
+				onVote={(i) => onVote?.(i === null ? null : poll.answers[i].id)}
+			>
+				<span>
+					{votes}
+					{votes === 1 ? 'vote' : 'votes'}{poll.ended ? ' · Final result' : ''}
+				</span>
+				{#if poll.canEnd && onEndPoll}
+					<button type="button" onclick={onEndPoll} class="text-label-sm text-accent-primary">
+						End poll
+					</button>
+				{/if}
+			</Poll>
+		</div>
+	{:else}
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<p
+			bind:this={bubble}
+			title={formatTime(message.ts)}
+			tabindex="0"
+			aria-haspopup="menu"
+			onpointerdown={onPointerDown}
+			onpointermove={onPointerMove}
+			onpointerup={cancelPress}
+			onpointercancel={cancelPress}
+			onpointerleave={cancelPress}
+			oncontextmenu={onContextMenu}
+			class={'max-w-[80%] rounded-md px-4 py-2 break-words whitespace-pre-line transition-transform ' +
+				(message.own
+					? 'bg-accent-primary text-on-accent'
+					: 'border border-default bg-canvas text-primary') +
+				(message.state === 'sending' ? ' opacity-60' : '') +
+				// The menu replaces the browser's own long-press callout and text selection.
+				' select-none [-webkit-touch-callout:none]' +
+				(menuOpen || highlighted ? ' scale-[1.02] outline-2 outline-accent-primary' : '')}
+		>
+			{message.body}
+		</p>
+	{/if}
 	{#if message.pinned}
 		<span class="mt-1 flex items-center gap-1 text-caption text-secondary">
 			<Pin class="h-3 w-3" aria-hidden="true" />
