@@ -78,6 +78,9 @@ export interface PinnedMessage {
 	ts: number;
 }
 
+/** Runs an action and reports its error, if it throws, on the event page. Passed down to its parts. */
+export type ReportErrors = (action: () => Promise<void>) => Promise<void>;
+
 export interface EventRoom {
 	/** loading: waiting for the first sync. missing: not in this room or it isn't an event. */
 	status: 'loading' | 'ready' | 'missing';
