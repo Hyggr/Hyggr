@@ -170,6 +170,29 @@ export async function start(s: MatrixSession): Promise<void> {
 	rememberOtherRooms(c);
 	refresh();
 	matrix.status = 'ready';
+	// In the background: the app works without it, it's retried on the next start.
+	setUpCrossSigning(c).catch((e) => console.warn('Could not set up cross-signing', e));
+}
+
+/**
+ * Gives a new account its cross-signing keys: the account's own keys, which
+ * sign each of its devices, so others can tell its real devices from one the
+ * server might add. The first upload needs no password (MSC3967), so name-only
+ * accounts get them too.
+ *
+ * An account that already has the keys is left alone, even when this device
+ * doesn't have them (a new device): making new ones would replace the account's
+ * identity and untrust its other devices. Such a device has to be verified or
+ * restored from the key backup instead.
+ */
+async function setUpCrossSigning(c: MatrixClient): Promise<void> {
+	const crypto = c.getCrypto();
+	if (!crypto || (await crypto.isCrossSigningReady())) return;
+	if (await crypto.userHasCrossSigningKeys(c.getSafeUserId(), true)) return;
+	if (client !== c) return;
+	await crypto.bootstrapCrossSigning({
+		authUploadDeviceSigningKeys: (makeRequest) => makeRequest(null)
+	});
 }
 
 /** Stops syncing. The session stays saved, so the next page load resumes it. */
