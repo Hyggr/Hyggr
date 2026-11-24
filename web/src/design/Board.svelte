@@ -16,7 +16,14 @@
 	import Checkbox from '../components/checkbox.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import EventCard from '../components/eventCard.svelte';
+	import EventChat from '../components/eventChat.svelte';
 	import EventList from '../components/eventList.svelte';
+	import EventPicture from '../components/eventPicture.svelte';
+	import EventRsvps from '../components/eventRsvps.svelte';
+	import EventSummary from '../components/eventSummary.svelte';
+	import InviteLink from '../components/inviteLink.svelte';
+	import MessageComposer from '../components/messageComposer.svelte';
+	import YourName from '../components/yourName.svelte';
 	import InputField from '../components/inputField.svelte';
 	import PinnedMessages from '../components/pinnedMessages.svelte';
 	import Poll from '../components/poll.svelte';
@@ -29,7 +36,15 @@
 	import SpinWheel from '../components/spinWheel.svelte';
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
-	import type { Answer, ChatMessage as Message, PinnedMessage } from '../lib/eventRoom.svelte.ts';
+	import type {
+		Answer,
+		ChatMessage as Message,
+		EventRoom,
+		PinnedMessage,
+		Rsvp,
+		ReportErrors
+	} from '../lib/eventRoom.svelte.ts';
+	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import { theme, toggleTheme } from '../lib/theme.svelte.ts';
 	import picture from '../../static/rush_hour_2.jpg';
 	import { groups, hex, hues, radii, textStyles } from './tokens.ts';
@@ -44,6 +59,13 @@
 		'createPoll',
 		'errorMessage',
 		'eventCard',
+		'eventChat',
+		'eventPicture',
+		'eventRsvps',
+		'eventSummary',
+		'inviteLink',
+		'messageComposer',
+		'yourName',
 		'eventList',
 		'inputField',
 		'pinnedMessages',
@@ -143,6 +165,52 @@
 	let inputValue = $state('Movie night');
 	let checked = $state(true);
 	const STATUSES: RSVPStatus[] = ['going', 'maybe', 'cant-go', 'went', 'didnt-go'];
+	// A sample event room for the event page's parts. Their actions need a
+	// signed-in Matrix client, so here they do nothing (ignoreErrors drops the error).
+	const ignoreErrors: ReportErrors = async (action) => {
+		try {
+			await action();
+		} catch {
+			// No Matrix client on the board.
+		}
+	};
+	const sampleDetails: EventDetails = {
+		title: 'Movie night',
+		description: 'Bring snacks!\nWe start the film at 19:30.',
+		date: '2026-12-04T19:00',
+		endDate: null,
+		location: "Anna's place",
+		finalized: false,
+		version: 1,
+		organizer: '@anna:localhost'
+	};
+	const sampleRsvps: Rsvp[] = [
+		{ userId: '@anna:localhost', name: 'Anna', status: 'going', outdated: false },
+		{ userId: '@you:localhost', name: 'You', status: 'maybe', outdated: false },
+		{ userId: '@bo:localhost', name: 'Bo', status: 'cant-go', outdated: true }
+	];
+	const sampleRoom: EventRoom = {
+		status: 'ready',
+		membership: 'join',
+		details: sampleDetails,
+		messages: [
+			message({ body: 'Who brings popcorn?' }),
+			message({ body: 'I will!', own: true, senderName: 'You' }),
+			message({ body: 'Starting at 19:30 sharp.', pinned: true })
+		],
+		pinned: [{ id: 'p1', senderName: 'Anna', body: 'Starting at 19:30 sharp.', ts: now }],
+		rsvps: sampleRsvps,
+		myRsvp: sampleRsvps[1],
+		hasOlder: false,
+		loadingOlder: false,
+		canEdit: true,
+		picture: null,
+		canChangePicture: true,
+		canPin: true,
+		myName: 'You',
+		inviteLink: 'https://hyggr.example/invitation?token=6f2c9a'
+	};
+
 	const EVENTS = [
 		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null },
 		{ roomId: '!b', title: 'Julefrokost', date: null, location: null }
@@ -444,6 +512,88 @@
 			</Poll>
 		{/snippet}
 		{@render component('poll', 'Interactive: tap to vote. Ended, with a footer.', polls)}
+
+		{#snippet backButton()}
+			<Button variant="icon" ariaLabel="Back"><ChevronLeft class="h-6 w-6" /></Button>
+		{/snippet}
+
+		{#snippet summaries()}
+			<EventSummary
+				roomId="!sample"
+				room={sampleRoom}
+				details={sampleDetails}
+				reportErrors={ignoreErrors}
+				back={backButton}
+			/>
+			<EventSummary
+				roomId="!sample"
+				room={{ ...sampleRoom, membership: 'invite', myRsvp: null }}
+				details={sampleDetails}
+				reportErrors={ignoreErrors}
+				back={backButton}
+			/>
+		{/snippet}
+		{@render component(
+			'eventSummary',
+			'The top of the event page, joined (tap the title to expand) and invited.',
+			summaries
+		)}
+
+		{#snippet pictures()}
+			<EventPicture roomId="!sample" mxc={null} canChange reportErrors={ignoreErrors} />
+			<EventPicture roomId="!sample" mxc={null} canChange={false} reportErrors={ignoreErrors} />
+		{/snippet}
+		{@render component(
+			'eventPicture',
+			'No picture yet, as an organiser and as a guest. A real picture needs a signed-in client.',
+			pictures
+		)}
+
+		{#snippet rsvpLists()}
+			<EventRsvps roomId="!sample" room={sampleRoom} reportErrors={ignoreErrors} />
+			<EventRsvps
+				roomId="!sample"
+				room={{ ...sampleRoom, rsvps: [], myRsvp: null }}
+				reportErrors={ignoreErrors}
+			/>
+		{/snippet}
+		{@render component(
+			'eventRsvps',
+			"Who's coming (one answer is from before the plan changed), and nobody yet.",
+			rsvpLists
+		)}
+
+		{#snippet names()}
+			<YourName myName="You" reportErrors={ignoreErrors} />
+		{/snippet}
+		{@render component('yourName', 'Saves on Enter or when leaving the field.', names)}
+
+		{#snippet invites()}
+			<InviteLink link={sampleRoom.inviteLink ?? ''} reportErrors={ignoreErrors} />
+		{/snippet}
+		{@render component('inviteLink', 'Copy puts the link on the clipboard.', invites)}
+
+		{#snippet chats()}
+			<div class="flex h-96 flex-col">
+				<EventChat roomId="!sample" room={sampleRoom} reportErrors={ignoreErrors} />
+			</div>
+		{/snippet}
+		{@render component(
+			'eventChat',
+			'Pinned messages, the messages and the composer. Sending needs a signed-in client.',
+			chats
+		)}
+
+		{#snippet composers()}
+			<div class="pt-16">
+				<MessageComposer roomId="!sample" reportErrors={ignoreErrors} />
+			</div>
+		{/snippet}
+		{@render component(
+			'messageComposer',
+			'The bar below the chat: the + menu, the message box and Send.',
+			composers
+		)}
 
 		{#snippet actionsMenu()}
 			<!-- Room above for the menu, which opens upwards. -->

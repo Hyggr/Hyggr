@@ -1,0 +1,114 @@
+<script lang="ts">
+	import Clock from '@iconify-svelte/akar-icons/clock';
+	import Location from '@iconify-svelte/akar-icons/location';
+	import type { Snippet } from 'svelte';
+	import type { EventDetails } from '../lib/matrix.svelte.ts';
+	import type { EventRoom, ReportErrors } from '../lib/eventRoom.svelte.ts';
+	import { formatDate } from '../lib/format.ts';
+	import { joinEvent } from '../lib/matrix.svelte.ts';
+	import Button from './button.svelte';
+	import EventPicture from './eventPicture.svelte';
+	import EventRsvps from './eventRsvps.svelte';
+	import InviteLink from './inviteLink.svelte';
+	import RSVPBadge from './RSVPBadge.svelte';
+	import Title from './title.svelte';
+	import YourName from './yourName.svelte';
+
+	/**
+	 * The top of the event page: title, date, place and your answer. Tap it to see
+	 * the picture, who's coming, the description, your name and the invite link.
+	 */
+	let {
+		roomId,
+		room,
+		details,
+		reportErrors,
+		back
+	}: {
+		roomId: string;
+		room: EventRoom;
+		details: EventDetails;
+		reportErrors: ReportErrors;
+		/** The back button, shown before the title. */
+		back: Snippet;
+	} = $props();
+
+	let expanded = $state(false);
+	let joining = $state(false);
+	const going = $derived(room.rsvps.filter((r) => r.status === 'going').length);
+
+	async function join() {
+		joining = true;
+		await reportErrors(() => joinEvent(roomId));
+		joining = false;
+	}
+</script>
+
+<section
+	class={'flex shrink-0 flex-col gap-2 rounded-md bg-surface ' + (expanded ? 'px-3 pb-3' : 'p-3')}
+>
+	{#if expanded}
+		<div class="-mx-3 mb-1">
+			<EventPicture {roomId} mxc={room.picture} canChange={room.canChangePicture} {reportErrors} />
+		</div>
+	{/if}
+	<div class="flex items-center gap-2">
+		{@render back()}
+		<button
+			onclick={() => (expanded = !expanded)}
+			aria-expanded={expanded}
+			class="min-w-0 text-left"
+		>
+			<Title title={details.title} size="ExtraLarge" />
+		</button>
+	</div>
+	<button
+		onclick={() => (expanded = !expanded)}
+		aria-expanded={expanded}
+		tabindex="-1"
+		class="flex flex-col gap-2 text-left"
+	>
+		<span class="flex items-center gap-2 text-body-lg text-secondary">
+			<Clock class="h-5 w-5 shrink-0 text-primary" />
+			{formatDate(details.date)}
+		</span>
+	</button>
+	<div class="flex items-center justify-between gap-2">
+		<span class="flex items-center gap-2 text-body-lg text-secondary">
+			<Location class="h-5 w-5 shrink-0 text-primary" />
+			{details.location || 'Place not decided yet'}
+		</span>
+		{#if room.membership === 'join' && !expanded}
+			<button onclick={() => (expanded = true)} aria-label="Change your answer">
+				{#if room.myRsvp}
+					<RSVPBadge status={room.myRsvp.status} />
+				{:else}
+					<span class="rounded-full border border-default px-4 text-label-sm"> Answer </span>
+				{/if}
+			</button>
+		{/if}
+	</div>
+
+	{#if room.membership === 'invite'}
+		<div class="mt-2 flex justify-center">
+			<Button name="Join event" onClick={join} disabled={joining} />
+		</div>
+	{:else if expanded}
+		<div class="mt-2">
+			<EventRsvps {roomId} {room} {reportErrors} />
+		</div>
+		{#if details.description}
+			<p class="px-4 pt-2 whitespace-pre-line">{details.description}</p>
+		{/if}
+		<div class="px-2 pt-2">
+			<YourName myName={room.myName} {reportErrors} />
+		</div>
+		{#if room.inviteLink}
+			<div class="px-2 pt-2">
+				<InviteLink link={room.inviteLink} {reportErrors} />
+			</div>
+		{/if}
+	{:else if going}
+		<p class="text-body-sm text-secondary">{going} going</p>
+	{/if}
+</section>
