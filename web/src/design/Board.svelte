@@ -14,6 +14,7 @@
 	import Button from '../components/button.svelte';
 	import ChatMessage from '../components/chatMessage.svelte';
 	import Checkbox from '../components/checkbox.svelte';
+	import EditEvent from '../components/editEvent.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import EventCard from '../components/eventCard.svelte';
 	import EventChat from '../components/eventChat.svelte';
@@ -56,6 +57,7 @@
 		'chatActions',
 		'chatMessage',
 		'checkbox',
+		'editEvent',
 		'createPoll',
 		'errorMessage',
 		'eventCard',
@@ -161,6 +163,15 @@
 		{ id: 'p1', senderName: 'Anna', body: 'Vestergade 12, 3rd floor.', ts: now - 86_400_000 }
 	]);
 
+	// The scheme and state of the open edit pop-up.
+	let editing = $state<string | null>(null);
+	const EDIT_DETAILS = {
+		title: 'Movie night',
+		description: 'Bring snacks!',
+		date: '2026-12-04T19:00',
+		location: 'Vestergade 12'
+	};
+
 	let rsvp = $state<Answer | null>('maybe');
 	let inputValue = $state('Movie night');
 	let checked = $state(true);
@@ -217,7 +228,7 @@
 	];
 </script>
 
-{#snippet themes(content: Snippet)}
+{#snippet themes(content: Snippet<[string]>)}
 	<!-- The same content in both themes: light-dark() follows color-scheme per element. -->
 	<div class="grid gap-3 lg:grid-cols-2">
 		{#each ['light', 'dark'] as scheme (scheme)}
@@ -226,13 +237,13 @@
 				class="flex min-w-0 flex-col gap-3 rounded-md border border-default bg-canvas p-4 text-primary"
 			>
 				<span class="text-label-sm text-secondary uppercase">{scheme}</span>
-				{@render content()}
+				{@render content(scheme)}
 			</div>
 		{/each}
 	</div>
 {/snippet}
 
-{#snippet component(name: string, note: string, content: Snippet)}
+{#snippet component(name: string, note: string, content: Snippet<[string]>)}
 	<section class="flex flex-col gap-2" id={name}>
 		<h3 class="text-h3">
 			{name} <span class="font-sans text-body-sm text-secondary">components/{name}.svelte</span>
@@ -498,6 +509,27 @@
 			'One pin, and several with Unpin (as an organiser). Tap a banner for the list.',
 			pinned
 		)}
+
+		{#snippet editEvents(scheme: string)}
+			<div class="flex flex-wrap gap-3">
+				{#each ['filled', 'empty', 'fails to save'] as state (state)}
+					<Button variant="secondary" name={state} onClick={() => (editing = scheme + state)} />
+					{#if editing === scheme + state}
+						<EditEvent
+							details={state === 'empty'
+								? { title: '', description: '', date: null, location: null }
+								: EDIT_DETAILS}
+							onSave={async () => {
+								await new Promise((r) => setTimeout(r, 1000));
+								if (state === 'fails to save') throw new Error("Couldn't save the changes.");
+							}}
+							onClose={() => (editing = null)}
+						/>
+					{/if}
+				{/each}
+			</div>
+		{/snippet}
+		{@render component('editEvent', 'A pop-up: tap to open it.', editEvents)}
 
 		{#snippet polls()}
 			<Poll question="Which day?" options={['Friday', 'Saturday', 'Sunday']} votes={[3, 1, 0]} />

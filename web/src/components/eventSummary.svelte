@@ -1,12 +1,14 @@
 <script lang="ts">
 	import Clock from '@iconify-svelte/akar-icons/clock';
 	import Location from '@iconify-svelte/akar-icons/location';
+	import Pencil from '@iconify-svelte/akar-icons/pencil';
 	import type { Snippet } from 'svelte';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
-	import type { EventRoom, ReportErrors } from '../lib/eventRoom.svelte.ts';
+	import { updateDetails, type EventRoom, type ReportErrors } from '../lib/eventRoom.svelte.ts';
 	import { formatDate } from '../lib/format.ts';
 	import { joinEvent } from '../lib/matrix.svelte.ts';
 	import Button from './button.svelte';
+	import EditEvent from './editEvent.svelte';
 	import EventPicture from './eventPicture.svelte';
 	import EventRsvps from './eventRsvps.svelte';
 	import InviteLink from './inviteLink.svelte';
@@ -17,6 +19,7 @@
 	/**
 	 * The top of the event page: title, date, place and your answer. Tap it to see
 	 * the picture, who's coming, the description, your name and the invite link.
+	 * Those who can edit the event get a button for it there too.
 	 */
 	let {
 		roomId,
@@ -34,6 +37,7 @@
 	} = $props();
 
 	let expanded = $state(false);
+	let editing = $state(false);
 	let joining = $state(false);
 	const going = $derived(room.rsvps.filter((r) => r.status === 'going').length);
 
@@ -57,10 +61,15 @@
 		<button
 			onclick={() => (expanded = !expanded)}
 			aria-expanded={expanded}
-			class="min-w-0 text-left"
+			class="min-w-0 text-left wrap-break-word"
 		>
 			<Title title={details.title} size="ExtraLarge" />
 		</button>
+		{#if expanded && room.canEdit}
+			<Button onClick={() => (editing = true)} class="ml-auto shrink-0 whitespace-nowrap">
+				<Pencil class="h-5 w-5" /> Edit event
+			</Button>
+		{/if}
 	</div>
 	<button
 		onclick={() => (expanded = !expanded)}
@@ -112,3 +121,11 @@
 		<p class="text-body-sm text-secondary">{going} going</p>
 	{/if}
 </section>
+
+{#if editing}
+	<EditEvent
+		{details}
+		onSave={(changes) => updateDetails(roomId, changes)}
+		onClose={() => (editing = false)}
+	/>
+{/if}

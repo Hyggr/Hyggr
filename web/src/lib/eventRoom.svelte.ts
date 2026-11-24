@@ -458,7 +458,8 @@ export type DetailsChanges = Partial<
 
 /**
  * Changes the event's details. Moving an already set date or place raises the
- * version, so earlier answers show as given before the plan changed.
+ * version, so earlier answers show as given before the plan changed. A new title
+ * also becomes the room's name, which other Matrix apps show.
  */
 export async function updateDetails(roomId: string, changes: DetailsChanges): Promise<void> {
 	const client = getClient();
@@ -472,4 +473,8 @@ export async function updateDetails(roomId: string, changes: DetailsChanges): Pr
 		...changes,
 		version: (current.version ?? 0) + (moved ? 1 : 0)
 	});
+	// Sent even if the title is already saved, so trying again after this failed works.
+	if (changes.title !== undefined) {
+		await client.sendStateEvent(roomId, EventType.RoomName, { name: changes.title }, '');
+	}
 }
