@@ -70,6 +70,12 @@ export interface CreatedUser {
 	deviceId: string;
 }
 
+/** A name on an event's participant list and its guest account's user ID. */
+export interface Participant {
+	name: string;
+	userId: string;
+}
+
 /** A participant's guest account, which the organiser made for a name on the list. */
 export interface GuestAccount {
 	/** The participant's name, as the organiser wrote it. */
@@ -108,5 +114,8 @@ export const api = {
 	 * name from the invite link can sign in as it. accessToken is the organiser's.
 	 */
 	saveGuest: (roomId: string, guest: GuestAccount, accessToken: string) =>
-		post<unknown>(`/events/${encodeURIComponent(roomId)}/guests`, guest, accessToken)
+		post<Participant>(`/events/${encodeURIComponent(roomId)}/guests`, guest, accessToken),
+	/** Gets an event's participant list, without logins. Only people in the event's room may. */
+	listGuests: (roomId: string, accessToken: string) =>
+		get<{ guests: Participant[] }>(`/events/${encodeURIComponent(roomId)}/guests`, accessToken)
 };

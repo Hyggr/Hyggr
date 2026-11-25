@@ -219,7 +219,12 @@
 		canChangePicture: true,
 		canPin: true,
 		myName: 'You',
-		inviteLink: 'https://hyggr.example/invitation?token=6f2c9a'
+		inviteLink: 'https://hyggr.example/invitation?token=6f2c9a',
+		// Anna has answered, so only Cleo shows as not answered yet.
+		guests: [
+			{ name: 'Anna', userId: '@anna:localhost' },
+			{ name: 'Cleo', userId: '@cleo-1a2b:localhost' }
+		]
 	};
 
 	const EVENTS = [
@@ -585,13 +590,18 @@
 			<EventRsvps roomId="!sample" room={sampleRoom} reportErrors={ignoreErrors} />
 			<EventRsvps
 				roomId="!sample"
-				room={{ ...sampleRoom, rsvps: [], myRsvp: null }}
+				room={{ ...sampleRoom, canEdit: false }}
+				reportErrors={ignoreErrors}
+			/>
+			<EventRsvps
+				roomId="!sample"
+				room={{ ...sampleRoom, rsvps: [], myRsvp: null, guests: [] }}
 				reportErrors={ignoreErrors}
 			/>
 		{/snippet}
 		{@render component(
 			'eventRsvps',
-			"Who's coming (one answer is from before the plan changed), and nobody yet.",
+			"Who's coming (one answer is from before the plan changed) and who hasn't answered: as an organiser, with Add participant, and as a guest. Then nobody yet.",
 			rsvpLists
 		)}
 

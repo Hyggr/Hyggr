@@ -218,6 +218,36 @@ func (s *Store) SaveGuest(ctx context.Context, g Guest) error {
 	return nil
 }
 
+// RoomGuests returns the guests on a room's participant list, oldest first.
+// Their logins are included: the caller decides what to hand out.
+func (s *Store) RoomGuests(ctx context.Context, roomID string) ([]Guest, error) {
+	rows, err := s.db.QueryContext(
+		ctx,
+		`SELECT name, matrix_user_id, access_token, device_id FROM guests
+		 WHERE room_id = $1
+		 ORDER BY created_at, name`,
+		roomID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("room guests: %w", err)
+	}
+	defer rows.Close()
+
+	guests := []Guest{}
+	for rows.Next() {
+		g := Guest{RoomID: roomID}
+		if err := rows.Scan(&g.Name, &g.UserID, &g.AccessToken, &g.DeviceID); err != nil {
+			return nil, fmt.Errorf("room guests: %w", err)
+		}
+		guests = append(guests, g)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("room guests: %w", err)
+	}
+
+	return guests, nil
+}
+
 // CreateRecovery stores a recovery reference and returns a URL-safe token.
 // The caller handles the account/email binding and email delivery.
 func (s *Store) CreateRecovery(

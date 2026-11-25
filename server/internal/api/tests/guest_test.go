@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/Hyggr/Hyggr/server/internal/api"
@@ -41,7 +43,7 @@ func TestSaveGuest(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
-	var res api.SaveGuestResponse
+	var res api.Participant
 	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
 		t.Fatal(err)
 	}
@@ -105,5 +107,64 @@ func TestSaveGuestChecksLogin(t *testing.T) {
 	}
 	if rec := postAs(s, event.AccessToken, guestsPath(event.RoomID), guestBody("  ", anna)); rec.Code != http.StatusBadRequest {
 		t.Errorf("empty name: status = %d, want 400", rec.Code)
+	}
+}
+
+// getGuests asks for an event's participant list, with token as the Matrix
+// access token, or none if it's empty.
+func getGuests(s *api.Server, token, roomID string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, guestsPath(roomID), nil)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	s.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestListGuests(t *testing.T) {
+	s, syn := newTestServer(t)
+	event := newEvent(t, s, "Movie night", "Alex")
+	anna := newEvent(t, s, "Other", "Anna")
+	ben := newEvent(t, s, "Other", "Ben")
+	for name, guest := range map[string]api.CreateEventResponse{"Anna": anna, "Ben": ben} {
+		if rec := postAs(s, event.AccessToken, guestsPath(event.RoomID), guestBody(name, guest)); rec.Code != http.StatusCreated {
+			t.Fatalf("adding %s: status = %d, body %s", name, rec.Code, rec.Body)
+		}
+	}
+
+	// Only invited, Alex can't see the list yet.
+	if rec := getGuests(s, event.AccessToken, event.RoomID); rec.Code != http.StatusForbidden {
+		t.Errorf("before joining: status = %d, want 403", rec.Code)
+	}
+	if rec := getGuests(s, "", event.RoomID); rec.Code != http.StatusUnauthorized {
+		t.Errorf("not signed in: status = %d, want 401", rec.Code)
+	}
+
+	syn.Join(event.UserID, event.RoomID)
+	rec := getGuests(s, event.AccessToken, event.RoomID)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	if strings.Contains(rec.Body.String(), anna.AccessToken) {
+		t.Error("the list includes a guest's access token")
+	}
+	var res api.ListGuestsResponse
+	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{}
+	for _, g := range res.Guests {
+		names[g.Name] = g.UserID
+	}
+	if len(res.Guests) != 2 || names["Anna"] != anna.UserID || names["Ben"] != ben.UserID {
+		t.Errorf("guests = %+v", res.Guests)
+	}
+
+	// A room without guests gives an empty list, not null.
+	syn.Join(anna.UserID, anna.RoomID)
+	rec = getGuests(s, anna.AccessToken, anna.RoomID)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"guests":[]`) {
+		t.Errorf("no guests: status = %d, body %s", rec.Code, rec.Body)
 	}
 }

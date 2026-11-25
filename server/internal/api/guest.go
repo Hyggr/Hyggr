@@ -17,10 +17,12 @@ import (
 // invite link can sign in as it on any device.
 func (s *Server) registerGuestRoutes() {
 	s.mux.HandleFunc("POST /api/events/{roomId}/guests", s.saveGuest)
+	s.mux.HandleFunc("GET /api/events/{roomId}/guests", s.listGuests)
 }
 
-// SaveGuestResponse is the participant that was added to the list.
-type SaveGuestResponse struct {
+// Participant is a name on an event's participant list and its guest account.
+// Its login is never in a response here.
+type Participant struct {
 	Name   string `json:"name"`
 	UserID string `json:"userId"`
 }
@@ -110,5 +112,47 @@ func (s *Server) saveGuest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "couldn't save the participant")
 		return
 	}
-	writeJSON(w, http.StatusCreated, SaveGuestResponse{Name: name, UserID: in.UserID})
+	writeJSON(w, http.StatusCreated, Participant{Name: name, UserID: in.UserID})
+}
+
+// ListGuestsResponse is an event's participant list, oldest first.
+type ListGuestsResponse struct {
+	Guests []Participant `json:"guests"`
+}
+
+// listGuests returns the names on an event's participant list. Only people who
+// have joined the event's room may see it, so the caller sends their Matrix
+// access token ("Authorization: Bearer ...").
+func (s *Server) listGuests(w http.ResponseWriter, r *http.Request) {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || token == "" {
+		writeError(w, http.StatusUnauthorized, "sign in to see the participants")
+		return
+	}
+	roomID := r.PathValue("roomId")
+	inRoom, err := s.bot.InRoom(r.Context(), token, roomID)
+	switch {
+	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
+		writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
+		return
+	case err != nil:
+		slog.Error("checking the caller's rooms", "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		return
+	case !inRoom:
+		writeError(w, http.StatusForbidden, "only people in the event can see its participants")
+		return
+	}
+
+	guests, err := s.store.RoomGuests(r.Context(), roomID)
+	if err != nil {
+		slog.Error("listing an event's guests", "room_id", roomID, "err", err)
+		writeError(w, http.StatusInternalServerError, "couldn't look up the participants")
+		return
+	}
+	res := ListGuestsResponse{Guests: make([]Participant, 0, len(guests))}
+	for _, g := range guests {
+		res.Guests = append(res.Guests, Participant{Name: g.Name, UserID: g.UserID})
+	}
+	writeJSON(w, http.StatusOK, res)
 }

@@ -58,3 +58,15 @@ func (m *memStore) SaveGuest(_ context.Context, g store.Guest) error {
 	m.guests = append(m.guests, g)
 	return nil
 }
+
+func (m *memStore) RoomGuests(_ context.Context, roomID string) ([]store.Guest, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	guests := []store.Guest{}
+	for _, g := range m.guests {
+		if g.RoomID == roomID {
+			guests = append(guests, g)
+		}
+	}
+	return guests, nil
+}

@@ -19,6 +19,7 @@ type Store interface {
 	LookupInvite(ctx context.Context, token string) (string, error)
 	RoomInvite(ctx context.Context, roomID string) (string, error)
 	SaveGuest(ctx context.Context, g store.Guest) error
+	RoomGuests(ctx context.Context, roomID string) ([]store.Guest, error)
 }
 
 type Server struct {

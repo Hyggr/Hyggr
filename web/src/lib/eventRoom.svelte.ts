@@ -17,7 +17,7 @@ import {
 	type Room
 } from 'matrix-js-sdk';
 import type { RSVPStatus } from '../components/RSVPBadge.svelte';
-import { api, type GuestAccount } from './api.ts';
+import { api, type GuestAccount, type Participant } from './api.ts';
 import { isPollStart, toPoll, watchPolls, type PollInfo } from './polls.ts';
 import {
 	eventDetails,
@@ -110,6 +110,11 @@ export interface EventRoom {
 	 * you've joined and it has loaded, or if the event has none.
 	 */
 	inviteLink: string | null;
+	/**
+	 * The names the organisers put on the participant list, oldest first, from
+	 * the Hyggr server. Empty until you've joined and it has loaded.
+	 */
+	guests: Participant[];
 }
 
 /**
@@ -132,7 +137,8 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		canChangePicture: false,
 		canPin: false,
 		myName: '',
-		inviteLink: null
+		inviteLink: null,
+		guests: []
 	});
 
 	let client: MatrixClient;
@@ -142,12 +148,12 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		return { room: state, close: () => {} };
 	}
 
-	// The invite link is asked for once, after you've joined: the server only
-	// gives it to people in the room.
-	let inviteRequested = false;
+	// The invite link and the participant list are asked for once, after
+	// you've joined: the server only gives them to people in the room.
+	let serverRequested = false;
 	let closed = false;
-	function fetchInviteLink() {
-		inviteRequested = true;
+	function fetchFromServer() {
+		serverRequested = true;
 		const token = client.getAccessToken();
 		if (!token) return;
 		api
@@ -158,6 +164,17 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 			.catch(() => {
 				// No link for this event, or the server couldn't be reached: the
 				// page just doesn't show one.
+			});
+		api
+			.listGuests(roomId, token)
+			.then((res) => {
+				if (closed) return;
+				// Keep names added on this page while the list was loading.
+				const added = state.guests.filter((g) => !res.guests.some((r) => r.userId === g.userId));
+				state.guests = [...res.guests, ...added];
+			})
+			.catch(() => {
+				// The server couldn't be reached: only people who answered are shown.
 			});
 	}
 
@@ -187,7 +204,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
-		if (!inviteRequested) fetchInviteLink();
+		if (!serverRequested) fetchFromServer();
 		polls.watch(room);
 		const ids = pinnedIds(room);
 		state.messages = room
@@ -428,11 +445,19 @@ export async function setMyName(name: string): Promise<void> {
 /**
  * Makes a Matrix guest account for one name on the event's participant list and
  * saves its login on the Hyggr server, so whoever picks that name from the
- * invite link can sign in as it on any device. Only organisers should call it.
+ * invite link can sign in as it on any device. The name is added to
+ * room.guests. Only organisers may: the server refuses anyone else.
  */
-export async function createGuest(roomId: string, name: string): Promise<GuestAccount> {
+export async function createGuest(
+	room: EventRoom,
+	roomId: string,
+	name: string
+): Promise<GuestAccount> {
 	const trimmed = name.trim();
 	if (!trimmed) throw new Error("A participant's name can't be empty.");
+	if (room.guests.some((g) => g.name.toLowerCase() === trimmed.toLowerCase())) {
+		throw new Error(`${trimmed} is already on the list.`);
+	}
 	if (trimmed.length > 80) throw new Error("That participant's name is too long.");
 	const organizerToken = getClient().getAccessToken();
 	if (!organizerToken) throw new Error('Sign in to add participants.');
@@ -456,7 +481,8 @@ export async function createGuest(roomId: string, name: string): Promise<GuestAc
 		accessToken: res.access_token,
 		deviceId: res.device_id
 	};
-	await api.saveGuest(roomId, account, organizerToken);
+	const saved = await api.saveGuest(roomId, account, organizerToken);
+	room.guests = [...room.guests, saved];
 	return account;
 }
 
