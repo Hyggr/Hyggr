@@ -37,7 +37,7 @@
 </script>
 
 <div class="flex flex-col items-center">
-	<div class="flex w-200 flex-col items-center gap-4">
+	<div class="flex w-full max-w-200 flex-col items-center pt-5 gap-4 px-4">
 		{#if loading}
 			<p class="rounded-md bg-surface p-4 text-secondary">Loading the invitation…</p>
 		{:else if !event}
@@ -46,7 +46,14 @@
 			<TextField text={`${organizerName || 'Someone'} has invited you to`} />
 			<Title title={event.title} size="ExtraLarge" />
 			{#if picture}
-				<img src={picture} alt={event.title} class="rounded-md" />
+				<!-- Edge to edge on a phone (the -mx-4 undoes the column's padding), whole picture shown -->
+				<img
+					src={picture}
+					alt={event.title}
+					class="-mx-4 h-auto self-stretch sm:mx-0 sm:rounded-md"
+				/>
+			{:else}
+				<div class="-mx-4 h-65 self-stretch bg-subtle sm:mx-0 sm:rounded-md"></div>
 			{/if}
 			<TextField text={formatDate(event.date)} symbol="clock-1.svg" />
 			{#if event.location}
