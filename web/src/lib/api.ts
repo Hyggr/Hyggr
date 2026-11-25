@@ -85,6 +85,14 @@ export interface GuestAccount {
 	deviceId: string;
 }
 
+/** The login for a name picked from the participant list, and the event's room. */
+export interface GuestLogin {
+	roomId: string;
+	userId: string;
+	accessToken: string;
+	deviceId: string;
+}
+
 export interface Event {
 	title: string;
 	description?: string;
@@ -117,5 +125,11 @@ export const api = {
 		post<Participant>(`/events/${encodeURIComponent(roomId)}/guests`, guest, accessToken),
 	/** Gets an event's participant list, without logins. Only people in the event's room may. */
 	listGuests: (roomId: string, accessToken: string) =>
-		get<{ guests: Participant[] }>(`/events/${encodeURIComponent(roomId)}/guests`, accessToken)
+		get<{ guests: Participant[] }>(`/events/${encodeURIComponent(roomId)}/guests`, accessToken),
+	/** The participant list of the event an invite link leads to, without logins. */
+	inviteGuests: (token: string) =>
+		get<{ guests: Participant[] }>(`/invites/${encodeURIComponent(token)}/guests`),
+	/** The login for the name you picked from the list. The guest is invited to the room. */
+	joinAsGuest: (token: string, userId: string) =>
+		post<GuestLogin>(`/invites/${encodeURIComponent(token)}/guests/join`, { userId })
 };

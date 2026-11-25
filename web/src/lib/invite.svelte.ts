@@ -2,8 +2,8 @@
 // Hyggr server. Unlike openEventRoom it doesn't follow the room, and it works
 // before you've joined or signed in: call it again to get fresh details.
 
-import { api } from './api.ts';
-import type { EventDetails } from './matrix.svelte.ts';
+import { api, type Participant } from './api.ts';
+import { joinEvent, start, type EventDetails } from './matrix.svelte.ts';
 
 export interface EventInvitation {
 	roomId: string;
@@ -27,4 +27,27 @@ export async function loadInvite(token: string): Promise<EventInvitation> {
 			? `/api/invites/${encodeURIComponent(token)}/picture?t=${Date.now()}`
 			: null
 	};
+}
+
+/** The names on the participant list of the event an invite link leads to. */
+export async function loadGuests(token: string): Promise<Participant[]> {
+	return (await api.inviteGuests(token)).guests;
+}
+
+/**
+ * Signs in on this device as the name picked from the participant list, and
+ * joins the event. Whoever was signed in here before is signed out. Returns the
+ * event's room ID.
+ */
+export async function joinAsGuest(token: string, userId: string): Promise<string> {
+	const login = await api.joinAsGuest(token, userId);
+	// The guest has no password: the link is how it signs in again.
+	await start({
+		userId: login.userId,
+		accessToken: login.accessToken,
+		deviceId: login.deviceId,
+		hasPassword: false
+	});
+	await joinEvent(login.roomId);
+	return login.roomId;
 }

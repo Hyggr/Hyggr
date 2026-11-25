@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
@@ -18,6 +19,8 @@ import (
 func (s *Server) registerGuestRoutes() {
 	s.mux.HandleFunc("POST /api/events/{roomId}/guests", s.saveGuest)
 	s.mux.HandleFunc("GET /api/events/{roomId}/guests", s.listGuests)
+	s.mux.HandleFunc("GET /api/invites/{token}/guests", s.inviteGuests)
+	s.mux.HandleFunc("POST /api/invites/{token}/guests/join", s.joinAsGuest)
 }
 
 // Participant is a name on an event's participant list and its guest account.
@@ -150,9 +153,85 @@ func (s *Server) listGuests(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "couldn't look up the participants")
 		return
 	}
+	writeJSON(w, http.StatusOK, participants(guests))
+}
+
+func participants(guests []store.Guest) ListGuestsResponse {
 	res := ListGuestsResponse{Guests: make([]Participant, 0, len(guests))}
 	for _, g := range guests {
 		res.Guests = append(res.Guests, Participant{Name: g.Name, UserID: g.UserID})
 	}
-	writeJSON(w, http.StatusOK, res)
+	return res
+}
+
+// inviteGuests returns the names on the participant list of the event an
+// invite link leads to, so whoever has the link can pick who they are.
+func (s *Server) inviteGuests(w http.ResponseWriter, r *http.Request) {
+	roomID, ok := s.inviteRoom(w, r)
+	if !ok {
+		return
+	}
+	guests, err := s.store.RoomGuests(r.Context(), roomID)
+	if err != nil {
+		slog.Error("listing an invited event's guests", "room_id", roomID, "err", err)
+		writeError(w, http.StatusInternalServerError, "couldn't look up the participants")
+		return
+	}
+	writeJSON(w, http.StatusOK, participants(guests))
+}
+
+// GuestLogin is the login for a name on the participant list, and the room the
+// guest is now invited to.
+type GuestLogin struct {
+	RoomID      string `json:"roomId"`
+	UserID      string `json:"userId"`
+	AccessToken string `json:"accessToken"`
+	DeviceID    string `json:"deviceId"`
+}
+
+// joinAsGuest hands out the login of the name someone picked from the
+// participant list. The invite link is all they need: organisers only share it
+// with people they trust. The bot invites the guest to the room first, so the
+// web app can join it straight after signing in.
+func (s *Server) joinAsGuest(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		UserID string `json:"userId"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	roomID, ok := s.inviteRoom(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	guests, err := s.store.RoomGuests(ctx, roomID)
+	if err != nil {
+		slog.Error("listing an invited event's guests", "room_id", roomID, "err", err)
+		writeError(w, http.StatusInternalServerError, "couldn't look up the participants")
+		return
+	}
+	i := slices.IndexFunc(guests, func(g store.Guest) bool { return g.UserID == in.UserID })
+	if i < 0 {
+		writeError(w, http.StatusNotFound, "that name isn't on the participant list")
+		return
+	}
+	guest := guests[i]
+
+	if err := s.bot.AllowGuests(ctx, roomID); err != nil {
+		slog.Error("letting guests join an event", "room_id", roomID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		return
+	}
+	if err := s.bot.Invite(ctx, roomID, guest.UserID); err != nil {
+		slog.Error("inviting a guest", "room_id", roomID, "user_id", guest.UserID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		return
+	}
+	writeJSON(w, http.StatusOK, GuestLogin{
+		RoomID:      roomID,
+		UserID:      guest.UserID,
+		AccessToken: guest.AccessToken,
+		DeviceID:    guest.DeviceID,
+	})
 }

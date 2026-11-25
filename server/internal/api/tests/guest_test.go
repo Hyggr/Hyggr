@@ -168,3 +168,84 @@ func TestListGuests(t *testing.T) {
 		t.Errorf("no guests: status = %d, body %s", rec.Code, rec.Body)
 	}
 }
+
+// inviteToken is the token at the end of an event's invite link.
+func inviteToken(t *testing.T, event api.CreateEventResponse) string {
+	t.Helper()
+	u, err := url.Parse(event.InviteLink)
+	if err != nil || u.Query().Get("token") == "" {
+		t.Fatalf("invite link %q has no token", event.InviteLink)
+	}
+	return u.Query().Get("token")
+}
+
+func TestJoinAsGuest(t *testing.T) {
+	s, syn := newTestServer(t)
+	event := newEvent(t, s, "Movie night", "Alex")
+	anna := newEvent(t, s, "Other", "Anna")
+	if rec := postAs(s, event.AccessToken, guestsPath(event.RoomID), guestBody("Anna", anna)); rec.Code != http.StatusCreated {
+		t.Fatalf("adding Anna: status = %d, body %s", rec.Code, rec.Body)
+	}
+	// Rooms made before guests were allowed don't let them join yet.
+	syn.SetState(event.RoomID, "m.room.guest_access", "", map[string]any{"guest_access": "forbidden"})
+	token := inviteToken(t, event)
+
+	// Whoever has the link sees the names, without the logins.
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/invites/"+token+"/guests", nil))
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), anna.AccessToken) {
+		t.Fatalf("list: status = %d, body %s", rec.Code, rec.Body)
+	}
+	var list api.ListGuestsResponse
+	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Guests) != 1 || list.Guests[0].Name != "Anna" || list.Guests[0].UserID != anna.UserID {
+		t.Errorf("guests = %+v", list.Guests)
+	}
+
+	// Picking Anna gives her login, and she's invited to the room.
+	rec = post(s, "/api/invites/"+token+"/guests/join", fmt.Sprintf(`{"userId": %q}`, anna.UserID))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("join: status = %d, body %s", rec.Code, rec.Body)
+	}
+	var login api.GuestLogin
+	if err := json.NewDecoder(rec.Body).Decode(&login); err != nil {
+		t.Fatal(err)
+	}
+	want := api.GuestLogin{RoomID: event.RoomID, UserID: anna.UserID, AccessToken: anna.AccessToken, DeviceID: anna.DeviceID}
+	if login != want {
+		t.Errorf("login = %+v, want %+v", login, want)
+	}
+	if m, _ := syn.State(event.RoomID, "m.room.member", anna.UserID).(map[string]any); m["membership"] != "invite" {
+		t.Errorf("Anna's membership = %v, want invite", m)
+	}
+	if ga, _ := syn.State(event.RoomID, "m.room.guest_access", "").(map[string]any); ga["guest_access"] != "can_join" {
+		t.Errorf("guest_access = %v, want can_join", ga)
+	}
+
+	// Picking her again, once she's in the room, still works.
+	syn.Join(anna.UserID, event.RoomID)
+	if rec := post(s, "/api/invites/"+token+"/guests/join", fmt.Sprintf(`{"userId": %q}`, anna.UserID)); rec.Code != http.StatusOK {
+		t.Errorf("join again: status = %d, body %s", rec.Code, rec.Body)
+	}
+}
+
+func TestJoinAsGuestRefuses(t *testing.T) {
+	s, _ := newTestServer(t)
+	event := newEvent(t, s, "Movie night", "Alex")
+	token := inviteToken(t, event)
+
+	// Someone not on the list, such as the organiser.
+	if rec := post(s, "/api/invites/"+token+"/guests/join", fmt.Sprintf(`{"userId": %q}`, event.UserID)); rec.Code != http.StatusNotFound {
+		t.Errorf("not on the list: status = %d, want 404", rec.Code)
+	}
+	if rec := post(s, "/api/invites/nope/guests/join", `{"userId": "@a:test.local"}`); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown link: status = %d, want 404", rec.Code)
+	}
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/invites/nope/guests", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("list for unknown link: status = %d, want 404", rec.Code)
+	}
+}

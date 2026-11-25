@@ -4,6 +4,7 @@
 	import Title from '../components/title.svelte';
 	import { formatDate } from '../lib/format.ts';
 	import { loadInvite } from '../lib/invite.svelte.ts';
+	import { navigate } from '../lib/router.svelte.ts';
 	import type { EventDetails } from '../lib/matrix.svelte';
 
 	/** The invite link's token, from /invitation?token=… */
@@ -62,7 +63,10 @@
 			{#if event.description}
 				<TextField text={event.description} />
 			{/if}
-			<Button name="Join Event" onClick={() => {}} />
+			<Button
+				name="Join Event"
+				onClick={() => navigate(`/join?token=${encodeURIComponent(token)}`)}
+			/>
 		{/if}
 	</div>
 </div>

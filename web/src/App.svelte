@@ -5,6 +5,7 @@
 	import { session } from './lib/session.svelte.ts';
 	import Header from './components/header.svelte';
 	import Invitation from './pages/Invitation.svelte';
+	import JoinEvent from './pages/JoinEvent.svelte';
 	import Login from './pages/Login.svelte';
 	import Register from './pages/Register.svelte';
 	import Home from './pages/Home.svelte';
@@ -27,6 +28,10 @@
 		<!-- Invite links look like /invitation?token=…; the server turns the token into the event's room -->
 		{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
 		<Invitation {token} />
+	{:else if route.path === '/join'}
+		<!-- Picking who you are from the event's participant list: /join?token=… -->
+		{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
+		<JoinEvent {token} />
 	{:else if route.path === '/register'}
 		<Register />
 	{:else if route.path === '/login'}
