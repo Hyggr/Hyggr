@@ -26,11 +26,7 @@ func getRoomInvite(s *api.Server, token, roomID string) *httptest.ResponseRecord
 
 func TestRoomInvite(t *testing.T) {
 	s, syn, db := newTestServerWithStore(t)
-	rec := post(s, "/api/events", `{"title": "Movie night", "displayName": "Alex"}`)
-	var event api.CreateEventResponse
-	if err := json.NewDecoder(rec.Body).Decode(&event); err != nil {
-		t.Fatal(err)
-	}
+	event := newEvent(t, s, "Movie night", "alex")
 
 	// Only invited, Alex can't see the link yet.
 	if rec := getRoomInvite(s, event.AccessToken, event.RoomID); rec.Code != http.StatusForbidden {
@@ -39,7 +35,7 @@ func TestRoomInvite(t *testing.T) {
 
 	// Once Alex has joined, the link comes from the database.
 	syn.Join(event.UserID, event.RoomID)
-	rec = getRoomInvite(s, event.AccessToken, event.RoomID)
+	rec := getRoomInvite(s, event.AccessToken, event.RoomID)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
@@ -54,11 +50,7 @@ func TestRoomInvite(t *testing.T) {
 	}
 
 	// A room the caller is in, but with no link saved.
-	other := post(s, "/api/events", `{"title": "Picnic", "displayName": "Sam"}`)
-	var picnic api.CreateEventResponse
-	if err := json.NewDecoder(other.Body).Decode(&picnic); err != nil {
-		t.Fatal(err)
-	}
+	picnic := newEvent(t, s, "Picnic", "sam")
 	db.mu.Lock()
 	for token, room := range db.invites {
 		if room == picnic.RoomID {
@@ -94,7 +86,8 @@ func get(s *api.Server, path string) *httptest.ResponseRecorder {
 
 func TestLookupInvite(t *testing.T) {
 	s, syn := newTestServer(t)
-	rec := post(s, "/api/events", `{"title": "Movie night", "description": "Bring snacks", "displayName": "Alex"}`)
+	alex := signUp(t, s, "alex")
+	rec := postAs(s, alex.AccessToken, "/api/events", `{"title": "Movie night", "description": "Bring snacks"}`)
 	var event api.CreateEventResponse
 	if err := json.NewDecoder(rec.Body).Decode(&event); err != nil {
 		t.Fatal(err)

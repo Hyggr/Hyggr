@@ -116,11 +116,11 @@
 
 	// --- Sign out ---
 	async function signOutAndLeave() {
-		// A name-only account has no password, so signing out loses it for good.
+		// A guest has no password: they come back through the event's invite link.
 		if (
 			!session.matrix?.hasPassword &&
 			!window.confirm(
-				"Your account has no password, so you can't sign in to it again. Sign out anyway?"
+				"You joined as a guest. To sign in again, open the event's invite link and pick your name. Sign out?"
 			)
 		)
 			return;
@@ -231,7 +231,7 @@
 
 		{#if !session.matrix?.hasPassword}
 			<p class="text-body-sm text-secondary">
-				Your account has no password, so an email can't be added to it yet.
+				You joined as a guest, so an email can't be added to your account.
 			</p>
 		{:else if pending}
 			<form onsubmit={confirm} class="flex flex-col gap-3 rounded-md bg-surface p-3">

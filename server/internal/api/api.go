@@ -20,6 +20,7 @@ type Store interface {
 	RoomInvite(ctx context.Context, roomID string) (string, error)
 	SaveGuest(ctx context.Context, g store.Guest) error
 	RoomGuests(ctx context.Context, roomID string) ([]store.Guest, error)
+	IsGuest(ctx context.Context, userID string) (bool, error)
 }
 
 type Server struct {

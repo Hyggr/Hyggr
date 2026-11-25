@@ -15,8 +15,12 @@
 	// /home and /account are only for logged-in users: send everyone else to the
 	// login page. Also runs when someone logs out while on one of them.
 	const signedInOnly = ['/', '/account', '/create-event'];
+	// Only accounts with a password may organise: guests on a participant list go home.
+	const passwordOnly = ['/create-event'];
 	$effect(() => {
 		if (signedInOnly.includes(route.path) && !session.matrix) navigate('/login', { replace: true });
+		else if (passwordOnly.includes(route.path) && !session.matrix?.hasPassword)
+			navigate('/', { replace: true });
 	});
 </script>
 

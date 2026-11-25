@@ -70,3 +70,14 @@ func (m *memStore) RoomGuests(_ context.Context, roomID string) ([]store.Guest, 
 	}
 	return guests, nil
 }
+
+func (m *memStore) IsGuest(_ context.Context, userID string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, g := range m.guests {
+		if g.UserID == userID {
+			return true, nil
+		}
+	}
+	return false, nil
+}

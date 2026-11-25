@@ -13,38 +13,34 @@ import (
 
 // registerGuestRoutes adds the routes for an event's participant list.
 //
-// The organiser's web app makes a Matrix guest account for each name on the
-// list; the server only keeps the logins, so whoever picks a name from the
-// invite link can sign in as it on any device.
+// The server makes an account for each name an organiser puts on the list.
+// Whoever picks a name from the invite link gets a fresh login for it, on any
+// device: the invite link is all they need, as organisers only share it with
+// people they trust.
 func (s *Server) registerGuestRoutes() {
-	s.mux.HandleFunc("POST /api/events/{roomId}/guests", s.saveGuest)
+	s.mux.HandleFunc("POST /api/events/{roomId}/guests", s.addGuest)
 	s.mux.HandleFunc("GET /api/events/{roomId}/guests", s.listGuests)
 	s.mux.HandleFunc("GET /api/invites/{token}/guests", s.inviteGuests)
 	s.mux.HandleFunc("POST /api/invites/{token}/guests/join", s.joinAsGuest)
 }
 
-// Participant is a name on an event's participant list and its guest account.
-// Its login is never in a response here.
+// Participant is a name on an event's participant list and its account.
 type Participant struct {
 	Name   string `json:"name"`
 	UserID string `json:"userId"`
 }
 
-// saveGuest stores a guest account's login for a name on an event's
-// participant list. Only organisers may, so the caller sends their Matrix
-// access token ("Authorization: Bearer ..."). The guest's access token is
-// checked with Synapse, so only a working login for userId is stored.
-func (s *Server) saveGuest(w http.ResponseWriter, r *http.Request) {
+// addGuest puts a name on an event's participant list and makes its account.
+// Only organisers may, so the caller sends their Matrix access token
+// ("Authorization: Bearer ...").
+func (s *Server) addGuest(w http.ResponseWriter, r *http.Request) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || token == "" {
 		writeError(w, http.StatusUnauthorized, "sign in to add participants")
 		return
 	}
 	var in struct {
-		Name        string `json:"name"`
-		UserID      string `json:"userId"`
-		AccessToken string `json:"accessToken"`
-		DeviceID    string `json:"deviceId"`
+		Name string `json:"name"`
 	}
 	if !decodeJSON(w, r, &in) {
 		return
@@ -53,14 +49,9 @@ func (s *Server) saveGuest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	for field, value := range map[string]string{"userId": in.UserID, "accessToken": in.AccessToken, "deviceId": in.DeviceID} {
-		if strings.TrimSpace(value) == "" {
-			writeError(w, http.StatusBadRequest, field+" is required")
-			return
-		}
-	}
+	ctx := r.Context()
 
-	organizer, err := s.bot.WhoAmI(r.Context(), token)
+	organizer, err := s.bot.WhoAmI(ctx, token)
 	switch {
 	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
 		writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
@@ -72,7 +63,7 @@ func (s *Server) saveGuest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	roomID := r.PathValue("roomId")
-	level, err := s.bot.PowerLevel(r.Context(), roomID, organizer)
+	level, err := s.bot.PowerLevel(ctx, roomID, organizer)
 	switch {
 	// The bot is in every event room, so a room it can't read isn't an event.
 	case matrix.HasCode(err, "M_FORBIDDEN"), matrix.HasCode(err, "M_NOT_FOUND"):
@@ -87,27 +78,28 @@ func (s *Server) saveGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Only keep a login that works, and is for the account it says it is.
-	guestID, err := s.bot.WhoAmI(r.Context(), in.AccessToken)
-	switch {
-	case matrix.HasCode(err, "M_UNKNOWN_TOKEN") || (err == nil && guestID != in.UserID):
-		writeError(w, http.StatusBadRequest, "the guest account's login isn't valid")
+	// Checked before making the account, so a taken name doesn't leave one behind.
+	guests, err := s.store.RoomGuests(ctx, roomID)
+	if err != nil {
+		slog.Error("listing an event's guests", "room_id", roomID, "err", err)
+		writeError(w, http.StatusInternalServerError, "couldn't save the participant")
 		return
-	case err != nil:
-		slog.Error("checking a guest's access token", "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+	}
+	if slices.ContainsFunc(guests, func(g store.Guest) bool { return strings.EqualFold(g.Name, name) }) {
+		writeError(w, http.StatusConflict, name+" is already on the participant list")
 		return
 	}
 
-	err = s.store.SaveGuest(r.Context(), store.Guest{
-		RoomID:      roomID,
-		Name:        name,
-		UserID:      in.UserID,
-		AccessToken: in.AccessToken,
-		DeviceID:    in.DeviceID,
-	})
+	userID, err := s.bot.RegisterGuest(ctx, name)
+	if err != nil {
+		slog.Error("creating a guest's account", "room_id", roomID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't create the participant's account on the homeserver")
+		return
+	}
+	err = s.store.SaveGuest(ctx, store.Guest{RoomID: roomID, Name: name, UserID: userID})
 	switch {
 	case errors.Is(err, store.ErrExists):
+		// Added at the same moment by another organiser.
 		writeError(w, http.StatusConflict, name+" is already on the participant list")
 		return
 	case err != nil:
@@ -115,7 +107,7 @@ func (s *Server) saveGuest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "couldn't save the participant")
 		return
 	}
-	writeJSON(w, http.StatusCreated, Participant{Name: name, UserID: in.UserID})
+	writeJSON(w, http.StatusCreated, Participant{Name: name, UserID: userID})
 }
 
 // ListGuestsResponse is an event's participant list, oldest first.
@@ -180,8 +172,8 @@ func (s *Server) inviteGuests(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, participants(guests))
 }
 
-// GuestLogin is the login for a name on the participant list, and the room the
-// guest is now invited to.
+// GuestLogin is a new login for a name on the participant list, and the room
+// the guest is now invited to.
 type GuestLogin struct {
 	RoomID      string `json:"roomId"`
 	UserID      string `json:"userId"`
@@ -189,10 +181,9 @@ type GuestLogin struct {
 	DeviceID    string `json:"deviceId"`
 }
 
-// joinAsGuest hands out the login of the name someone picked from the
-// participant list. The invite link is all they need: organisers only share it
-// with people they trust. The bot invites the guest to the room first, so the
-// web app can join it straight after signing in.
+// joinAsGuest logs in to the account of the name someone picked from the
+// participant list, on a new device, and hands out that login. The bot invites
+// the guest to the room first, so the web app can join it straight after.
 func (s *Server) joinAsGuest(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		UserID string `json:"userId"`
@@ -218,20 +209,21 @@ func (s *Server) joinAsGuest(w http.ResponseWriter, r *http.Request) {
 	}
 	guest := guests[i]
 
-	if err := s.bot.AllowGuests(ctx, roomID); err != nil {
-		slog.Error("letting guests join an event", "room_id", roomID, "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
-		return
-	}
 	if err := s.bot.Invite(ctx, roomID, guest.UserID); err != nil {
 		slog.Error("inviting a guest", "room_id", roomID, "user_id", guest.UserID, "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
 		return
 	}
+	login, err := s.bot.LoginGuest(ctx, guest.UserID)
+	if err != nil {
+		slog.Error("logging in as a guest", "room_id", roomID, "user_id", guest.UserID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't sign you in on the homeserver")
+		return
+	}
 	writeJSON(w, http.StatusOK, GuestLogin{
 		RoomID:      roomID,
-		UserID:      guest.UserID,
-		AccessToken: guest.AccessToken,
-		DeviceID:    guest.DeviceID,
+		UserID:      login.UserID,
+		AccessToken: login.AccessToken,
+		DeviceID:    login.DeviceID,
 	})
 }

@@ -93,7 +93,6 @@ func New(t *testing.T, secret string) *Synapse {
 	mux.HandleFunc("POST /_synapse/admin/v1/users/{userID}/override_ratelimit", s.auth(s.overrideRatelimit))
 	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/state/{type}/{key...}", s.auth(s.roomState))
 	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/state/{type}", s.auth(s.roomState))
-	mux.HandleFunc("PUT /_matrix/client/v3/rooms/{roomID}/state/{type}/{key...}", s.auth(s.putState))
 	mux.HandleFunc("POST /_matrix/client/v3/rooms/{roomID}/invite", s.auth(s.invite))
 	mux.HandleFunc("GET /_matrix/client/v1/media/thumbnail/{server}/{mediaID}", s.auth(s.thumbnail))
 	srv := httptest.NewServer(mux)
@@ -267,24 +266,6 @@ func (s *Synapse) State(roomID, eventType, stateKey string) any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.state[roomID][eventType+"\x00"+stateKey]
-}
-
-// putState lets members of a room set its state. It doesn't check power levels.
-func (s *Synapse) putState(w http.ResponseWriter, r *http.Request, userID string) {
-	var content map[string]any
-	if json.NewDecoder(r.Body).Decode(&content) != nil {
-		fail(w, 400, "M_NOT_JSON", "bad JSON")
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	roomID := r.PathValue("roomID")
-	if !slices.Contains(s.Joined[userID], roomID) {
-		fail(w, 403, "M_FORBIDDEN", "You aren't a member of the room")
-		return
-	}
-	s.state[roomID][r.PathValue("type")+"\x00"+r.PathValue("key")] = content
-	write(w, 200, map[string]string{"event_id": fmt.Sprintf("$state%d", len(s.state[roomID]))})
 }
 
 // invite lets members of a room invite someone, which sets their m.room.member

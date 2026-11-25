@@ -37,8 +37,7 @@ type EventDetails struct {
 // room's messages are end-to-end encrypted; Matrix can't turn that off later.
 func (b *Bot) CreateEventRoom(ctx context.Context, event config.Event, organizer string, encrypted bool) (roomID string, err error) {
 	initialState := []map[string]any{
-		// Guest accounts, made for the names on the participant list, may join.
-		{"type": "m.room.guest_access", "state_key": "", "content": map[string]string{"guest_access": "can_join"}},
+		{"type": "m.room.guest_access", "state_key": "", "content": map[string]string{"guest_access": "forbidden"}},
 		{"type": "hyggr.event", "state_key": "", "content": EventDetails{Title: event.Title, Description: event.Description, Organizer: organizer}},
 	}
 	if encrypted {
@@ -107,29 +106,6 @@ func (b *Bot) MemberName(ctx context.Context, roomID, userID string) (string, er
 	}
 	err := b.RoomState(ctx, roomID, "m.room.member", userID, &m)
 	return m.DisplayName, err
-}
-
-// SetState sends a state event to a room as the bot.
-func (b *Bot) SetState(ctx context.Context, roomID, eventType, stateKey string, content any) error {
-	path := "/_matrix/client/v3/rooms/" + url.PathEscape(roomID) +
-		"/state/" + url.PathEscape(eventType) + "/" + url.PathEscape(stateKey)
-	return b.do(ctx, "PUT", path, b.AccessToken, content, nil)
-}
-
-// AllowGuests lets guest accounts join a room, if they can't yet. Rooms made
-// before guests were allowed have "forbidden".
-func (b *Bot) AllowGuests(ctx context.Context, roomID string) error {
-	var ga struct {
-		GuestAccess string `json:"guest_access"`
-	}
-	err := b.RoomState(ctx, roomID, "m.room.guest_access", "", &ga)
-	if err != nil && !HasCode(err, "M_NOT_FOUND") {
-		return err
-	}
-	if ga.GuestAccess == "can_join" {
-		return nil
-	}
-	return b.SetState(ctx, roomID, "m.room.guest_access", "", map[string]string{"guest_access": "can_join"})
 }
 
 // Invite invites userID to a room, unless they're already invited or in it.

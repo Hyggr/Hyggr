@@ -1,4 +1,4 @@
-// Package store persists invite links, guest logins and recovery references in Hyggr's
+// Package store persists invite links, participant lists and recovery references in Hyggr's
 // PostgreSQL database. Matrix owns accounts, rooms and organiser permissions.
 package store
 
@@ -184,28 +184,24 @@ func (s *Store) RevokeInvites(
 	return nil
 }
 
-// Guest is a guest account made for one name on an event's participant list.
+// Guest is the account made for one name on an event's participant list. Its
+// password is derived from the shared secret, so it isn't stored.
 type Guest struct {
-	RoomID      string
-	Name        string
-	UserID      string
-	AccessToken string
-	DeviceID    string
+	RoomID string
+	Name   string
+	UserID string
 }
 
-// SaveGuest stores a guest account's login. A name already on the room's list,
+// SaveGuest stores a name on a room's participant list. A name already on it,
 // or an account already saved, gives ErrExists. The caller must check that the
 // caller is an organiser of the room first.
 func (s *Store) SaveGuest(ctx context.Context, g Guest) error {
 	_, err := s.db.ExecContext(
 		ctx,
-		`INSERT INTO guests (room_id, name, matrix_user_id, access_token, device_id)
-		 VALUES ($1, $2, $3, $4, $5)`,
+		`INSERT INTO guests (room_id, name, matrix_user_id) VALUES ($1, $2, $3)`,
 		g.RoomID,
 		g.Name,
 		g.UserID,
-		g.AccessToken,
-		g.DeviceID,
 	)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
@@ -219,11 +215,10 @@ func (s *Store) SaveGuest(ctx context.Context, g Guest) error {
 }
 
 // RoomGuests returns the guests on a room's participant list, oldest first.
-// Their logins are included: the caller decides what to hand out.
 func (s *Store) RoomGuests(ctx context.Context, roomID string) ([]Guest, error) {
 	rows, err := s.db.QueryContext(
 		ctx,
-		`SELECT name, matrix_user_id, access_token, device_id FROM guests
+		`SELECT name, matrix_user_id FROM guests
 		 WHERE room_id = $1
 		 ORDER BY created_at, name`,
 		roomID,
@@ -236,7 +231,7 @@ func (s *Store) RoomGuests(ctx context.Context, roomID string) ([]Guest, error) 
 	guests := []Guest{}
 	for rows.Next() {
 		g := Guest{RoomID: roomID}
-		if err := rows.Scan(&g.Name, &g.UserID, &g.AccessToken, &g.DeviceID); err != nil {
+		if err := rows.Scan(&g.Name, &g.UserID); err != nil {
 			return nil, fmt.Errorf("room guests: %w", err)
 		}
 		guests = append(guests, g)
@@ -246,6 +241,22 @@ func (s *Store) RoomGuests(ctx context.Context, roomID string) ([]Guest, error) 
 	}
 
 	return guests, nil
+}
+
+// IsGuest reports whether userID is the account of a name on some event's
+// participant list.
+func (s *Store) IsGuest(ctx context.Context, userID string) (bool, error) {
+	var guest bool
+	err := s.db.QueryRowContext(
+		ctx,
+		`SELECT EXISTS (SELECT 1 FROM guests WHERE matrix_user_id = $1)`,
+		userID,
+	).Scan(&guest)
+	if err != nil {
+		return false, fmt.Errorf("is guest: %w", err)
+	}
+
+	return guest, nil
 }
 
 // CreateRecovery stores a recovery reference and returns a URL-safe token.

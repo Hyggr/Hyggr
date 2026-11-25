@@ -28,7 +28,6 @@ database:
 # admin API, proving it knows this secret (HYGGR_SHARED_SECRET on its side).
 enable_registration: false
 registration_shared_secret: "hyggr-dev-secret"
-allow_guest_access: true
 suppress_key_server_warning: true
 # Invites carry a little of the room's state, so you can see what you're invited
 # to before joining. Include the Hyggr event details, which is how the web app
