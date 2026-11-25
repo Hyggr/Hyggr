@@ -1,15 +1,17 @@
 <script lang="ts">
 	import Button from '../components/button.svelte';
+	import ErrorMessage from '../components/errorMessage.svelte';
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
-	import { formatDate } from '../lib/format.ts';
-	import { loadInvite } from '../lib/invite.svelte.ts';
+	import { eventPath, formatDate } from '../lib/format.ts';
+	import { joinAsYourself, loadInvite } from '../lib/invite.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import type { EventDetails } from '../lib/matrix.svelte';
 
 	/** The invite link's token, from /invitation?token=… */
 	let { token }: { token: string } = $props();
 
+	let roomId = $state('');
 	let event: EventDetails | null = $state(null);
 	let organizerName = $state('');
 	let picture: string | null = $state(null);
@@ -23,6 +25,7 @@
 		loadInvite(token)
 			.then((invite) => {
 				if (cancelled) return;
+				roomId = invite.roomId;
 				event = invite.details;
 				organizerName = invite.organizerName;
 				picture = invite.picture;
@@ -35,6 +38,24 @@
 			});
 		return () => (cancelled = true);
 	});
+
+	let joining = $state(false);
+	let error = $state('');
+	// The organiser, and anyone already in the event, go straight in with their
+	// own account. Everyone else picks who they are from the participant list.
+	async function join() {
+		if (joining) return;
+		joining = true;
+		error = '';
+		try {
+			if (await joinAsYourself(roomId)) navigate(eventPath(roomId));
+			else navigate(`/join?token=${encodeURIComponent(token)}`);
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		} finally {
+			joining = false;
+		}
+	}
 </script>
 
 <div class="flex flex-col items-center">
@@ -63,10 +84,8 @@
 			{#if event.description}
 				<TextField text={event.description} />
 			{/if}
-			<Button
-				name="Join Event"
-				onClick={() => navigate(`/join?token=${encodeURIComponent(token)}`)}
-			/>
+			<ErrorMessage message={error} />
+			<Button name={joining ? 'Joining…' : 'Join Event'} disabled={joining} onClick={join} />
 		{/if}
 	</div>
 </div>

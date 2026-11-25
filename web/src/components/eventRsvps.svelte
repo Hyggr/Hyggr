@@ -12,9 +12,9 @@
 	import RsvpPicker from './rsvpPicker.svelte';
 
 	/**
-	 * Who's coming, the names on the participant list who haven't answered yet,
-	 * and the buttons to give or change your own answer. Organisers can add
-	 * names to the list.
+	 * Who's coming, the participants who haven't answered yet (the organiser and
+	 * the names on the list), and the buttons to give or change your own answer.
+	 * Organisers can add names to the list.
 	 */
 	let {
 		roomId,
@@ -22,11 +22,19 @@
 		reportErrors
 	}: { roomId: string; room: EventRoom; reportErrors: ReportErrors } = $props();
 
-	// Names on the list that haven't answered: someone who has answered is
-	// already in room.rsvps.
+	// The participants who haven't answered: the organiser first, then the names
+	// on the list. Someone who has answered is already in room.rsvps.
 	const unanswered = $derived(
-		room.guests.filter((g) => !room.rsvps.some((r) => r.userId === g.userId))
+		[...(room.organizer ? [room.organizer] : []), ...room.guests].filter(
+			(p) => !room.rsvps.some((r) => r.userId === p.userId)
+		)
 	);
+
+	/** " (organiser)", " (You)", both or nothing, after a participant's name. */
+	function tags(userId: string): string {
+		const organiser = userId === room.organizer?.userId ? ' (organiser)' : '';
+		return organiser + (userId === room.myUserId ? ' (You)' : '');
+	}
 
 	let busy = $state(false);
 	async function choose(status: Answer) {
@@ -58,13 +66,13 @@
 		<ul class="flex flex-col gap-1 px-2 pt-2 text-secondary">
 			{#each room.rsvps as r (r.userId)}
 				<li>
-					{r.name}{r.userId === room.myRsvp?.userId ? ' (You)' : ''}
+					{r.name}{tags(r.userId)}
 					is {RSVP_LABELS[r.status]}
 					{#if r.outdated}<span class="text-body-sm italic">(before the plan changed)</span>{/if}
 				</li>
 			{/each}
 			{#each unanswered as g (g.userId)}
-				<li>{g.name} <span class="italic">hasn't answered yet</span></li>
+				<li>{g.name}{tags(g.userId)} <span class="italic">hasn't answered yet</span></li>
 			{/each}
 		</ul>
 	{:else}

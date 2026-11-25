@@ -3,7 +3,9 @@
 // before you've joined or signed in: call it again to get fresh details.
 
 import { api, type Participant } from './api.ts';
-import { joinEvent, start, type EventDetails } from './matrix.svelte.ts';
+import { MatrixError } from 'matrix-js-sdk';
+import { getClient, joinEvent, start, type EventDetails } from './matrix.svelte.ts';
+import { session } from './session.svelte.ts';
 
 export interface EventInvitation {
 	roomId: string;
@@ -27,6 +29,36 @@ export async function loadInvite(token: string): Promise<EventInvitation> {
 			? `/api/invites/${encodeURIComponent(token)}/picture?t=${Date.now()}`
 			: null
 	};
+}
+
+/**
+ * Joins the event with the account already signed in on this device, if it may:
+ * the organiser (invited when they created it) and anyone already in it. Returns
+ * false when nobody is signed in or the account isn't let in, so the visitor
+ * should pick their name from the participant list instead.
+ */
+export async function joinAsYourself(roomId: string): Promise<boolean> {
+	if (!session.matrix) return false;
+	try {
+		// Joining a room you're already in just succeeds again.
+		await joinEvent(roomId);
+		return true;
+	} catch (e) {
+		// Not invited: the room is invite-only.
+		if (e instanceof MatrixError && e.errcode === 'M_FORBIDDEN') return false;
+		// No client running, e.g. the saved session was refused.
+		if (!isRunning()) return false;
+		throw e;
+	}
+}
+
+function isRunning(): boolean {
+	try {
+		getClient();
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 /** The names on the participant list of the event an invite link leads to. */

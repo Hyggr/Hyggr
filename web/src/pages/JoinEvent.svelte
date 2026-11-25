@@ -4,7 +4,8 @@
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
 	import type { Participant } from '../lib/api.ts';
-	import { joinAsGuest, loadGuests, loadInvite } from '../lib/invite.svelte.ts';
+	import { eventPath } from '../lib/format.ts';
+	import { joinAsGuest, joinAsYourself, loadGuests, loadInvite } from '../lib/invite.svelte.ts';
 	import { goBack, navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
 
@@ -31,7 +32,13 @@
 		loading = true;
 		failed = false;
 		Promise.all([loadInvite(token), loadGuests(token)])
-			.then(([invite, names]) => {
+			.then(async ([invite, names]) => {
+				// The organiser, and anyone already in the event, don't pick a name:
+				// they go in with their own account, as from the invitation.
+				if (await joinAsYourself(invite.roomId).catch(() => false)) {
+					if (!cancelled) navigate(eventPath(invite.roomId), { replace: true });
+					return;
+				}
 				if (cancelled) return;
 				title = invite.details.title;
 				guests = names;
@@ -52,7 +59,7 @@
 		error = '';
 		try {
 			const roomId = await joinAsGuest(token, guest.userId);
-			navigate(`/event/${encodeURIComponent(roomId)}`, { replace: true });
+			navigate(eventPath(roomId), { replace: true });
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		} finally {

@@ -219,8 +219,10 @@
 		canChangePicture: true,
 		canPin: true,
 		myName: 'You',
+		myUserId: '@you:localhost',
 		inviteLink: 'https://hyggr.example/invitation?token=6f2c9a',
-		// Anna has answered, so only Cleo shows as not answered yet.
+		// Anna, the organiser, has answered, so only Cleo shows as not answered yet.
+		organizer: { name: 'Anna', userId: '@anna:localhost' },
 		guests: [
 			{ name: 'Anna', userId: '@anna:localhost' },
 			{ name: 'Cleo', userId: '@cleo-1a2b:localhost' }
@@ -595,7 +597,7 @@
 			/>
 			<EventRsvps
 				roomId="!sample"
-				room={{ ...sampleRoom, rsvps: [], myRsvp: null, guests: [] }}
+				room={{ ...sampleRoom, rsvps: [], myRsvp: null, guests: [], organizer: null }}
 				reportErrors={ignoreErrors}
 			/>
 		{/snippet}

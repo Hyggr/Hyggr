@@ -103,6 +103,8 @@ export interface EventRoom {
 	canPin: boolean;
 	/** Your name in this event. */
 	myName: string;
+	/** Your user ID. */
+	myUserId: string;
 	/**
 	 * The link others can join the event with, from the Hyggr server. Null until
 	 * you've joined and it has loaded, or if the event has none.
@@ -113,6 +115,8 @@ export interface EventRoom {
 	 * the Hyggr server. Empty until you've joined and it has loaded.
 	 */
 	guests: Participant[];
+	/** The organiser who created the event: always a participant, though never on the list. */
+	organizer: Participant | null;
 }
 
 /**
@@ -135,8 +139,10 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		canChangePicture: false,
 		canPin: false,
 		myName: '',
+		myUserId: '',
 		inviteLink: null,
-		guests: []
+		guests: [],
+		organizer: null
 	});
 
 	let client: MatrixClient;
@@ -199,6 +205,13 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
 		state.picture = room.getMxcAvatarUrl();
 		state.myName = room.getMember(me)?.name ?? matrix.displayName;
+		state.myUserId = me;
+		state.organizer = details.organizer
+			? {
+					userId: details.organizer,
+					name: room.getMember(details.organizer)?.name ?? details.organizer
+				}
+			: null;
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
