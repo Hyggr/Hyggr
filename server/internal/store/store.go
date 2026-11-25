@@ -1,4 +1,4 @@
-// Package store persists invite links and recovery references in Hyggr's
+// Package store persists invite links, guest logins and recovery references in Hyggr's
 // PostgreSQL database. Matrix owns accounts, rooms and organiser permissions.
 package store
 
@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
@@ -21,6 +22,9 @@ import (
 
 // ErrNotFound means a token is unknown or, for invites, revoked.
 var ErrNotFound = errors.New("token not found")
+
+// ErrExists means a row with the same key is already stored.
+var ErrExists = errors.New("already exists")
 
 //go:embed migrations/*.sql
 var migrations embed.FS
@@ -175,6 +179,40 @@ func (s *Store) RevokeInvites(
 	)
 	if err != nil {
 		return fmt.Errorf("revoke invites: %w", err)
+	}
+
+	return nil
+}
+
+// Guest is a guest account made for one name on an event's participant list.
+type Guest struct {
+	RoomID      string
+	Name        string
+	UserID      string
+	AccessToken string
+	DeviceID    string
+}
+
+// SaveGuest stores a guest account's login. A name already on the room's list,
+// or an account already saved, gives ErrExists. The caller must check that the
+// caller is an organiser of the room first.
+func (s *Store) SaveGuest(ctx context.Context, g Guest) error {
+	_, err := s.db.ExecContext(
+		ctx,
+		`INSERT INTO guests (room_id, name, matrix_user_id, access_token, device_id)
+		 VALUES ($1, $2, $3, $4, $5)`,
+		g.RoomID,
+		g.Name,
+		g.UserID,
+		g.AccessToken,
+		g.DeviceID,
+	)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
+		return ErrExists
+	}
+	if err != nil {
+		return fmt.Errorf("save guest: %w", err)
 	}
 
 	return nil

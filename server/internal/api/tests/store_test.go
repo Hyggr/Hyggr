@@ -11,6 +11,7 @@ import (
 type memStore struct {
 	mu      sync.Mutex
 	invites map[string]string // token → room ID
+	guests  []store.Guest
 }
 
 func newMemStore() *memStore {
@@ -44,4 +45,16 @@ func (m *memStore) LookupInvite(_ context.Context, token string) (string, error)
 		return "", store.ErrNotFound
 	}
 	return roomID, nil
+}
+
+func (m *memStore) SaveGuest(_ context.Context, g store.Guest) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, other := range m.guests {
+		if (other.RoomID == g.RoomID && other.Name == g.Name) || other.UserID == g.UserID {
+			return store.ErrExists
+		}
+	}
+	m.guests = append(m.guests, g)
+	return nil
 }

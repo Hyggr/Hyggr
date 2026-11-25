@@ -242,6 +242,11 @@ func (s *Synapse) createRoom(w http.ResponseWriter, r *http.Request, userID stri
 			s.state[id][typ+"\x00"+key] = e["content"]
 		}
 	}
+	// Synapse merges the override into the preset's power levels; the
+	// override alone is enough for the tests.
+	if pl, ok := body["power_level_content_override"]; ok {
+		s.state[id]["m.room.power_levels\x00"] = pl
+	}
 	write(w, 200, map[string]string{"room_id": id})
 }
 

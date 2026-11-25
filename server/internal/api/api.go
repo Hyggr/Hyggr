@@ -9,6 +9,7 @@ import (
 
 	"github.com/Hyggr/Hyggr/server/internal/config"
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
+	"github.com/Hyggr/Hyggr/server/internal/store"
 )
 
 // Store is what the API keeps in Hyggr's database. *store.Store implements it;
@@ -17,6 +18,7 @@ type Store interface {
 	CreateInvite(ctx context.Context, roomID, token string) error
 	LookupInvite(ctx context.Context, token string) (string, error)
 	RoomInvite(ctx context.Context, roomID string) (string, error)
+	SaveGuest(ctx context.Context, g store.Guest) error
 }
 
 type Server struct {
@@ -41,6 +43,7 @@ func New(cfg config.Config, db Store, bot *matrix.Bot) *Server {
 	s.registerUserRoutes()
 	s.registerEventRoutes()
 	s.registerInviteRoutes()
+	s.registerGuestRoutes()
 	return s
 }
 

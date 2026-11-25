@@ -2,6 +2,7 @@
 // messages and who's coming, kept up to date as the Matrix client syncs.
 
 import {
+	createClient,
 	ClientEvent,
 	Direction,
 	EventStatus,
@@ -16,12 +17,13 @@ import {
 	type Room
 } from 'matrix-js-sdk';
 import type { RSVPStatus } from '../components/RSVPBadge.svelte';
-import { api } from './api.ts';
+import { api, type GuestAccount } from './api.ts';
 import { isPollStart, toPoll, watchPolls, type PollInfo } from './polls.ts';
 import {
 	eventDetails,
 	getClient,
 	HYGGR_EVENT,
+	homeserverUrl,
 	matrix,
 	type EventDetails
 } from './matrix.svelte.ts';
@@ -421,6 +423,41 @@ export async function setMyName(name: string): Promise<void> {
 	if (trimmed.length > 80) throw new Error('Your name is too long.');
 	await getClient().setDisplayName(trimmed);
 	matrix.displayName = trimmed;
+}
+
+/**
+ * Makes a Matrix guest account for one name on the event's participant list and
+ * saves its login on the Hyggr server, so whoever picks that name from the
+ * invite link can sign in as it on any device. Only organisers should call it.
+ */
+export async function createGuest(roomId: string, name: string): Promise<GuestAccount> {
+	const trimmed = name.trim();
+	if (!trimmed) throw new Error("A participant's name can't be empty.");
+	if (trimmed.length > 80) throw new Error("That participant's name is too long.");
+	const organizerToken = getClient().getAccessToken();
+	if (!organizerToken) throw new Error('Sign in to add participants.');
+
+	// Guests sign up without a username or password. A separate client is used
+	// so the organiser stays signed in.
+	const res = await createClient({ baseUrl: homeserverUrl }).registerGuest();
+	if (!res.access_token || !res.device_id) throw new Error("Couldn't make a guest account.");
+	const guest = createClient({
+		baseUrl: homeserverUrl,
+		userId: res.user_id,
+		accessToken: res.access_token,
+		deviceId: res.device_id
+	});
+	guest.setGuest(true);
+	await guest.setDisplayName(trimmed);
+
+	const account: GuestAccount = {
+		name: trimmed,
+		userId: res.user_id,
+		accessToken: res.access_token,
+		deviceId: res.device_id
+	};
+	await api.saveGuest(roomId, account, organizerToken);
+	return account;
 }
 
 // Synapse only serves media to signed-in users, which an <img> can't be, so

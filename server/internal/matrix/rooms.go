@@ -108,6 +108,23 @@ func (b *Bot) MemberName(ctx context.Context, roomID, userID string) (string, er
 	return m.DisplayName, err
 }
 
+// PowerLevel is userID's power level in a room, from its m.room.power_levels.
+// It doesn't know about room version 12's creators, who are above every level,
+// but in event rooms the only creator is the bot.
+func (b *Bot) PowerLevel(ctx context.Context, roomID, userID string) (int, error) {
+	var pl struct {
+		Users        map[string]int `json:"users"`
+		UsersDefault int            `json:"users_default"`
+	}
+	if err := b.RoomState(ctx, roomID, "m.room.power_levels", "", &pl); err != nil {
+		return 0, err
+	}
+	if level, ok := pl.Users[userID]; ok {
+		return level, nil
+	}
+	return pl.UsersDefault, nil
+}
+
 // RoomPicture is the room's picture (its avatar) as an mxc:// URL, or "" if it
 // has none.
 func (b *Bot) RoomPicture(ctx context.Context, roomID string) (string, error) {

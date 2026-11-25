@@ -58,7 +58,7 @@ export const matrix = $state<{
 
 // Synapse is reached through the address the page came from: Vite forwards
 // /_matrix in development, Caddy in production.
-const homeserverUrl = window.location.origin;
+export const homeserverUrl = window.location.origin;
 
 let client: MatrixClient | null = null;
 

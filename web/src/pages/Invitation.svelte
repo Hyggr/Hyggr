@@ -37,7 +37,7 @@
 </script>
 
 <div class="flex flex-col items-center">
-	<div class="flex w-full max-w-200 flex-col items-center pt-5 gap-4 px-4">
+	<div class="flex w-full max-w-200 flex-col items-center gap-4 px-4 pt-5">
 		{#if loading}
 			<p class="rounded-md bg-surface p-4 text-secondary">Loading the invitation…</p>
 		{:else if !event}

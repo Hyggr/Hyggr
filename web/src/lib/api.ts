@@ -70,6 +70,15 @@ export interface CreatedUser {
 	deviceId: string;
 }
 
+/** A participant's guest account, which the organiser made for a name on the list. */
+export interface GuestAccount {
+	/** The participant's name, as the organiser wrote it. */
+	name: string;
+	userId: string;
+	accessToken: string;
+	deviceId: string;
+}
+
 export interface Event {
 	title: string;
 	description?: string;
@@ -93,5 +102,11 @@ export const api = {
 	lookupInvite: (token: string) => get<Invite>(`/invites/${encodeURIComponent(token)}`),
 	/** Gets an event's invite link from the server. Only people in the event's room may. */
 	roomInvite: (roomId: string, accessToken: string) =>
-		get<RoomInvite>(`/events/${encodeURIComponent(roomId)}/invite`, accessToken)
+		get<RoomInvite>(`/events/${encodeURIComponent(roomId)}/invite`, accessToken),
+	/**
+	 * Saves a participant's guest account for an event, so whoever picks that
+	 * name from the invite link can sign in as it. accessToken is the organiser's.
+	 */
+	saveGuest: (roomId: string, guest: GuestAccount, accessToken: string) =>
+		post<unknown>(`/events/${encodeURIComponent(roomId)}/guests`, guest, accessToken)
 };
