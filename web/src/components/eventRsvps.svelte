@@ -1,5 +1,6 @@
 <script lang="ts">
 	import {
+		ANSWERS,
 		answer,
 		createGuest,
 		type Answer,
@@ -28,6 +29,12 @@
 		[...(room.organizer ? [room.organizer] : []), ...room.guests].filter(
 			(p) => !room.rsvps.some((r) => r.userId === p.userId)
 		)
+	);
+
+	const counts = $derived(
+		Object.fromEntries(
+			ANSWERS.map((a) => [a, room.rsvps.filter((r) => r.status === a).length])
+		) as Record<Answer, number>
 	);
 
 	/** " (organiser)", " (You)", both or nothing, after a participant's name. */
@@ -62,26 +69,11 @@
 </script>
 
 <div class="flex flex-col gap-3 rounded-md border border-default bg-subtle p-2">
-	{#if room.rsvps.length || unanswered.length}
-		<ul class="flex flex-col gap-1 px-2 pt-2 text-secondary">
-			{#each room.rsvps as r (r.userId)}
-				<li>
-					{r.name}{tags(r.userId)}
-					is {RSVP_LABELS[r.status]}
-					{#if r.outdated}<span class="text-body-sm italic">(before the plan changed)</span>{/if}
-				</li>
-			{/each}
-			{#each unanswered as g (g.userId)}
-				<li>{g.name}{tags(g.userId)} <span class="italic">hasn't answered yet</span></li>
-			{/each}
-		</ul>
-	{:else}
-		<p class="px-2 pt-2 text-secondary">Nobody has answered yet.</p>
-	{/if}
-	{#if room.canEdit}
-		<div class="px-2">
+	<div class="flex flex-col items-start gap-1 px-2">
+		<h2 class="text-h3">Guest list ({room.rsvps.length + unanswered.length})</h2>
+		{#if room.canEdit}
 			{#if adding}
-				<form onsubmit={add} class="flex flex-col gap-2">
+				<form onsubmit={add} class="flex w-full flex-col gap-2">
 					<InputField
 						label="Participant's name"
 						bind:value={newName}
@@ -110,7 +102,23 @@
 			{:else}
 				<Button variant="link" name="+ Add participant" onClick={() => (adding = true)} />
 			{/if}
-		</div>
+		{/if}
+	</div>
+	{#if room.rsvps.length || unanswered.length}
+		<ul class="flex flex-col gap-1 px-2 text-secondary">
+			{#each room.rsvps as r (r.userId)}
+				<li>
+					{r.name}{tags(r.userId)}
+					is {RSVP_LABELS[r.status]}
+					{#if r.outdated}<span class="text-body-sm italic">(before the plan changed)</span>{/if}
+				</li>
+			{/each}
+			{#each unanswered as g (g.userId)}
+				<li>{g.name}{tags(g.userId)} <span class="italic">hasn't answered yet</span></li>
+			{/each}
+		</ul>
+	{:else}
+		<p class="px-2 text-secondary">Nobody has answered yet.</p>
 	{/if}
-	<RsvpPicker selected={room.myRsvp?.status ?? null} onChoose={choose} disabled={busy} />
+	<RsvpPicker selected={room.myRsvp?.status ?? null} onChoose={choose} disabled={busy} {counts} />
 </div>
