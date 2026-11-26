@@ -22,25 +22,29 @@
 	}
 </script>
 
-<div class="flex items-end gap-2">
+<!-- The field's label is only for screen readers. gap-1 is about one space. -->
+<div class="flex items-center gap-1">
+	<Button
+		variant="link"
+		onClick={copy}
+		ariaLabel={copied ? 'Invite link copied' : 'Copy invite link'}
+		class="shrink-0"
+	>
+		{#if copied}
+			<Check class="-mr-1 -ml-0.5 h-4 w-4" /> Copied:
+		{:else}
+			<!-- The icon has empty space on its left: pulled in, it lines up with "+ Add participant".
+			     -mr-1 halves the button's gap between icon and text. -->
+			<Copy class="-mr-1 -ml-0.5 h-4 w-4" /> Copy invite link:
+		{/if}
+	</Button>
 	<InputField
 		label="Invite link"
-		bold
+		hideLabel
+		borderless
 		readonly
 		value={link}
 		onfocus={(e) => e.currentTarget.select()}
 		class="min-w-0 flex-1"
 	/>
-	<Button
-		variant="secondary"
-		onClick={copy}
-		ariaLabel={copied ? 'Invite link copied' : 'Copy invite link'}
-		class="shrink-0 py-2.5"
-	>
-		{#if copied}
-			<Check class="h-5 w-5 text-going" /> Copied
-		{:else}
-			<Copy class="h-5 w-5" /> Copy
-		{/if}
-	</Button>
 </div>

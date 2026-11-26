@@ -57,7 +57,7 @@
 
 		<div class="flex flex-col items-center">
 			<Button name="Register" onClick={register} disabled={registering} />
-			<button onclick={() => navigate('/')}>Have an account?</button>
+			<Button variant="link" name="Have an account?" onClick={() => navigate('/')} class="mt-3" />
 		</div>
 	</div>
 </div>

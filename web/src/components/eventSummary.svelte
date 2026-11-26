@@ -13,14 +13,12 @@
 	import EditEvent from './editEvent.svelte';
 	import EventPicture from './eventPicture.svelte';
 	import EventRsvps from './eventRsvps.svelte';
-	import InviteLink from './inviteLink.svelte';
 	import RSVPBadge from './RSVPBadge.svelte';
 	import Title from './title.svelte';
-	import YourName from './yourName.svelte';
 
 	/**
 	 * The top of the event page: title, date, place and your answer. Tap it to see
-	 * the picture, who's coming, the description, your name and the invite link.
+	 * who's coming (with the invite link) and the description.
 	 * Those who can edit the event get a button for it there too.
 	 */
 	let {
@@ -51,16 +49,8 @@
 	}
 </script>
 
-<section
-	class={'flex shrink-0 flex-col gap-2 rounded-md bg-surface ' +
-		// Expanded, it keeps its full height and pushes the chat down: the page scrolls.
-		(expanded ? 'px-3 pb-3' : 'p-3')}
->
-	{#if expanded}
-		<div class="-mx-3 mb-1">
-			<EventPicture {roomId} mxc={room.picture} canChange={false} {reportErrors} />
-		</div>
-	{/if}
+<!-- Expanded, it keeps its full height and pushes the chat down: the page scrolls. -->
+<section class="flex shrink-0 flex-col gap-2 rounded-md bg-surface p-3">
 	<div class="-mb-2 flex items-center justify-between">
 		{@render back()}
 		<Button
@@ -94,31 +84,27 @@
 			</Button>
 		{/if}
 	</div>
-	<button
-		onclick={() => (expanded = !expanded)}
-		aria-expanded={expanded}
-		tabindex="-1"
-		class="flex flex-col gap-2 text-left"
-	>
-		<span class="flex items-center gap-2 text-body-lg text-secondary">
-			<Clock class="h-5 w-5 shrink-0 text-primary" />
-			{formatDate(details.date)}
-		</span>
-	</button>
-	<div class="flex items-center justify-between gap-2">
-		<span class="flex items-center gap-2 text-body-lg text-secondary">
-			<Location class="h-5 w-5 shrink-0 text-primary" />
-			{details.location || 'Place not decided yet'}
-		</span>
-		{#if room.membership === 'join' && !expanded}
-			<button onclick={() => (expanded = true)} aria-label="Change your answer">
-				{#if room.myRsvp}
-					<RSVPBadge status={room.myRsvp.status} />
-				{:else}
-					<span class="rounded-full border border-default px-4 text-label-sm"> Answer </span>
-				{/if}
-			</button>
+	<div class="flex items-center gap-3">
+		{#if room.picture}
+			<EventPicture mxc={room.picture} canChange={false} size="square" {reportErrors} />
 		{/if}
+		<div class="flex min-w-0 flex-col gap-2">
+			<button
+				onclick={() => (expanded = !expanded)}
+				aria-expanded={expanded}
+				tabindex="-1"
+				class="flex flex-col gap-2 text-left"
+			>
+				<span class="flex items-center gap-2 text-body-lg text-secondary">
+					<Clock class="h-5 w-5 shrink-0 text-primary" />
+					{formatDate(details.date)}
+				</span>
+			</button>
+			<span class="flex items-center gap-2 text-body-lg text-secondary">
+				<Location class="h-5 w-5 shrink-0 text-primary" />
+				{details.location || 'Place not decided yet'}
+			</span>
+		</div>
 	</div>
 
 	{#if room.membership === 'invite'}
@@ -126,22 +112,27 @@
 			<Button name="Join event" onClick={join} disabled={joining} />
 		</div>
 	{:else if expanded}
+		{#if details.description}
+			<p class="pt-2 whitespace-pre-line">{details.description}</p>
+		{/if}
 		<div class="mt-2">
 			<EventRsvps {roomId} {room} {reportErrors} />
 		</div>
-		{#if details.description}
-			<p class="px-4 pt-2 whitespace-pre-line">{details.description}</p>
-		{/if}
-		<div class="px-2 pt-2">
-			<YourName myName={room.myName} {reportErrors} />
+	{:else if room.membership === 'join' || going}
+		<div class="flex items-center gap-2">
+			{#if room.membership === 'join'}
+				<button onclick={() => (expanded = true)} aria-label="Change your answer">
+					{#if room.myRsvp}
+						<RSVPBadge status={room.myRsvp.status} />
+					{:else}
+						<span class="rounded-full border border-default px-4 text-label-sm"> Answer </span>
+					{/if}
+				</button>
+			{/if}
+			{#if going}
+				<p class="text-body-sm text-secondary">{going} going</p>
+			{/if}
 		</div>
-		{#if room.inviteLink}
-			<div class="px-2 pt-2">
-				<InviteLink link={room.inviteLink} {reportErrors} />
-			</div>
-		{/if}
-	{:else if going}
-		<p class="text-body-sm text-secondary">{going} going</p>
 	{/if}
 </section>
 
@@ -153,6 +144,8 @@
 		picture={room.canChangePicture ? picture : undefined}
 	/>
 	{#snippet picture()}
-		<EventPicture {roomId} mxc={room.picture} canChange {reportErrors} />
+		<div class="flex justify-center">
+			<EventPicture {roomId} mxc={room.picture} canChange size="small" {reportErrors} />
+		</div>
 	{/snippet}
 {/if}
