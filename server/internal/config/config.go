@@ -10,7 +10,6 @@ import (
 type Event struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
-	DisplayName string `json:"displayName"`
 }
 
 type Config struct {

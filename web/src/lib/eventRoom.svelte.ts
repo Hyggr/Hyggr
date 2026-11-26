@@ -16,7 +16,7 @@ import {
 	type Room
 } from 'matrix-js-sdk';
 import type { RSVPStatus } from '../components/RSVPBadge.svelte';
-import { api } from './api.ts';
+import { api, type Participant } from './api.ts';
 import { isPollStart, toPoll, watchPolls, type PollInfo } from './polls.ts';
 import {
 	eventDetails,
@@ -103,11 +103,20 @@ export interface EventRoom {
 	canPin: boolean;
 	/** Your name in this event. */
 	myName: string;
+	/** Your user ID. */
+	myUserId: string;
 	/**
 	 * The link others can join the event with, from the Hyggr server. Null until
 	 * you've joined and it has loaded, or if the event has none.
 	 */
 	inviteLink: string | null;
+	/**
+	 * The names the organisers put on the participant list, oldest first, from
+	 * the Hyggr server. Empty until you've joined and it has loaded.
+	 */
+	guests: Participant[];
+	/** The organiser who created the event: always a participant, though never on the list. */
+	organizer: Participant | null;
 }
 
 /**
@@ -130,7 +139,10 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		canChangePicture: false,
 		canPin: false,
 		myName: '',
-		inviteLink: null
+		myUserId: '',
+		inviteLink: null,
+		guests: [],
+		organizer: null
 	});
 
 	let client: MatrixClient;
@@ -140,12 +152,12 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		return { room: state, close: () => {} };
 	}
 
-	// The invite link is asked for once, after you've joined: the server only
-	// gives it to people in the room.
-	let inviteRequested = false;
+	// The invite link and the participant list are asked for once, after
+	// you've joined: the server only gives them to people in the room.
+	let serverRequested = false;
 	let closed = false;
-	function fetchInviteLink() {
-		inviteRequested = true;
+	function fetchFromServer() {
+		serverRequested = true;
 		const token = client.getAccessToken();
 		if (!token) return;
 		api
@@ -156,6 +168,17 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 			.catch(() => {
 				// No link for this event, or the server couldn't be reached: the
 				// page just doesn't show one.
+			});
+		api
+			.listGuests(roomId, token)
+			.then((res) => {
+				if (closed) return;
+				// Keep names added on this page while the list was loading.
+				const added = state.guests.filter((g) => !res.guests.some((r) => r.userId === g.userId));
+				state.guests = [...res.guests, ...added];
+			})
+			.catch(() => {
+				// The server couldn't be reached: only people who answered are shown.
 			});
 	}
 
@@ -182,10 +205,17 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
 		state.picture = room.getMxcAvatarUrl();
 		state.myName = room.getMember(me)?.name ?? matrix.displayName;
+		state.myUserId = me;
+		state.organizer = details.organizer
+			? {
+					userId: details.organizer,
+					name: room.getMember(details.organizer)?.name ?? details.organizer
+				}
+			: null;
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
-		if (!inviteRequested) fetchInviteLink();
+		if (!serverRequested) fetchFromServer();
 		polls.watch(room);
 		const ids = pinnedIds(room);
 		state.messages = room
@@ -421,6 +451,25 @@ export async function setMyName(name: string): Promise<void> {
 	if (trimmed.length > 80) throw new Error('Your name is too long.');
 	await getClient().setDisplayName(trimmed);
 	matrix.displayName = trimmed;
+}
+
+/**
+ * Puts a name on the event's participant list. The Hyggr server makes its
+ * account, so whoever picks the name from the invite link can sign in as it on
+ * any device. The name is added to room.guests. Only organisers may: the server
+ * refuses anyone else.
+ */
+export async function createGuest(room: EventRoom, roomId: string, name: string): Promise<void> {
+	const trimmed = name.trim();
+	if (!trimmed) throw new Error("A participant's name can't be empty.");
+	if (trimmed.length > 80) throw new Error("That participant's name is too long.");
+	if (room.guests.some((g) => g.name.toLowerCase() === trimmed.toLowerCase())) {
+		throw new Error(`${trimmed} is already on the list.`);
+	}
+	const token = getClient().getAccessToken();
+	if (!token) throw new Error('Sign in to add participants.');
+	const added = await api.addGuest(roomId, trimmed, token);
+	room.guests = [...room.guests, added];
 }
 
 // Synapse only serves media to signed-in users, which an <img> can't be, so

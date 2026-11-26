@@ -9,6 +9,7 @@
 	import SpinWheel from '../components/spinWheel.svelte';
 	import Poll from '../components/poll.svelte';
 	import { matrix } from '../lib/matrix.svelte.ts';
+	import { session } from '../lib/session.svelte.ts';
 	// $state makes these reactive: the page updates when they change.
 	let config = $state<InstanceConfig | null>(null);
 	let error = $state('');
@@ -41,13 +42,19 @@
 		<EventList title="Invited to events" events={matrix.invites} />
 		<EventList title="Past events" events={past} />
 
-		<!--add color to button-->
-		<Button
-			name="Create event"
-			symbol="../static/Vector.svg"
-			ariaLabel="Create event"
-			onClick={() => navigate('/create-event')}
-		/>
+		{#if session.matrix?.hasPassword}
+			<!--add color to button-->
+			<Button
+				name="Create event"
+				symbol="../static/Vector.svg"
+				ariaLabel="Create event"
+				onClick={() => navigate('/create-event')}
+			/>
+		{:else}
+			<p class="text-center text-body-sm text-secondary">
+				You joined as a guest, so you can't create events. Sign up to organise your own.
+			</p>
+		{/if}
 	</div>
 
 	<!-- Dev box for checking server -->

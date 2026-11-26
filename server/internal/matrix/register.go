@@ -5,7 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1"
-	"encoding/base64"
+	"crypto/sha256"
 	"encoding/hex"
 	"strings"
 )
@@ -64,15 +64,17 @@ func registrationMAC(secret, nonce, username, password string, admin bool) strin
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// RegisterGuest creates a name-only account for someone without a Matrix
-// account: a readable user ID made from the name plus a random suffix
-// ("Søren" becomes @soren-3f9a:server), and a random password they never see.
-func (c *Client) RegisterGuest(ctx context.Context, displayName string) (Session, error) {
+// RegisterGuest creates the account for a name on an event's participant
+// list: a readable user ID made from the name plus a random suffix ("Søren"
+// becomes @soeren-3f9a:server). Its password is derived from the shared secret
+// (guestPassword), so nothing has to be stored to log in as it later, with
+// LoginGuest. It returns the new user ID; the registration's own login is
+// dropped.
+func (c *Client) RegisterGuest(ctx context.Context, displayName string) (userID string, err error) {
 	base := Slugify(displayName)
 	if base == "" {
 		base = "guest"
 	}
-	password := randomString(24)
 	for attempt := 0; ; attempt++ {
 		// A short suffix first, a longer one if short ones keep colliding.
 		suffixBytes := 2
@@ -80,11 +82,42 @@ func (c *Client) RegisterGuest(ctx context.Context, displayName string) (Session
 			suffixBytes = 4
 		}
 		username := base + "-" + hex.EncodeToString(randomBytes(suffixBytes))
-		s, err := c.Register(ctx, username, password, displayName, false)
-		if err == nil || !HasCode(err, "M_USER_IN_USE") || attempt >= 5 {
-			return s, err
+		s, err := c.Register(ctx, username, guestPassword(c.sharedSecret, username), displayName, false)
+		if err == nil {
+			_ = c.do(ctx, "POST", "/_matrix/client/v3/logout", s.AccessToken, struct{}{}, nil)
+			return s.UserID, nil
+		}
+		if !HasCode(err, "M_USER_IN_USE") || attempt >= 5 {
+			return "", err
 		}
 	}
+}
+
+// LoginGuest logs in to an account RegisterGuest made, on a new device each
+// time, so every phone or laptop that picks the name has its own login and
+// encryption keys.
+func (c *Client) LoginGuest(ctx context.Context, userID string) (Session, error) {
+	username, _, _ := strings.Cut(strings.TrimPrefix(userID, "@"), ":")
+	var res struct {
+		UserID      string `json:"user_id"`
+		AccessToken string `json:"access_token"`
+		DeviceID    string `json:"device_id"`
+	}
+	err := c.do(ctx, "POST", "/_matrix/client/v3/login", "", map[string]any{
+		"type":                        "m.login.password",
+		"identifier":                  map[string]string{"type": "m.id.user", "user": username},
+		"password":                    guestPassword(c.sharedSecret, username),
+		"initial_device_display_name": "Hyggr web",
+	}, &res)
+	return Session{UserID: res.UserID, AccessToken: res.AccessToken, DeviceID: res.DeviceID}, err
+}
+
+// guestPassword is a guest account's password, derived from the shared secret
+// like the bot's. Changing the secret locks every guest out.
+func guestPassword(secret, username string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte("guest password\x00" + username))
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // danish spells out letters that don't fit in a Matrix user ID, so
@@ -125,8 +158,4 @@ func randomBytes(n int) []byte {
 	b := make([]byte, n)
 	rand.Read(b) // never fails, see crypto/rand
 	return b
-}
-
-func randomString(n int) string {
-	return base64.RawURLEncoding.EncodeToString(randomBytes(n))
 }
