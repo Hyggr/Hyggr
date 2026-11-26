@@ -18,6 +18,7 @@ import {
 import type { RSVPStatus } from '../components/RSVPBadge.svelte';
 import { api, type Participant } from './api.ts';
 import { isPollStart, toPoll, watchPolls, type PollInfo } from './polls.ts';
+import { watchRelated, type RelatedEvent } from './relations.ts';
 import {
 	eventDetails,
 	getClient,
@@ -28,15 +29,6 @@ import {
 
 /** The state event holding one person's answer. Its state key is their user ID. */
 export const HYGGR_RSVP = 'hyggr.rsvp';
-
-/** The state event listing the plugins turned on for the event (web/src/plugins). */
-export const HYGGR_PLUGINS = 'hyggr.plugins';
-
-/** The content of a "hyggr.plugins" state event. */
-export interface PluginsContent {
-	/** Plugin IDs, e.g. ["wheel"]. */
-	enabled: string[];
-}
 
 /** Answers someone can give before the event. */
 export type Answer = Extract<RSVPStatus, 'going' | 'maybe' | 'cant-go'>;
@@ -53,7 +45,6 @@ declare module 'matrix-js-sdk' {
 	interface StateEvents {
 		[HYGGR_RSVP]: RsvpContent;
 		[HYGGR_EVENT]: EventDetails;
-		[HYGGR_PLUGINS]: PluginsContent;
 	}
 }
 
@@ -79,7 +70,15 @@ export interface ChatMessage {
 	 * Set for Hyggr's own kinds of messages (msgtype "hyggr.*"), which plugins
 	 * show (web/src/plugins). body is then the plain-text fallback.
 	 */
-	custom?: { msgtype: string; content: Record<string, unknown> };
+	custom?: {
+		msgtype: string;
+		content: Record<string, unknown>;
+		/**
+		 * Its follow-ups (events of type "<msgtype>.*" referring to it), oldest
+		 * first. Empty until it's on the server. See lib/relations.ts.
+		 */
+		related: RelatedEvent[];
+	};
 }
 
 export interface Rsvp {
@@ -121,10 +120,6 @@ export interface EventRoom {
 	canChangePicture: boolean;
 	/** Whether you may pin and unpin messages. */
 	canPin: boolean;
-	/** IDs of the plugins turned on for the event, including ones this app doesn't know. */
-	plugins: string[];
-	/** Whether you may turn plugins on and off (organisers). */
-	canChoosePlugins: boolean;
 	/** Your name in this event. */
 	myName: string;
 	/** Your user ID. */
@@ -146,8 +141,13 @@ export interface EventRoom {
 /**
  * Follows the room with this ID. Returns the reactive state and a function
  * that stops following it. Call it again after the client (re)starts.
+ * `followUpMsgtypes`: the msgtypes of plugin messages that can have follow-ups;
+ * only theirs are fetched from the server.
  */
-export function openEventRoom(roomId: string): { room: EventRoom; close: () => void } {
+export function openEventRoom(
+	roomId: string,
+	followUpMsgtypes: string[] = []
+): { room: EventRoom; close: () => void } {
 	const state = $state<EventRoom>({
 		status: 'loading',
 		membership: null,
@@ -162,8 +162,6 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		picture: null,
 		canChangePicture: false,
 		canPin: false,
-		plugins: [],
-		canChoosePlugins: false,
 		myName: '',
 		myUserId: '',
 		inviteLink: null,
@@ -212,6 +210,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 	const fetchedPins = new Map<string, PinnedMessage | null>();
 
 	const polls = watchPolls(() => update());
+	const related = watchRelated(() => update());
 
 	const update = () => {
 		const room = client.getRoom(roomId);
@@ -229,10 +228,6 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		state.canEdit = room.currentState.maySendStateEvent('hyggr.event', me);
 		state.canChangePicture = room.currentState.maySendStateEvent(EventType.RoomAvatar, me);
 		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
-		state.plugins = toIds(
-			room.currentState.getStateEvents(HYGGR_PLUGINS, '')?.getContent().enabled
-		);
-		state.canChoosePlugins = room.currentState.maySendStateEvent(HYGGR_PLUGINS, me);
 		state.picture = room.getMxcAvatarUrl();
 		state.myName = room.getMember(me)?.name ?? matrix.displayName;
 		state.myUserId = me;
@@ -248,15 +243,24 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		if (!serverRequested) fetchFromServer();
 		polls.watch(room);
 		const ids = pinnedIds(room);
-		state.messages = room
-			.getLiveTimeline()
-			.getEvents()
+		const events = room.getLiveTimeline().getEvents();
+		// Where each event is in the chat, for ordering plugin follow-ups.
+		const order = new Map(events.map((ev, i) => [ev.getId() ?? '', i]));
+		state.messages = events
 			.map((ev) => toMessage(client, ev))
 			.filter((m) => m !== null)
 			.map((m) => ({
 				...m,
 				pinned: ids.includes(m.id),
-				poll: m.poll && polls.withVotes(room, m.id, m.poll, m.own)
+				poll: m.poll && polls.withVotes(room, m.id, m.poll, m.own),
+				custom: m.custom && {
+					...m.custom,
+					// Only messages on the server can have follow-ups.
+					related:
+						m.state === 'sent' && followUpMsgtypes.includes(m.custom.msgtype)
+							? related.get(room, m.id, m.custom.msgtype, order)
+							: []
+				}
 			}));
 		state.hasOlder = room.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
 		state.pinned = pinned(room, ids);
@@ -331,6 +335,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 			client.off(ClientEvent.Sync, update);
 			client.off(MatrixEventEvent.Decrypted, onDecrypted);
 			polls.close();
+			related.close();
 		}
 	};
 }
@@ -350,7 +355,7 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 		if (typeof content.body !== 'string') return null;
 		body = content.msgtype === MsgType.Emote ? `* ${content.body}` : content.body;
 		if (typeof content.msgtype === 'string' && content.msgtype.startsWith('hyggr.')) {
-			custom = { msgtype: content.msgtype, content };
+			custom = { msgtype: content.msgtype, content, related: [] };
 		}
 	} else if (type === EventType.RoomMessageEncrypted || ev.isDecryptionFailure()) {
 		// Not decrypted (yet). A failure usually means this device never got the
@@ -427,14 +432,6 @@ export async function resendMessage(roomId: string, id: string): Promise<void> {
 		.find((e) => e.getId() === id || e.getTxnId() === id);
 	const room = client.getRoom(roomId);
 	if (ev && room) await client.resendEvent(ev, room);
-}
-
-/**
- * Sets which plugins are turned on. Only organisers may. Turning one off only
- * hides it: its data stays in the room.
- */
-export async function setPlugins(roomId: string, enabled: string[]): Promise<void> {
-	await getClient().sendStateEvent(roomId, HYGGR_PLUGINS, { enabled }, '');
 }
 
 /** Sets your answer for the event's current version. */

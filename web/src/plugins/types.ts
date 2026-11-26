@@ -1,6 +1,12 @@
 // The interface every built-in plugin implements. A plugin is a kind of chat
-// message an event can turn on (hyggr.plugins state event), like a wheel to
-// spin. See registry.ts for the list.
+// message, like a wheel to spin, offered in every event's + menu. See
+// registry.ts for the list.
+//
+// People can respond to a plugin's message with follow-up events, e.g.
+// claiming an item on a bring-list (set followUps): MessageProps.send sends one, and
+// message.custom.related lists them (lib/relations.ts). Anyone can send any
+// event, so a plugin works out its state from the whole list, by rules that
+// give the same result on every phone (e.g. "the first claim wins").
 
 import type Plus from '@iconify-svelte/akar-icons/plus';
 import type { Component } from 'svelte';
@@ -21,8 +27,13 @@ export interface MessageProps {
 	roomId: string;
 	message: ChatMessage;
 	reportErrors: ReportErrors;
-	/** False when the plugin is turned off: show the message, but don't take part. */
-	active: boolean;
+	/**
+	 * Sends a follow-up to this message. Its type must be the plugin's msgtype
+	 * and an action, e.g. "hyggr.bringlist.claim". Not given while the message
+	 * isn't on the server yet. Errors are shown on the
+	 * event page, and the promise then rejects.
+	 */
+	send?: (type: string, content: Record<string, unknown>) => Promise<void>;
 	/**
 	 * Whether it arrived while the chat was open, rather than being there
 	 * already or loaded from older messages. E.g. a wheel spins only then.
@@ -31,12 +42,10 @@ export interface MessageProps {
 }
 
 export interface Plugin {
-	/** e.g. "wheel". Also the start of its event types: hyggr.wheel, hyggr.wheel.* */
+	/** e.g. "wheel". Also the start of its event types: hyggr.wheel, and hyggr.wheel.* for follow-ups. */
 	id: string;
-	/** Shown in the toggles and the + menu, e.g. "Spin the wheel". */
+	/** Shown in the + menu, e.g. "Spin the wheel". */
 	name: string;
-	/** One line on what it does, shown under the name in the toggles. */
-	description: string;
 	/** Any akar icon, shown in the + menu. */
 	icon: typeof Plus;
 	/** The msgtype of its chat messages, e.g. "hyggr.wheel". */
@@ -45,4 +54,9 @@ export interface Plugin {
 	Create: CreateSheet;
 	/** Shows one of its messages in the chat, in place of the text bubble. */
 	Message: Component<MessageProps>;
+	/**
+	 * Whether people respond to its messages with follow-ups. Only then are
+	 * they collected into message.custom.related (fetched per message).
+	 */
+	followUps?: boolean;
 }
