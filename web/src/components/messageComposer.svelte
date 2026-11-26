@@ -3,6 +3,7 @@
 	import AlignLeft from '@iconify-svelte/akar-icons/align-left';
 	import { sendMessage, type ReportErrors } from '../lib/eventRoom.svelte.ts';
 	import { startPoll } from '../lib/polls.ts';
+	import type { Plugin } from '../plugins/types.ts';
 	import ChatActions, { type ChatAction } from './chatActions.svelte';
 	import CreatePoll from './createPoll.svelte';
 
@@ -10,10 +11,13 @@
 	let {
 		roomId,
 		reportErrors,
+		plugins = [],
 		onSend
 	}: {
 		roomId: string;
 		reportErrors: ReportErrors;
+		/** The plugins turned on for the event: each adds an entry to the + menu. */
+		plugins?: Plugin[];
 		/** Called as something is sent, so the chat can scroll down to it. */
 		onSend?: () => void;
 	} = $props();
@@ -21,10 +25,14 @@
 	let draft = $state('');
 	let createPoll = $state<CreatePoll>();
 
-	// What the + offers. A location pin, a route or a doodle go here too.
-	const actions: ChatAction[] = [
-		{ label: 'Poll', icon: AlignLeft, onSelect: () => createPoll?.open() }
-	];
+	// Each plugin's sheet for creating its message, by plugin ID.
+	const sheets: Record<string, { open: () => void } | undefined> = $state({});
+
+	// What the + offers: a poll, and an entry for each plugin that is on.
+	const actions: ChatAction[] = $derived([
+		{ label: 'Poll', icon: AlignLeft, onSelect: () => createPoll?.open() },
+		...plugins.map((p) => ({ label: p.name, icon: p.icon, onSelect: () => sheets[p.id]?.open() }))
+	]);
 
 	async function send(e: SubmitEvent) {
 		e.preventDefault();
@@ -62,3 +70,6 @@
 		await startPoll(roomId, question, answers);
 	}}
 />
+{#each plugins as plugin (plugin.id)}
+	<plugin.Create bind:this={sheets[plugin.id]} {roomId} onSend={() => onSend?.()} />
+{/each}

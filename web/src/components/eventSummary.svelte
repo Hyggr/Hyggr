@@ -6,7 +6,14 @@
 	import Pencil from '@iconify-svelte/akar-icons/pencil';
 	import type { Snippet } from 'svelte';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
-	import { updateDetails, type EventRoom, type ReportErrors } from '../lib/eventRoom.svelte.ts';
+	import {
+		setPlugins,
+		updateDetails,
+		type EventRoom,
+		type ReportErrors
+	} from '../lib/eventRoom.svelte.ts';
+	import { instance, loadInstance } from '../lib/instance.svelte.ts';
+	import { availablePlugins } from '../plugins/registry.ts';
 	import { formatDate } from '../lib/format.ts';
 	import { joinEvent } from '../lib/matrix.svelte.ts';
 	import Button from './button.svelte';
@@ -14,6 +21,7 @@
 	import EventPicture from './eventPicture.svelte';
 	import EventRsvps from './eventRsvps.svelte';
 	import InviteLink from './inviteLink.svelte';
+	import PluginToggles from './pluginToggles.svelte';
 	import RSVPBadge from './RSVPBadge.svelte';
 	import Title from './title.svelte';
 	import YourName from './yourName.svelte';
@@ -41,6 +49,39 @@
 	let expanded = $state(false);
 	let editing = $state(false);
 	let joining = $state(false);
+
+	// The plugins this instance offers, for the organisers' toggles.
+	$effect(() => {
+		loadInstance();
+	});
+	const offered = $derived(
+		instance.disabledPlugins ? availablePlugins(instance.disabledPlugins) : []
+	);
+	let savingPlugins = $state(false);
+	// The list just saved, shown until the change comes back through the sync.
+	// Otherwise a second toggle in between would build on the old list and undo
+	// the first. `before` is what the room said when it was saved: once the room
+	// says something else, the sync has caught up.
+	let pendingPlugins = $state<{ enabled: string[]; before: string } | null>(null);
+	const shownPlugins = $derived(pendingPlugins?.enabled ?? room.plugins);
+	$effect(() => {
+		if (pendingPlugins && JSON.stringify(room.plugins) !== pendingPlugins.before)
+			pendingPlugins = null;
+	});
+	async function choosePlugins(enabled: string[]) {
+		const before = pendingPlugins?.before ?? JSON.stringify(room.plugins);
+		pendingPlugins = { enabled, before };
+		savingPlugins = true;
+		await reportErrors(async () => {
+			try {
+				await setPlugins(roomId, enabled);
+			} catch (err) {
+				pendingPlugins = null;
+				throw err;
+			}
+		});
+		savingPlugins = false;
+	}
 	const going = $derived(room.rsvps.filter((r) => r.status === 'going').length);
 
 	async function join() {
@@ -51,7 +92,9 @@
 </script>
 
 <section
-	class={'flex shrink-0 flex-col gap-2 rounded-md bg-surface ' + (expanded ? 'px-3 pb-3' : 'p-3')}
+	class={'flex flex-col gap-2 rounded-md bg-surface ' +
+		// Expanded, it can be taller than the screen: it then scrolls, and the chat keeps its room.
+		(expanded ? 'min-h-0 overflow-y-auto px-3 pb-3' : 'shrink-0 p-3')}
 >
 	{#if expanded}
 		<div class="-mx-3 mb-1">
@@ -135,6 +178,16 @@
 		{#if room.inviteLink}
 			<div class="px-2 pt-2">
 				<InviteLink link={room.inviteLink} {reportErrors} />
+			</div>
+		{/if}
+		{#if room.canChoosePlugins && offered.length}
+			<div class="px-2 pt-2">
+				<PluginToggles
+					plugins={offered}
+					enabled={shownPlugins}
+					onChange={choosePlugins}
+					disabled={savingPlugins}
+				/>
 			</div>
 		{/if}
 	{:else if going}

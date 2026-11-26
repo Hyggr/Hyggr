@@ -27,6 +27,8 @@
 	import YourName from '../components/yourName.svelte';
 	import InputField from '../components/inputField.svelte';
 	import PinnedMessages from '../components/pinnedMessages.svelte';
+	import PluginToggles from '../components/pluginToggles.svelte';
+	import { PLUGINS } from '../plugins/registry.ts';
 	import Poll from '../components/poll.svelte';
 	import CreatePoll from '../components/createPoll.svelte';
 	import ChatActions from '../components/chatActions.svelte';
@@ -47,7 +49,6 @@
 	} from '../lib/eventRoom.svelte.ts';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import { theme, toggleTheme } from '../lib/theme.svelte.ts';
-	import picture from '../../static/rush_hour_2.jpg';
 	import { groups, hex, hues, radii, textStyles } from './tokens.ts';
 
 	// Components shown below. Any other file in components/ is listed as missing.
@@ -71,6 +72,7 @@
 		'eventList',
 		'inputField',
 		'pinnedMessages',
+		'pluginToggles',
 		'poll',
 		'RSVPBadge',
 		'rsvpPicker',
@@ -105,6 +107,7 @@
 		senderId: '@anna:localhost',
 		senderName: 'Anna',
 		ts: now - 5 * 60_000,
+		localTs: now - 5 * 60_000,
 		own: false,
 		state: 'sent',
 		pinned: false,
@@ -200,6 +203,7 @@
 		{ userId: '@you:localhost', name: 'You', status: 'maybe', outdated: false },
 		{ userId: '@bo:localhost', name: 'Bo', status: 'cant-go', outdated: true }
 	];
+	let sampleToggles = $state<string[]>([]);
 	const sampleRoom: EventRoom = {
 		status: 'ready',
 		membership: 'join',
@@ -218,6 +222,8 @@
 		picture: null,
 		canChangePicture: true,
 		canPin: true,
+		plugins: ['wheel'],
+		canChoosePlugins: true,
 		myName: 'You',
 		myUserId: '@you:localhost',
 		inviteLink: 'https://hyggr.example/invitation?token=6f2c9a',
@@ -230,8 +236,8 @@
 	};
 
 	const EVENTS = [
-		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null },
-		{ roomId: '!b', title: 'Julefrokost', date: null, location: null }
+		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null, picture: null },
+		{ roomId: '!b', title: 'Julefrokost', date: null, location: null, picture: null }
 	];
 </script>
 
@@ -472,7 +478,7 @@
 
 		{#snippet cards()}
 			<EventCard title="Movie night" date="Fri, 4 December at 19:00" rsvp="going" />
-			<EventCard title="Rush hour" date="Date not decided yet" src={picture} alt="" rsvp="maybe" />
+			<EventCard title="Rush hour" date="Date not decided yet" rsvp="maybe" />
 			<EventCard title="No answer yet" date="Sat, 5 December at 12:00" />
 		{/snippet}
 		{@render component('eventCard', '', cards)}
@@ -499,11 +505,18 @@
 						onEndPoll={() => endPoll(m.id)}
 					/>
 				{/each}
+				{#snippet wheelMessage()}
+					<SpinWheel options={['Movie', 'Board games']} />
+				{/snippet}
+				<ChatMessage
+					message={message({ body: '🎡 Spin the wheel: Movie, Board games' })}
+					content={wheelMessage}
+				/>
 			</ol>
 		{/snippet}
 		{@render component(
 			'chatMessage',
-			'Others, own, sending, failed, pinned, outlined (after jumping to it), and polls (yours can be ended). Right click or long press a text message for the menu.',
+			'Others, own, sending, failed, pinned, outlined (after jumping to it), polls (yours can be ended), and a plugin message (a wheel) shown through `content`. Right click or long press a text message for the menu.',
 			chat
 		)}
 
@@ -623,6 +636,20 @@
 			rsvpLists
 		)}
 
+		{#snippet toggles()}
+			<PluginToggles
+				plugins={PLUGINS}
+				enabled={sampleToggles}
+				onChange={(e) => (sampleToggles = e)}
+			/>
+			<PluginToggles plugins={PLUGINS} enabled={['wheel']} onChange={() => {}} disabled />
+		{/snippet}
+		{@render component(
+			'pluginToggles',
+			'For organisers, in the expanded summary. Interactive, and disabled while saving.',
+			toggles
+		)}
+
 		{#snippet names()}
 			<YourName myName="You" reportErrors={ignoreErrors} />
 		{/snippet}
@@ -681,7 +708,24 @@
 
 		{#snippet wheel()}
 			<SpinWheel options={['Pizza', 'Sushi', 'Tacos', 'Burgers']} />
+			<SpinWheel
+				title="Where do we eat?"
+				subtitle=""
+				options={['Pizza', 'Sushi', 'Tacos', 'Burgers']}
+				spin={{ index: 2, jitter: 8, turns: 6 }}
+			/>
+			<SpinWheel
+				title="Spins when it appears"
+				subtitle=""
+				options={['Movie', 'Board games']}
+				spin={{ index: 0, jitter: -20, turns: 5 }}
+				play
+			/>
 		{/snippet}
-		{@render component('spinWheel', '', wheel)}
+		{@render component(
+			'spinWheel',
+			'On its own (as on the home page), and with a fixed result as in the chat: shown at once, or spinning to it when it appears. Replay spins to the same result again.',
+			wheel
+		)}
 	</section>
 </div>

@@ -29,6 +29,15 @@ import {
 /** The state event holding one person's answer. Its state key is their user ID. */
 export const HYGGR_RSVP = 'hyggr.rsvp';
 
+/** The state event listing the plugins turned on for the event (web/src/plugins). */
+export const HYGGR_PLUGINS = 'hyggr.plugins';
+
+/** The content of a "hyggr.plugins" state event. */
+export interface PluginsContent {
+	/** Plugin IDs, e.g. ["wheel"]. */
+	enabled: string[];
+}
+
 /** Answers someone can give before the event. */
 export type Answer = Extract<RSVPStatus, 'going' | 'maybe' | 'cant-go'>;
 export const ANSWERS: Answer[] = ['going', 'maybe', 'cant-go'];
@@ -44,6 +53,7 @@ declare module 'matrix-js-sdk' {
 	interface StateEvents {
 		[HYGGR_RSVP]: RsvpContent;
 		[HYGGR_EVENT]: EventDetails;
+		[HYGGR_PLUGINS]: PluginsContent;
 	}
 }
 
@@ -53,6 +63,11 @@ export interface ChatMessage {
 	senderName: string;
 	body: string;
 	ts: number;
+	/**
+	 * When it was sent by this device's clock, worked out from its age on the
+	 * server, so it can be compared with Date.now() whatever the clocks say.
+	 */
+	localTs: number;
 	own: boolean;
 	/** sending: not on the server yet. failed: tap to retry. */
 	state: 'sent' | 'sending' | 'failed';
@@ -60,6 +75,11 @@ export interface ChatMessage {
 	pinned: boolean;
 	/** Set when the message is a poll (m.poll.start); body is then its question. */
 	poll?: PollInfo;
+	/**
+	 * Set for Hyggr's own kinds of messages (msgtype "hyggr.*"), which plugins
+	 * show (web/src/plugins). body is then the plain-text fallback.
+	 */
+	custom?: { msgtype: string; content: Record<string, unknown> };
 }
 
 export interface Rsvp {
@@ -101,6 +121,10 @@ export interface EventRoom {
 	canChangePicture: boolean;
 	/** Whether you may pin and unpin messages. */
 	canPin: boolean;
+	/** IDs of the plugins turned on for the event, including ones this app doesn't know. */
+	plugins: string[];
+	/** Whether you may turn plugins on and off (organisers). */
+	canChoosePlugins: boolean;
 	/** Your name in this event. */
 	myName: string;
 	/** Your user ID. */
@@ -138,6 +162,8 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		picture: null,
 		canChangePicture: false,
 		canPin: false,
+		plugins: [],
+		canChoosePlugins: false,
 		myName: '',
 		myUserId: '',
 		inviteLink: null,
@@ -203,6 +229,10 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		state.canEdit = room.currentState.maySendStateEvent('hyggr.event', me);
 		state.canChangePicture = room.currentState.maySendStateEvent(EventType.RoomAvatar, me);
 		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
+		state.plugins = toIds(
+			room.currentState.getStateEvents(HYGGR_PLUGINS, '')?.getContent().enabled
+		);
+		state.canChoosePlugins = room.currentState.maySendStateEvent(HYGGR_PLUGINS, me);
 		state.picture = room.getMxcAvatarUrl();
 		state.myName = room.getMember(me)?.name ?? matrix.displayName;
 		state.myUserId = me;
@@ -310,6 +340,7 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 	const type = ev.getType();
 	let body: string;
 	let poll: PollInfo | undefined;
+	let custom: ChatMessage['custom'];
 	if (isPollStart(type)) {
 		poll = toPoll(type, ev.getContent());
 		if (!poll) return null;
@@ -318,6 +349,9 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 		const content = ev.getContent();
 		if (typeof content.body !== 'string') return null;
 		body = content.msgtype === MsgType.Emote ? `* ${content.body}` : content.body;
+		if (typeof content.msgtype === 'string' && content.msgtype.startsWith('hyggr.')) {
+			custom = { msgtype: content.msgtype, content };
+		}
 	} else if (type === EventType.RoomMessageEncrypted || ev.isDecryptionFailure()) {
 		// Not decrypted (yet). A failure usually means this device never got the
 		// key, e.g. the message is older than this device.
@@ -332,9 +366,11 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 		senderName: ev.sender?.name ?? senderId,
 		body,
 		ts: ev.getTs(),
+		localTs: ev.localTimestamp,
 		own: senderId === client.getUserId(),
 		pinned: false,
 		poll,
+		custom,
 		state:
 			ev.status === EventStatus.NOT_SENT
 				? 'failed'
@@ -391,6 +427,14 @@ export async function resendMessage(roomId: string, id: string): Promise<void> {
 		.find((e) => e.getId() === id || e.getTxnId() === id);
 	const room = client.getRoom(roomId);
 	if (ev && room) await client.resendEvent(ev, room);
+}
+
+/**
+ * Sets which plugins are turned on. Only organisers may. Turning one off only
+ * hides it: its data stays in the room.
+ */
+export async function setPlugins(roomId: string, enabled: string[]): Promise<void> {
+	await getClient().sendStateEvent(roomId, HYGGR_PLUGINS, { enabled }, '');
 }
 
 /** Sets your answer for the event's current version. */

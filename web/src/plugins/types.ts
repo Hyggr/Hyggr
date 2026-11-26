@@ -1,0 +1,48 @@
+// The interface every built-in plugin implements. A plugin is a kind of chat
+// message an event can turn on (hyggr.plugins state event), like a wheel to
+// spin. See registry.ts for the list.
+
+import type Plus from '@iconify-svelte/akar-icons/plus';
+import type { Component } from 'svelte';
+import type { ChatMessage, ReportErrors } from '../lib/eventRoom.svelte.ts';
+
+/** What the + menu gives a plugin's sheet for creating its message. */
+export interface CreateProps {
+	roomId: string;
+	/** Called as the message is sent, so the chat can scroll down to it. */
+	onSend: () => void;
+}
+
+/** The sheet a plugin opens from the + menu. It must export open(). */
+export type CreateSheet = Component<CreateProps, { open: () => void }>;
+
+/** What the chat gives a plugin's message. */
+export interface MessageProps {
+	roomId: string;
+	message: ChatMessage;
+	reportErrors: ReportErrors;
+	/** False when the plugin is turned off: show the message, but don't take part. */
+	active: boolean;
+	/**
+	 * Whether it arrived while the chat was open, rather than being there
+	 * already or loaded from older messages. E.g. a wheel spins only then.
+	 */
+	live: boolean;
+}
+
+export interface Plugin {
+	/** e.g. "wheel". Also the start of its event types: hyggr.wheel, hyggr.wheel.* */
+	id: string;
+	/** Shown in the toggles and the + menu, e.g. "Spin the wheel". */
+	name: string;
+	/** One line on what it does, shown under the name in the toggles. */
+	description: string;
+	/** Any akar icon, shown in the + menu. */
+	icon: typeof Plus;
+	/** The msgtype of its chat messages, e.g. "hyggr.wheel". */
+	msgtype: string;
+	/** Opened from the + menu to create a message. */
+	Create: CreateSheet;
+	/** Shows one of its messages in the chat, in place of the text bubble. */
+	Message: Component<MessageProps>;
+}
