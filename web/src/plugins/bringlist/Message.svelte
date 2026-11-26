@@ -2,7 +2,7 @@
 	import Button from '../../components/button.svelte';
 	import Title from '../../components/title.svelte';
 	import type { MessageProps } from '../types.ts';
-	import { claims, CLAIM_TYPE, toBringList } from './bringlist.ts';
+	import { claims, CLAIM_TYPE, toBringList, type Claim } from './bringlist.ts';
 
 	/**
 	 * A bring-list in the chat: its items, who brings each, and buttons to
@@ -12,10 +12,36 @@
 	let { message, send }: MessageProps = $props();
 
 	const list = $derived(toBringList(message.custom?.content));
-	const claimed = $derived(list ? claims(list, message.custom?.related ?? []) : new Map());
+	const claimed = $derived(
+		list ? claims(list, message.custom?.related ?? []) : new Map<number, Claim>()
+	);
 
 	// Items with a claim on its way, so a second tap doesn't send it twice.
 	let busy = $state<number[]>([]);
+
+	// What you can do about an item: claim it while it's free, or take back your own.
+	const CLAIM = { name: "I'll bring it", variant: 'link', claim: true } as const;
+	const TAKE_BACK = { name: 'Take back', variant: 'mutedLink', claim: false } as const;
+
+	/** Each item with who brings it (null: free, with a button instead) and what you can do. */
+	const rows = $derived(
+		(list?.items ?? []).map((item, i) => {
+			const claim = claimed.get(i);
+			if (!claim) {
+				// Until you can claim, just say it's free.
+				return send
+					? { item, who: null, whoClass: '', action: CLAIM }
+					: { item, who: 'Nobody yet', whoClass: ' italic', action: null };
+			}
+			return {
+				item,
+				who: claim.own ? 'You bring it' : claim.name,
+				// Faded until your claim is on the server.
+				whoClass: claim.sending ? ' opacity-60' : '',
+				action: claim.own && send ? TAKE_BACK : null
+			};
+		})
+	);
 
 	async function setClaim(item: number, claim: boolean) {
 		if (!send || busy.includes(item)) return;
@@ -38,34 +64,22 @@
 			<Title title={list.title || 'What should we bring?'} />
 		</div>
 		<ul class="flex flex-col divide-y divide-default px-4">
-			{#each list.items as item, i (i)}
-				{@const claim = claimed.get(i)}
-				<li class="flex items-center justify-between gap-3 py-2">
-					<span class="min-w-0 break-words">{item}</span>
-					<span class="flex shrink-0 items-center gap-2 text-body-sm">
-						{#if claim}
-							<span class={'text-secondary' + (claim.sending ? ' opacity-60' : '')}>
-								{claim.own ? 'You bring it' : claim.name}
-							</span>
-							{#if claim.own && send}
-								<Button
-									variant="mutedLink"
-									name="Take back"
-									onClick={() => setClaim(i, false)}
-									disabled={busy.includes(i)}
-								/>
-							{/if}
-						{:else if send}
-							<Button
-								variant="link"
-								name="I'll bring it"
-								onClick={() => setClaim(i, true)}
-								disabled={busy.includes(i)}
-							/>
-						{:else}
-							<span class="text-secondary italic">Nobody yet</span>
-						{/if}
-					</span>
+			{#each rows as row, i (i)}
+				<li class="flex items-center gap-2 py-2">
+					<span class="min-w-0 flex-1 break-words">{row.item}</span>
+					{#if row.who}
+						<span class={'shrink-0 text-body-sm text-secondary' + row.whoClass}>{row.who}</span>
+					{/if}
+					{#if row.action}
+						{@const action = row.action}
+						<Button
+							variant={action.variant}
+							name={action.name}
+							onClick={() => setClaim(i, action.claim)}
+							disabled={busy.includes(i)}
+							class="shrink-0"
+						/>
+					{/if}
 				</li>
 			{/each}
 		</ul>
