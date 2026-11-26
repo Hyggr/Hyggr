@@ -1,7 +1,6 @@
 <script lang="ts">
 	import Title from './title.svelte';
 	import RSVPBadge, { type RSVPStatus } from './RSVPBadge.svelte';
-	import Avatar from './avatar.svelte';
 	import EventPicture from './eventPicture.svelte';
 
 	let {
