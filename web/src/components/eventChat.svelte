@@ -8,9 +8,9 @@
 		type ReportErrors
 	} from '../lib/eventRoom.svelte.ts';
 	import { endPoll, votePoll } from '../lib/polls.ts';
+	import { sendRelated } from '../lib/relations.ts';
 	import ChatMessage from './chatMessage.svelte';
-	import { instance, loadInstance } from '../lib/instance.svelte.ts';
-	import { availablePlugins, pluginForMsgtype } from '../plugins/registry.ts';
+	import { PLUGINS, pluginForMsgtype } from '../plugins/registry.ts';
 	import MessageComposer from './messageComposer.svelte';
 	import PinnedMessages from './pinnedMessages.svelte';
 
@@ -21,19 +21,28 @@
 		reportErrors
 	}: { roomId: string; room: EventRoom; reportErrors: ReportErrors } = $props();
 
-	// Plugins that are on: offered by this instance and turned on for the event.
-	$effect(() => {
-		loadInstance();
-	});
-	const activePlugins = $derived(
-		instance.disabledPlugins
-			? availablePlugins(instance.disabledPlugins).filter((p) => room.plugins.includes(p.id))
-			: []
-	);
-
 	// When the chat opened this event, by this device's clock: messages sent
 	// after it arrived while it was open (see MessageProps.live).
 	const openedAt = $derived.by(() => (void roomId, Date.now()));
+
+	/** Sends a plugin's follow-up, showing an error on the page if it fails. */
+	async function sendFollowUp(
+		parentId: string,
+		msgtype: string,
+		type: string,
+		content: Record<string, unknown>
+	) {
+		let failed: unknown = null;
+		await reportErrors(async () => {
+			try {
+				await sendRelated(roomId, parentId, msgtype, type, content);
+			} catch (err) {
+				failed = err;
+				throw err;
+			}
+		});
+		if (failed) throw failed;
+	}
 
 	let chat = $state<HTMLElement>();
 	// Stick to the newest message unless the user has scrolled up to read.
@@ -139,14 +148,16 @@
 		{/if}
 		{#each messages as message, i (message.id)}
 			{@const plugin = message.custom && pluginForMsgtype(message.custom.msgtype)}
-			<!-- A plugin's message, e.g. a wheel. Shown also when the plugin is off, just inactive. -->
+			<!-- A plugin's message, e.g. a wheel. -->
 			{#snippet pluginMessage()}
 				{#if plugin}
 					<plugin.Message
 						{roomId}
 						{message}
 						{reportErrors}
-						active={activePlugins.includes(plugin)}
+						send={message.state === 'sent'
+							? (type, content) => sendFollowUp(message.id, plugin.msgtype, type, content)
+							: undefined}
 						live={message.localTs > openedAt}
 					/>
 				{/if}
@@ -166,10 +177,5 @@
 		{/each}
 	</ol>
 
-	<MessageComposer
-		{roomId}
-		{reportErrors}
-		plugins={activePlugins}
-		onSend={() => (atBottom = true)}
-	/>
+	<MessageComposer {roomId} {reportErrors} plugins={PLUGINS} onSend={() => (atBottom = true)} />
 </section>

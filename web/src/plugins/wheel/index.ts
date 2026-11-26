@@ -8,7 +8,6 @@ import { WHEEL_MSGTYPE } from './wheel.ts';
 export default {
 	id: 'wheel',
 	name: 'Spin the wheel',
-	description: "Can't decide? Post a wheel of options and let it pick one",
 	icon: ArrowCycle,
 	msgtype: WHEEL_MSGTYPE,
 	Create,
