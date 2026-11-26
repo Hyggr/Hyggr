@@ -1,7 +1,8 @@
 // The organiser changes the event's details after creating it.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import {
 	acceptInvite,
+	test,
 	createEvent,
 	eventTitle,
 	inviteParticipant,
@@ -10,7 +11,7 @@ import {
 	unique
 } from './helpers.ts';
 
-test('the organiser can edit the event details', async ({ page, browser }) => {
+test('the organiser can edit the event details', async ({ page, newPage }) => {
 	await register(page, 'Olivia Organiser');
 	const title = unique('Picnic ');
 	await createEvent(page, { title, location: 'The park' });
@@ -40,7 +41,7 @@ test('the organiser can edit the event details', async ({ page, browser }) => {
 	await expectChanged(page);
 
 	// Participants see the new details too, but may not edit them.
-	const guest = await acceptInvite(browser, link, 'Gus Guest');
+	const guest = await acceptInvite(newPage, link, 'Gus Guest');
 	await expectChanged(guest);
 	await openDetails(guest, newTitle);
 	await expect(guest.getByText('Rain forecast, so inside.')).toBeVisible();

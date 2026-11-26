@@ -1,7 +1,8 @@
 // A participant answers whether they're coming, and the organiser sees it.
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
 	acceptInvite,
+	test,
 	createEvent,
 	inviteParticipant,
 	openDetails,
@@ -9,13 +10,13 @@ import {
 	unique
 } from './helpers.ts';
 
-test('a participant can RSVP and change their answer', async ({ page, browser }) => {
+test('a participant can RSVP and change their answer', async ({ page, newPage }) => {
 	await register(page, 'Olivia Organiser');
 	const title = unique('Dinner ');
 	await createEvent(page, { title });
 	const link = await inviteParticipant(page, title, 'Gus Guest');
 
-	const guest = await acceptInvite(browser, link, 'Gus Guest');
+	const guest = await acceptInvite(newPage, link, 'Gus Guest');
 	await openDetails(guest, title);
 	const answers = guest.getByRole('group', { name: 'Your answer' });
 	const going = answers.getByRole('button', { name: 'Going' });

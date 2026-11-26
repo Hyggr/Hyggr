@@ -1,6 +1,43 @@
 // Steps the end-to-end tests share. They go through the app like a person
 // would, so a test reads as the flow it checks.
-import { expect, type Browser, type Page } from '@playwright/test';
+import { test as base, expect, type BrowserContext, type Page } from '@playwright/test';
+
+/**
+ * Playwright's `test`, plus `newPage`: opens a page in a browser of its own,
+ * for a second person in the test. Its context gets the same settings as the
+ * test's own page (the phone, language and timezone in the config), which
+ * `browser.newContext()` alone wouldn't give it, and is closed after the test.
+ */
+export const test = base.extend<{ newPage: () => Promise<Page> }>({
+	newPage: async ({ browser }, use, testInfo) => {
+		const {
+			baseURL,
+			locale,
+			timezoneId,
+			viewport,
+			userAgent,
+			deviceScaleFactor,
+			isMobile,
+			hasTouch
+		} = testInfo.project.use;
+		const contexts: BrowserContext[] = [];
+		await use(async () => {
+			const context = await browser.newContext({
+				baseURL,
+				locale,
+				timezoneId,
+				viewport,
+				userAgent,
+				deviceScaleFactor,
+				isMobile,
+				hasTouch
+			});
+			contexts.push(context);
+			return context.newPage();
+		});
+		await Promise.all(contexts.map((context) => context.close()));
+	}
+});
 
 /**
  * A name no earlier run has used: the tests share Synapse and the database
@@ -76,13 +113,17 @@ export async function inviteParticipant(page: Page, title: string, name: string)
 }
 
 /**
- * In a browser of their own (nobody signed in), opens the invite link, joins and
+ * In a browser of their own (nobody signed in, opened with the `newPage`
+ * fixture), opens the invite link, joins and
  * picks `name` from the participant list. Returns the participant's page, on
  * the event's page.
  */
-export async function acceptInvite(browser: Browser, link: string, name: string): Promise<Page> {
-	const context = await browser.newContext();
-	const page = await context.newPage();
+export async function acceptInvite(
+	newPage: () => Promise<Page>,
+	link: string,
+	name: string
+): Promise<Page> {
+	const page = await newPage();
 	await page.goto(link);
 	await page.getByRole('button', { name: 'Join Event' }).click();
 

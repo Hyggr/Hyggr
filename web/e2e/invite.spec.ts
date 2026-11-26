@@ -1,7 +1,8 @@
 // The organiser invites a friend, who opens the link and joins the event.
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
 	acceptInvite,
+	test,
 	createEvent,
 	inviteParticipant,
 	openDetails,
@@ -11,7 +12,7 @@ import {
 
 test('an invited person can accept the invite and get into the event', async ({
 	page,
-	browser
+	newPage
 }) => {
 	await register(page, 'Olivia Organiser');
 	const title = unique('Board games ');
@@ -19,7 +20,7 @@ test('an invited person can accept the invite and get into the event', async ({
 	const link = await inviteParticipant(page, title, 'Gus Guest');
 
 	// The friend opens the link in their own browser, without an account.
-	const guest = await acceptInvite(browser, link, 'Gus Guest');
+	const guest = await acceptInvite(newPage, link, 'Gus Guest');
 
 	// Only those in the event see its chat.
 	await expect(guest.getByRole('textbox', { name: 'Message' })).toBeVisible();

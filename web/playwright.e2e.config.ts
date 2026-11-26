@@ -2,9 +2,13 @@
 // the real Go server, Synapse and PostgreSQL. Run with `mise run test:e2e`,
 // which builds the app first; start the containers with `mise run up` before.
 //
-// The Go server and the app run on their own ports (3100 and 4175), so this
-// works next to `mise run dev`. They share the containers' databases with it:
-// every test makes new accounts and events with unique names.
+// The Go server and the app run on their own ports (3100 and 4175) and the
+// server has its own bot, so this works next to `mise run dev`. They share the
+// containers' databases with it: every test makes new accounts and events with
+// unique names.
+//
+// Both are always started fresh, so the tests never run against an old build
+// left on those ports: close `mise run test:e2e:ui` before `mise run test:e2e`.
 import { defineConfig, devices } from '@playwright/test';
 
 const webPort = 4175;
@@ -36,17 +40,20 @@ export default defineConfig({
 			url: `http://127.0.0.1:${serverPort}/api/health`,
 			// The first `go run` compiles the server.
 			timeout: 180_000,
-			reuseExistingServer: !process.env.CI,
+			reuseExistingServer: false,
 			env: {
 				HYGGR_ADDR: `127.0.0.1:${serverPort}`,
 				// Invite links point at the app under test.
-				HYGGR_PUBLIC_URL: baseURL
+				HYGGR_PUBLIC_URL: baseURL,
+				// A bot of its own: logging in as the dev server's bot, on the
+				// same device, would sign that one out.
+				HYGGR_BOT_USERNAME: 'hyggrbot-e2e'
 			}
 		},
 		{
 			command: `pnpm exec vite preview --host 127.0.0.1 --port ${webPort} --strictPort`,
 			url: baseURL,
-			reuseExistingServer: !process.env.CI,
+			reuseExistingServer: false,
 			env: { HYGGR_API_PROXY: `http://127.0.0.1:${serverPort}` }
 		}
 	]
