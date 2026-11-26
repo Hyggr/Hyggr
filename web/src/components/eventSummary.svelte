@@ -92,9 +92,9 @@
 </script>
 
 <section
-	class={'flex flex-col gap-2 rounded-md bg-surface ' +
-		// Expanded, it can be taller than the screen: it then scrolls, and the chat keeps its room.
-		(expanded ? 'min-h-0 overflow-y-auto px-3 pb-3' : 'shrink-0 p-3')}
+	class={'flex shrink-0 flex-col gap-2 rounded-md bg-surface ' +
+		// Expanded, it keeps its full height and pushes the chat down: the page scrolls.
+		(expanded ? 'px-3 pb-3' : 'p-3')}
 >
 	{#if expanded}
 		<div class="-mx-3 mb-1">
