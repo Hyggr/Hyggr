@@ -11,9 +11,9 @@
 	/**
 	 * A wheel in the chat. It spins once for those who are here when it arrives;
 	 * anyone opening the event later sees the result. Replay only animates it
-	 * again here, and is gone when the wheel is turned off.
+	 * again here.
 	 */
-	let { message, active, live }: MessageProps = $props();
+	let { message, live }: MessageProps = $props();
 
 	const wheel = $derived(toWheel(message.custom?.content));
 
@@ -39,7 +39,6 @@
 		options={wheel.options}
 		spin={wheel.spin}
 		play={play ?? false}
-		showButton={active}
 		title={wheel.question || 'Spin the wheel'}
 		subtitle=""
 	/>

@@ -7,6 +7,10 @@
 	import { openEventRoom, type EventRoom, type ReportErrors } from '../lib/eventRoom.svelte.ts';
 	import { matrix } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
+	import { PLUGINS } from '../plugins/registry.ts';
+
+	// Plugins whose messages get follow-ups, e.g. claims on a bring-list.
+	const followUpMsgtypes = PLUGINS.filter((p) => p.followUps).map((p) => p.msgtype);
 
 	let { roomId }: { roomId: string } = $props();
 
@@ -20,7 +24,7 @@
 			room = null;
 			return;
 		}
-		const opened = openEventRoom(roomId);
+		const opened = openEventRoom(roomId, followUpMsgtypes);
 		room = opened.room;
 		return opened.close;
 	});

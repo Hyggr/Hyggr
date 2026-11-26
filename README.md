@@ -103,4 +103,3 @@ The server reads these environment variables. The defaults work with `compose.ym
 | `HYGGR_DATABASE_URL` | `postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable` |
 | `HYGGR_SHARED_SECRET` | `hyggr-dev-secret` (must match `registration_shared_secret` in `synapse/homeserver.yaml`) |
 | `HYGGR_BOT_USERNAME` | `hyggrbot` |
-| `HYGGR_DISABLED_PLUGINS` | empty (comma-separated plugin IDs to turn off for every event, e.g. `wheel`) |
