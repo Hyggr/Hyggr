@@ -21,12 +21,14 @@ export interface Wheel {
 
 /** A wheel message's content, or null if it's malformed. */
 export function toWheel(content: Record<string, unknown> | undefined): Wheel | null {
-	const options = Array.isArray(content?.options)
-		? content.options.filter((o): o is string => typeof o === 'string').slice(0, MAX_OPTIONS)
-		: [];
+	// Rejected rather than trimmed: dropping an option would shift spin.index
+	// onto another one than the fallback body names.
+	const options: unknown[] = Array.isArray(content?.options) ? content.options : [];
 	const s = content?.spin as Partial<WheelSpin> | undefined;
 	if (
+		!options.every((o): o is string => typeof o === 'string') ||
 		options.length < MIN_OPTIONS ||
+		options.length > MAX_OPTIONS ||
 		!s ||
 		!Number.isInteger(s.index) ||
 		s.index! < 0 ||
@@ -37,7 +39,11 @@ export function toWheel(content: Record<string, unknown> | undefined): Wheel | n
 		return null;
 	}
 	const question = typeof content?.question === 'string' ? content.question : '';
-	return { question, options, spin: { index: s.index!, jitter: s.jitter!, turns: s.turns! } };
+	return {
+		question,
+		options: options as string[],
+		spin: { index: s.index!, jitter: s.jitter!, turns: s.turns! }
+	};
 }
 
 /** Posts a wheel in the chat, with its result decided here. */

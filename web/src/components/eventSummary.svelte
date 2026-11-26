@@ -56,9 +56,28 @@
 		instance.disabledPlugins ? availablePlugins(instance.disabledPlugins) : []
 	);
 	let savingPlugins = $state(false);
+	// The list just saved, shown until the change comes back through the sync.
+	// Otherwise a second toggle in between would build on the old list and undo
+	// the first. `before` is what the room said when it was saved: once the room
+	// says something else, the sync has caught up.
+	let pendingPlugins = $state<{ enabled: string[]; before: string } | null>(null);
+	const shownPlugins = $derived(pendingPlugins?.enabled ?? room.plugins);
+	$effect(() => {
+		if (pendingPlugins && JSON.stringify(room.plugins) !== pendingPlugins.before)
+			pendingPlugins = null;
+	});
 	async function choosePlugins(enabled: string[]) {
+		const before = pendingPlugins?.before ?? JSON.stringify(room.plugins);
+		pendingPlugins = { enabled, before };
 		savingPlugins = true;
-		await reportErrors(() => setPlugins(roomId, enabled));
+		await reportErrors(async () => {
+			try {
+				await setPlugins(roomId, enabled);
+			} catch (err) {
+				pendingPlugins = null;
+				throw err;
+			}
+		});
 		savingPlugins = false;
 	}
 	const going = $derived(room.rsvps.filter((r) => r.status === 'going').length);
@@ -145,7 +164,7 @@
 			<div class="px-2 pt-2">
 				<PluginToggles
 					plugins={offered}
-					enabled={room.plugins}
+					enabled={shownPlugins}
 					onChange={choosePlugins}
 					disabled={savingPlugins}
 				/>

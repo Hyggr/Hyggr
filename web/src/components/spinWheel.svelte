@@ -36,7 +36,8 @@
 		subtitle = "Can't decide? Let the wheel pick.",
 		onResult,
 		spin: fixed = null,
-		play = false
+		play = false,
+		showButton = true
 	}: {
 		/** 2–10 options. Extra options beyond 10 are ignored. */
 		options: string[];
@@ -51,6 +52,8 @@
 		spin?: WheelSpin | null;
 		/** With `spin`: spin to it when the wheel appears, instead of showing it at once. */
 		play?: boolean;
+		/** False hides the Spin/Replay button, e.g. for a wheel whose plugin is off. */
+		showButton?: boolean;
 	} = $props();
 
 	const MIN_OPTIONS = 2;
@@ -249,11 +252,13 @@
 			{/if}
 		</p>
 
-		<Button
-			name={spinning ? 'Spinning…' : fixed ? 'Replay' : result ? 'Spin again!' : 'Spin!'}
-			onClick={spin}
-			disabled={spinning}
-		/>
+		{#if showButton}
+			<Button
+				name={spinning ? 'Spinning…' : fixed ? 'Replay' : result ? 'Spin again!' : 'Spin!'}
+				onClick={spin}
+				disabled={spinning}
+			/>
+		{/if}
 	{:else}
 		<p class="text-secondary">Add at least {MIN_OPTIONS} options to spin the wheel.</p>
 	{/if}

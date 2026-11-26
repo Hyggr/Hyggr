@@ -60,14 +60,9 @@
 >
 	<header class="flex items-center gap-3 border-b border-default px-4 py-3">
 		<h2 id="create-wheel-title" class="flex-1 text-h3">Spin the wheel</h2>
-		<button
-			type="button"
-			onclick={close}
-			aria-label="Close"
-			class="rounded-full p-1 text-secondary hover:bg-subtle"
-		>
+		<Button variant="icon" ariaLabel="Close" onClick={close}>
 			<Cross class="h-5 w-5" aria-hidden="true" />
-		</button>
+		</Button>
 	</header>
 	<form
 		onsubmit={submit}
@@ -85,23 +80,23 @@
 			<legend class="mb-2 text-label">Options</legend>
 			{#each options as _, i (i)}
 				<div class="flex items-center gap-2">
-					<input
+					<InputField
+						label="Option {i + 1}"
+						hideLabel
 						bind:value={options[i]}
 						id="wheel-option-{i}"
-						aria-label="Option {i + 1}"
 						placeholder="Option {i + 1}"
 						maxlength={40}
-						class="min-w-0 flex-1 rounded-md border border-default bg-subtle px-3 py-2 text-body placeholder:text-secondary placeholder:italic focus:outline-2 focus:outline-accent-primary"
+						class="min-w-0 flex-1"
 					/>
 					{#if options.length > MIN_OPTIONS}
-						<button
-							type="button"
-							onclick={() => (options = options.filter((_, j) => j !== i))}
-							aria-label="Remove option {i + 1}"
-							class="shrink-0 rounded-full p-1 text-secondary hover:bg-subtle"
+						<Button
+							variant="icon"
+							ariaLabel="Remove option {i + 1}"
+							onClick={() => (options = options.filter((_, j) => j !== i))}
 						>
 							<Cross class="h-4 w-4" aria-hidden="true" />
-						</button>
+						</Button>
 					{/if}
 				</div>
 			{/each}

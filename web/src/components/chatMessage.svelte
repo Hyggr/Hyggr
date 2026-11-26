@@ -157,9 +157,21 @@
 		<span class="mt-3 mb-1 text-label-sm">{message.senderName}</span>
 	{/if}
 	{#if content}
+		<!-- The same long-press menu as a text message, e.g. to pin a wheel's result. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 		<div
-			class={'w-full max-w-[85%] rounded-md' +
-				(highlighted ? ' outline-2 outline-accent-primary' : '')}
+			bind:this={bubble}
+			role="group"
+			aria-label="Message from {message.senderName}"
+			tabindex="0"
+			onpointerdown={onPointerDown}
+			onpointermove={onPointerMove}
+			onpointerup={cancelPress}
+			onpointercancel={cancelPress}
+			onpointerleave={cancelPress}
+			oncontextmenu={onContextMenu}
+			class={'w-full max-w-[85%] rounded-md select-none [-webkit-touch-callout:none]' +
+				(menuOpen || highlighted ? ' outline-2 outline-accent-primary' : '')}
 		>
 			{@render content()}
 		</div>

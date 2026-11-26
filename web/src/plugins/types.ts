@@ -23,6 +23,11 @@ export interface MessageProps {
 	reportErrors: ReportErrors;
 	/** False when the plugin is turned off: show the message, but don't take part. */
 	active: boolean;
+	/**
+	 * Whether it arrived while the chat was open, rather than being there
+	 * already or loaded from older messages. E.g. a wheel spins only then.
+	 */
+	live: boolean;
 }
 
 export interface Plugin {
