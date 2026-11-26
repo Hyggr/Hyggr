@@ -12,7 +12,7 @@
 		onClose,
 		picture
 	}: {
-		/** Shown under the heading, e.g. the event's picture with a button to change it. */
+		/** Shown first in the form, above the title field, e.g. the event's picture with a button to change it. */
 		picture?: Snippet;
 		/** What the form starts from. Later changes don't overwrite what's being typed. */
 		details: Pick<EventDetails, 'title' | 'description' | 'date' | 'location'>;
@@ -103,8 +103,8 @@
 >
 	<form onsubmit={save} class="flex min-h-0 flex-col" novalidate>
 		<h2 id="{uid}-title" class="border-b border-default px-4 py-3 text-h2">Edit event</h2>
-		{@render picture?.()}
 		<div class="flex flex-col gap-5 overflow-y-auto p-4">
+			{@render picture?.()}
 			<InputField
 				label="What's happening?"
 				bind:value={form.title}

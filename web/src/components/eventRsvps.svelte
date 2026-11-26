@@ -9,13 +9,14 @@
 	} from '../lib/eventRoom.svelte.ts';
 	import Button from './button.svelte';
 	import InputField from './inputField.svelte';
+	import InviteLink from './inviteLink.svelte';
 	import { RSVP_LABELS } from './RSVPBadge.svelte';
 	import RsvpPicker from './rsvpPicker.svelte';
 
 	/**
 	 * Who's coming, the participants who haven't answered yet (the organiser and
 	 * the names on the list), and the buttons to give or change your own answer.
-	 * Organisers can add names to the list.
+	 * Organisers can add names to the list. The invite link is under the title.
 	 */
 	let {
 		roomId,
@@ -102,6 +103,11 @@
 			{:else}
 				<Button variant="link" name="+ Add participant" onClick={() => (adding = true)} />
 			{/if}
+		{/if}
+		{#if room.inviteLink}
+			<div class="w-full pt-1">
+				<InviteLink link={room.inviteLink} {reportErrors} />
+			</div>
 		{/if}
 	</div>
 	{#if room.rsvps.length || unanswered.length}
