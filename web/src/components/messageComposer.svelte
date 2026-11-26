@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Send from '@iconify-svelte/akar-icons/send';
-	import StatisticUp from '@iconify-svelte/akar-icons/statistic-up';
+	import AlignLeft from '@iconify-svelte/akar-icons/align-left';
 	import { sendMessage, type ReportErrors } from '../lib/eventRoom.svelte.ts';
 	import { startPoll } from '../lib/polls.ts';
 	import type { Plugin } from '../plugins/types.ts';
@@ -30,7 +30,7 @@
 
 	// What the + offers: a poll, and an entry for each plugin that is on.
 	const actions: ChatAction[] = $derived([
-		{ label: 'Poll', icon: StatisticUp, onSelect: () => createPoll?.open() },
+		{ label: 'Poll', icon: AlignLeft, onSelect: () => createPoll?.open() },
 		...plugins.map((p) => ({ label: p.name, icon: p.icon, onSelect: () => sheets[p.id]?.open() }))
 	]);
 
