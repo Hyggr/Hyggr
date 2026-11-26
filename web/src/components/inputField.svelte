@@ -8,6 +8,7 @@
 		multiline = false,
 		rows = 4,
 		bold = false,
+		hideLabel = false,
 		class: className = '',
 		...rest
 	}: {
@@ -20,6 +21,8 @@
 		rows?: number;
 		/** Bold label, as on the event page. */
 		bold?: boolean;
+		/** Only for screen readers, e.g. in a list of numbered options. */
+		hideLabel?: boolean;
 		/** Classes for the whole field (label and input), e.g. a width. */
 		class?: string;
 	} & Omit<HTMLInputAttributes, 'value' | 'class'> = $props();
@@ -29,7 +32,7 @@
 </script>
 
 <label class={'flex flex-col gap-2 ' + className}>
-	<span class={bold ? 'text-label' : 'text-body'}>{label}</span>
+	<span class={hideLabel ? 'sr-only' : bold ? 'text-label' : 'text-body'}>{label}</span>
 	{#if multiline}
 		<!-- The same attributes (placeholder, maxlength, disabled, events) work on both. -->
 		<textarea bind:value {rows} {...rest as HTMLTextareaAttributes} class={inputClass + ' resize-y'}

@@ -57,11 +57,17 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// config tells the web app which instance it is talking to.
+// config tells the web app which instance it is talking to, and which of its
+// plugins this instance has turned off.
 func (s *Server) config(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{
-		"serverName": s.cfg.ServerName,
-		"publicUrl":  s.cfg.PublicURL,
+	disabled := s.cfg.DisabledPlugins
+	if disabled == nil {
+		disabled = []string{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"serverName":      s.cfg.ServerName,
+		"publicUrl":       s.cfg.PublicURL,
+		"disabledPlugins": disabled,
 	})
 }
 

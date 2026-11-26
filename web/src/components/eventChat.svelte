@@ -9,6 +9,8 @@
 	} from '../lib/eventRoom.svelte.ts';
 	import { endPoll, votePoll } from '../lib/polls.ts';
 	import ChatMessage from './chatMessage.svelte';
+	import { instance, loadInstance } from '../lib/instance.svelte.ts';
+	import { availablePlugins, pluginForMsgtype } from '../plugins/registry.ts';
 	import MessageComposer from './messageComposer.svelte';
 	import PinnedMessages from './pinnedMessages.svelte';
 
@@ -18,6 +20,20 @@
 		room,
 		reportErrors
 	}: { roomId: string; room: EventRoom; reportErrors: ReportErrors } = $props();
+
+	// Plugins that are on: offered by this instance and turned on for the event.
+	$effect(() => {
+		loadInstance();
+	});
+	const activePlugins = $derived(
+		instance.disabledPlugins
+			? availablePlugins(instance.disabledPlugins).filter((p) => room.plugins.includes(p.id))
+			: []
+	);
+
+	// When the chat opened this event, by this device's clock: messages sent
+	// after it arrived while it was open (see MessageProps.live).
+	const openedAt = $derived.by(() => (void roomId, Date.now()));
 
 	let chat = $state<HTMLElement>();
 	// Stick to the newest message unless the user has scrolled up to read.
@@ -122,7 +138,21 @@
 			<li class="text-center text-secondary">No messages yet. Say hi!</li>
 		{/if}
 		{#each messages as message, i (message.id)}
+			{@const plugin = message.custom && pluginForMsgtype(message.custom.msgtype)}
+			<!-- A plugin's message, e.g. a wheel. Shown also when the plugin is off, just inactive. -->
+			{#snippet pluginMessage()}
+				{#if plugin}
+					<plugin.Message
+						{roomId}
+						{message}
+						{reportErrors}
+						active={activePlugins.includes(plugin)}
+						live={message.localTs > openedAt}
+					/>
+				{/if}
+			{/snippet}
 			<ChatMessage
+				content={plugin ? pluginMessage : undefined}
 				{message}
 				showSender={showSender(i)}
 				highlighted={highlighted === message.id}
@@ -136,5 +166,10 @@
 		{/each}
 	</ol>
 
-	<MessageComposer {roomId} {reportErrors} onSend={() => (atBottom = true)} />
+	<MessageComposer
+		{roomId}
+		{reportErrors}
+		plugins={activePlugins}
+		onSend={() => (atBottom = true)}
+	/>
 </section>

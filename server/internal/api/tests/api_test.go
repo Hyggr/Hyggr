@@ -11,26 +11,34 @@ import (
 )
 
 func TestConfig(t *testing.T) {
-	s := api.New(
-		config.Config{
-			ServerName: "example.org",
-			PublicURL:  "https://example.org",
-		},
-		nil,
-		nil,
-	)
-	rec := httptest.NewRecorder()
-	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+	get := func(cfg config.Config) (body struct {
+		ServerName      string    `json:"serverName"`
+		DisabledPlugins *[]string `json:"disabledPlugins"`
+	}) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		api.New(cfg, nil, nil).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/config", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
+	body := get(config.Config{ServerName: "example.org", PublicURL: "https://example.org"})
+	if body.ServerName != "example.org" {
+		t.Errorf("serverName = %q, want example.org", body.ServerName)
 	}
-	var body map[string]string
-	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
-		t.Fatal(err)
+	// An empty list, not null, so the web app can use it as it is.
+	if body.DisabledPlugins == nil || len(*body.DisabledPlugins) != 0 {
+		t.Errorf("disabledPlugins = %v, want []", body.DisabledPlugins)
 	}
-	if body["serverName"] != "example.org" {
-		t.Errorf("serverName = %q, want example.org", body["serverName"])
+
+	body = get(config.Config{ServerName: "example.org", DisabledPlugins: []string{"wheel"}})
+	if body.DisabledPlugins == nil || len(*body.DisabledPlugins) != 1 || (*body.DisabledPlugins)[0] != "wheel" {
+		t.Errorf("disabledPlugins = %v, want [wheel]", body.DisabledPlugins)
 	}
 }
 

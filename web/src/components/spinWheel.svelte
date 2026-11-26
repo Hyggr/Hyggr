@@ -1,4 +1,32 @@
+<script lang="ts" module>
+	/** One spin: which slice it lands on, and how. The same spin looks the same everywhere. */
+	export interface WheelSpin {
+		/** The winning option's index. */
+		index: number;
+		/** Where in the slice it stops, in whole degrees from its middle. */
+		jitter: number;
+		/** Full turns before it stops. */
+		turns: number;
+	}
+
+	/**
+	 * A random spin over `count` options. Whole numbers only, so it can be stored
+	 * in a Matrix event (they can't hold decimals).
+	 */
+	export function randomSpin(count: number): WheelSpin {
+		const random = new Uint32Array(1);
+		crypto.getRandomValues(random);
+		return {
+			index: random[0] % count,
+			// Land somewhere inside the slice, not always dead center.
+			jitter: Math.round((Math.random() - 0.5) * (360 / count) * 0.7),
+			turns: 5 + Math.floor(Math.random() * 3)
+		};
+	}
+</script>
+
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
 	import Title from './title.svelte';
 	import Button from './button.svelte';
 
@@ -6,13 +34,26 @@
 		options,
 		title = 'Spin the wheel',
 		subtitle = "Can't decide? Let the wheel pick.",
-		onResult
+		onResult,
+		spin: fixed = null,
+		play = false,
+		showButton = true
 	}: {
 		/** 2–10 options. Extra options beyond 10 are ignored. */
 		options: string[];
 		title?: string;
 		subtitle?: string;
 		onResult?: (option: string) => void;
+		/**
+		 * A result decided elsewhere, e.g. in a wheel posted in the chat. The wheel
+		 * then shows it, and its button replays the same spin instead of picking
+		 * a new result. Without it, Spin picks a result here.
+		 */
+		spin?: WheelSpin | null;
+		/** With `spin`: spin to it when the wheel appears, instead of showing it at once. */
+		play?: boolean;
+		/** False hides the Spin/Replay button, e.g. for a wheel whose plugin is off. */
+		showButton?: boolean;
 	} = $props();
 
 	const MIN_OPTIONS = 2;
@@ -49,6 +90,7 @@
 	let spinning = $state(false);
 	let result = $state<string | null>(null);
 	let pendingIndex: number | null = null;
+	let wheel = $state<SVGGElement>();
 
 	function polar(angleDeg: number, r: number) {
 		const rad = (angleDeg * Math.PI) / 180;
@@ -75,23 +117,55 @@
 		return label.length > MAX_LABEL_CHARS ? label.slice(0, MAX_LABEL_CHARS - 1) + '…' : label;
 	}
 
+	/** Rotation (mod 360) that puts the spin's slice under the top pointer. */
+	const target = (s: WheelSpin) => -(s.index + 0.5) * segment + s.jitter;
+
+	function animate(s: WheelSpin) {
+		const current = ((rotation % 360) + 360) % 360;
+		const delta = (((target(s) - current) % 360) + 360) % 360;
+		result = null;
+		pendingIndex = s.index;
+		spinning = true;
+		rotation += s.turns * 360 + delta;
+	}
+
+	/** Back to the start without animating, then the same spin again. */
+	async function replay(s: WheelSpin) {
+		rotation = 0;
+		result = null;
+		await tick();
+		// Make the browser apply the jump back before the spin starts, so the
+		// spin goes from 0 and the jump itself doesn't animate.
+		if (wheel) getComputedStyle(wheel).transform;
+		animate(s);
+	}
+
 	function spin() {
 		if (spinning || !isValid) return;
-
-		const index = Math.floor(Math.random() * items.length);
-		// Land somewhere inside the slice, not always dead center.
-		const jitter = (Math.random() - 0.5) * segment * 0.7;
-		// Rotation (mod 360) that puts the slice's middle under the top pointer.
-		const target = -(index + 0.5) * segment + jitter;
-		const current = ((rotation % 360) + 360) % 360;
-		const delta = (((target - current) % 360) + 360) % 360;
-		const turns = 5 + Math.floor(Math.random() * 3);
-
-		result = null;
-		pendingIndex = index;
-		spinning = true;
-		rotation += turns * 360 + delta;
+		if (fixed) replay(fixed);
+		else animate(randomSpin(items.length));
 	}
+
+	// A fixed result: spin to it when the wheel appears, or show it straight away.
+	// The parent may hand over an equal copy whenever it re-renders (e.g. the
+	// chat on every sync), so only a spin with other values counts as new, and
+	// only the first one may play.
+	let shownKey: string | null = null;
+	$effect(() => {
+		const s = fixed;
+		if (!s || s.index >= items.length) return;
+		const key = `${s.index}/${s.jitter}/${s.turns}/${items.length}`;
+		if (key === shownKey) return;
+		const first = shownKey === null;
+		shownKey = key;
+		if (first && untrack(() => play)) {
+			replay(s);
+		} else {
+			// Not spinning, so no transition: it's just drawn at the result.
+			rotation = target(s);
+			result = items[s.index];
+		}
+	});
 
 	function finishSpin(e: TransitionEvent) {
 		if (e.propertyName !== 'transform' || pendingIndex === null) return;
@@ -130,10 +204,13 @@
 				role="img"
 				aria-label={'Wheel with options: ' + items.join(', ')}
 			>
+				<!-- Animated only while spinning (the "spinning" class), so a wheel drawn at
+				     its result never turns, whatever the motion settings. -->
 				<g
-					class="wheel"
+					bind:this={wheel}
+					class={'wheel' + (spinning ? ' spinning' : '')}
 					style:transform="rotate({rotation}deg)"
-					style:transition-duration="{SPIN_MS}ms"
+					style:--spin-ms="{SPIN_MS}ms"
 					ontransitionend={finishSpin}
 				>
 					{#each items as item, i (i)}
@@ -175,11 +252,13 @@
 			{/if}
 		</p>
 
-		<Button
-			name={spinning ? 'Spinning…' : result ? 'Spin again!' : 'Spin!'}
-			onClick={spin}
-			disabled={spinning}
-		/>
+		{#if showButton}
+			<Button
+				name={spinning ? 'Spinning…' : fixed ? 'Replay' : result ? 'Spin again!' : 'Spin!'}
+				onClick={spin}
+				disabled={spinning}
+			/>
+		{/if}
 	{:else}
 		<p class="text-secondary">Add at least {MIN_OPTIONS} options to spin the wheel.</p>
 	{/if}
@@ -188,13 +267,17 @@
 <style>
 	.wheel {
 		transform-origin: 150px 150px;
+	}
+
+	.wheel.spinning {
 		transition-property: transform;
+		transition-duration: var(--spin-ms);
 		transition-timing-function: cubic-bezier(0.15, 0.85, 0.25, 1);
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.wheel {
-			transition-duration: 600ms !important;
+		.wheel.spinning {
+			transition-duration: 600ms;
 		}
 	}
 </style>
