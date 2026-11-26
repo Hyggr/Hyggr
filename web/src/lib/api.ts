@@ -28,6 +28,8 @@ async function post<T>(path: string, body: unknown, accessToken?: string): Promi
 export interface InstanceConfig {
 	serverName: string;
 	publicUrl: string;
+	/** Plugin IDs this instance has turned off for every event. */
+	disabledPlugins: string[];
 }
 
 export interface Root {
