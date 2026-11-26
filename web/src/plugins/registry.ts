@@ -2,9 +2,10 @@
 // Add new ones here.
 
 import type { Plugin } from './types.ts';
+import bringlist from './bringlist/index.ts';
 import wheel from './wheel/index.ts';
 
-export const PLUGINS: Plugin[] = [wheel];
+export const PLUGINS: Plugin[] = [wheel, bringlist];
 
 /** The plugins an instance offers: all of them except the ones it turned off. */
 export function availablePlugins(disabled: string[]): Plugin[] {

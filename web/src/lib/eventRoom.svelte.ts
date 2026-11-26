@@ -18,6 +18,7 @@ import {
 import type { RSVPStatus } from '../components/RSVPBadge.svelte';
 import { api, type Participant } from './api.ts';
 import { isPollStart, toPoll, watchPolls, type PollInfo } from './polls.ts';
+import { watchRelated, type RelatedEvent } from './relations.ts';
 import {
 	eventDetails,
 	getClient,
@@ -79,7 +80,15 @@ export interface ChatMessage {
 	 * Set for Hyggr's own kinds of messages (msgtype "hyggr.*"), which plugins
 	 * show (web/src/plugins). body is then the plain-text fallback.
 	 */
-	custom?: { msgtype: string; content: Record<string, unknown> };
+	custom?: {
+		msgtype: string;
+		content: Record<string, unknown>;
+		/**
+		 * Its follow-ups (events of type "<msgtype>.*" referring to it), oldest
+		 * first. Empty until it's on the server. See lib/relations.ts.
+		 */
+		related: RelatedEvent[];
+	};
 }
 
 export interface Rsvp {
@@ -146,8 +155,13 @@ export interface EventRoom {
 /**
  * Follows the room with this ID. Returns the reactive state and a function
  * that stops following it. Call it again after the client (re)starts.
+ * `followUpMsgtypes`: the msgtypes of plugin messages that can have follow-ups;
+ * only theirs are fetched from the server.
  */
-export function openEventRoom(roomId: string): { room: EventRoom; close: () => void } {
+export function openEventRoom(
+	roomId: string,
+	followUpMsgtypes: string[] = []
+): { room: EventRoom; close: () => void } {
 	const state = $state<EventRoom>({
 		status: 'loading',
 		membership: null,
@@ -212,6 +226,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 	const fetchedPins = new Map<string, PinnedMessage | null>();
 
 	const polls = watchPolls(() => update());
+	const related = watchRelated(() => update());
 
 	const update = () => {
 		const room = client.getRoom(roomId);
@@ -248,15 +263,24 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		if (!serverRequested) fetchFromServer();
 		polls.watch(room);
 		const ids = pinnedIds(room);
-		state.messages = room
-			.getLiveTimeline()
-			.getEvents()
+		const events = room.getLiveTimeline().getEvents();
+		// Where each event is in the chat, for ordering plugin follow-ups.
+		const order = new Map(events.map((ev, i) => [ev.getId() ?? '', i]));
+		state.messages = events
 			.map((ev) => toMessage(client, ev))
 			.filter((m) => m !== null)
 			.map((m) => ({
 				...m,
 				pinned: ids.includes(m.id),
-				poll: m.poll && polls.withVotes(room, m.id, m.poll, m.own)
+				poll: m.poll && polls.withVotes(room, m.id, m.poll, m.own),
+				custom: m.custom && {
+					...m.custom,
+					// Only messages on the server can have follow-ups.
+					related:
+						m.state === 'sent' && followUpMsgtypes.includes(m.custom.msgtype)
+							? related.get(room, m.id, m.custom.msgtype, order)
+							: []
+				}
 			}));
 		state.hasOlder = room.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
 		state.pinned = pinned(room, ids);
@@ -331,6 +355,7 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 			client.off(ClientEvent.Sync, update);
 			client.off(MatrixEventEvent.Decrypted, onDecrypted);
 			polls.close();
+			related.close();
 		}
 	};
 }
@@ -350,7 +375,7 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 		if (typeof content.body !== 'string') return null;
 		body = content.msgtype === MsgType.Emote ? `* ${content.body}` : content.body;
 		if (typeof content.msgtype === 'string' && content.msgtype.startsWith('hyggr.')) {
-			custom = { msgtype: content.msgtype, content };
+			custom = { msgtype: content.msgtype, content, related: [] };
 		}
 	} else if (type === EventType.RoomMessageEncrypted || ev.isDecryptionFailure()) {
 		// Not decrypted (yet). A failure usually means this device never got the
