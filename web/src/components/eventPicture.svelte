@@ -14,7 +14,7 @@
 		/** Organisers get a button to add or change it. */
 		canChange: boolean;
 		reportErrors: ReportErrors;
-		size: Size;
+		size?: Size;
 	} = $props();
 	type Size = 'small' | 'large';
 	const sizeClass: Record<Size, string> = {
