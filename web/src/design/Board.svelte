@@ -47,7 +47,6 @@
 	} from '../lib/eventRoom.svelte.ts';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import { theme, toggleTheme } from '../lib/theme.svelte.ts';
-	import picture from '../../static/rush_hour_2.jpg';
 	import { groups, hex, hues, radii, textStyles } from './tokens.ts';
 
 	// Components shown below. Any other file in components/ is listed as missing.
@@ -231,8 +230,8 @@
 	};
 
 	const EVENTS = [
-		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null },
-		{ roomId: '!b', title: 'Julefrokost', date: null, location: null }
+		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null, picture: null },
+		{ roomId: '!b', title: 'Julefrokost', date: null, location: null, picture: null }
 	];
 </script>
 
@@ -465,7 +464,7 @@
 
 		{#snippet cards()}
 			<EventCard title="Movie night" date="Fri, 4 December at 19:00" rsvp="going" />
-			<EventCard title="Rush hour" date="Date not decided yet" src={picture} alt="" rsvp="maybe" />
+			<EventCard title="Rush hour" date="Date not decided yet" rsvp="maybe" />
 			<EventCard title="No answer yet" date="Sat, 5 December at 12:00" />
 		{/snippet}
 		{@render component('eventCard', '', cards)}
