@@ -39,7 +39,7 @@
 	async function change() {
 		const file = input?.files?.[0];
 		if (!file) return;
-		if(!roomId) return;
+		if (!roomId) return;
 		uploading = true;
 		await reportErrors(() => setPicture(roomId, file));
 		uploading = false;
@@ -49,7 +49,7 @@
 
 <div class="relative shrink-0">
 	{#if picture}
-		<img src={picture} alt="" class={"h-32 rounded-t-md object-cover " + sizeClass[size]} />
+		<img src={picture} alt="" class={'h-32 rounded-t-md object-cover ' + sizeClass[size]} />
 	{:else}
 		<div class="h-16 w-full rounded-t-md bg-subtle"></div>
 	{/if}

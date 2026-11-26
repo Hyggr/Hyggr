@@ -16,7 +16,7 @@
 <div class="flex flex-row gap-4 rounded-md border border-default bg-surface p-4">
 	<div class="relative shrink-0">
 		{#if mxc}
-			<EventPicture {mxc} canChange={false} size='small' reportErrors={async () => {}} />
+			<EventPicture {mxc} canChange={false} size="small" reportErrors={async () => {}} />
 		{:else}
 			<!-- No picture for the event yet -->
 			<div class="h-25 w-25 rounded-md bg-subtle"></div>

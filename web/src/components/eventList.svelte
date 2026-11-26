@@ -40,7 +40,11 @@
 				}}
 				class="rounded-md"
 			>
-				<EventCard title={event.title} date={formatDate(event.date)} mxc={event.picture ?? undefined} />
+				<EventCard
+					title={event.title}
+					date={formatDate(event.date)}
+					mxc={event.picture ?? undefined}
+				/>
 			</a>
 		{/each}
 	{/if}
