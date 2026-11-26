@@ -30,15 +30,6 @@ import {
 /** The state event holding one person's answer. Its state key is their user ID. */
 export const HYGGR_RSVP = 'hyggr.rsvp';
 
-/** The state event listing the plugins turned on for the event (web/src/plugins). */
-export const HYGGR_PLUGINS = 'hyggr.plugins';
-
-/** The content of a "hyggr.plugins" state event. */
-export interface PluginsContent {
-	/** Plugin IDs, e.g. ["wheel"]. */
-	enabled: string[];
-}
-
 /** Answers someone can give before the event. */
 export type Answer = Extract<RSVPStatus, 'going' | 'maybe' | 'cant-go'>;
 export const ANSWERS: Answer[] = ['going', 'maybe', 'cant-go'];
@@ -54,7 +45,6 @@ declare module 'matrix-js-sdk' {
 	interface StateEvents {
 		[HYGGR_RSVP]: RsvpContent;
 		[HYGGR_EVENT]: EventDetails;
-		[HYGGR_PLUGINS]: PluginsContent;
 	}
 }
 
@@ -130,10 +120,6 @@ export interface EventRoom {
 	canChangePicture: boolean;
 	/** Whether you may pin and unpin messages. */
 	canPin: boolean;
-	/** IDs of the plugins turned on for the event, including ones this app doesn't know. */
-	plugins: string[];
-	/** Whether you may turn plugins on and off (organisers). */
-	canChoosePlugins: boolean;
 	/** Your name in this event. */
 	myName: string;
 	/** Your user ID. */
@@ -176,8 +162,6 @@ export function openEventRoom(
 		picture: null,
 		canChangePicture: false,
 		canPin: false,
-		plugins: [],
-		canChoosePlugins: false,
 		myName: '',
 		myUserId: '',
 		inviteLink: null,
@@ -244,10 +228,6 @@ export function openEventRoom(
 		state.canEdit = room.currentState.maySendStateEvent('hyggr.event', me);
 		state.canChangePicture = room.currentState.maySendStateEvent(EventType.RoomAvatar, me);
 		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
-		state.plugins = toIds(
-			room.currentState.getStateEvents(HYGGR_PLUGINS, '')?.getContent().enabled
-		);
-		state.canChoosePlugins = room.currentState.maySendStateEvent(HYGGR_PLUGINS, me);
 		state.picture = room.getMxcAvatarUrl();
 		state.myName = room.getMember(me)?.name ?? matrix.displayName;
 		state.myUserId = me;
@@ -452,14 +432,6 @@ export async function resendMessage(roomId: string, id: string): Promise<void> {
 		.find((e) => e.getId() === id || e.getTxnId() === id);
 	const room = client.getRoom(roomId);
 	if (ev && room) await client.resendEvent(ev, room);
-}
-
-/**
- * Sets which plugins are turned on. Only organisers may. Turning one off only
- * hides it: its data stays in the room.
- */
-export async function setPlugins(roomId: string, enabled: string[]): Promise<void> {
-	await getClient().sendStateEvent(roomId, HYGGR_PLUGINS, { enabled }, '');
 }
 
 /** Sets your answer for the event's current version. */

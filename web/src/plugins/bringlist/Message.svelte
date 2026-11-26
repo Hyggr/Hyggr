@@ -6,8 +6,8 @@
 
 	/**
 	 * A bring-list in the chat: its items, who brings each, and buttons to
-	 * claim a free item or take back your own. Without `send` (the plugin is
-	 * off, or the list isn't sent yet) it only shows who brings what.
+	 * claim a free item or take back your own. Until the list is on the server
+	 * (no `send`), it only shows who brings what.
 	 */
 	let { message, send }: MessageProps = $props();
 

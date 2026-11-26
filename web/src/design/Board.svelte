@@ -27,8 +27,6 @@
 	import YourName from '../components/yourName.svelte';
 	import InputField from '../components/inputField.svelte';
 	import PinnedMessages from '../components/pinnedMessages.svelte';
-	import PluginToggles from '../components/pluginToggles.svelte';
-	import { PLUGINS } from '../plugins/registry.ts';
 	import Poll from '../components/poll.svelte';
 	import CreatePoll from '../components/createPoll.svelte';
 	import ChatActions from '../components/chatActions.svelte';
@@ -73,7 +71,6 @@
 		'eventList',
 		'inputField',
 		'pinnedMessages',
-		'pluginToggles',
 		'poll',
 		'RSVPBadge',
 		'rsvpPicker',
@@ -204,7 +201,6 @@
 		{ userId: '@you:localhost', name: 'You', status: 'maybe', outdated: false },
 		{ userId: '@bo:localhost', name: 'Bo', status: 'cant-go', outdated: true }
 	];
-	let sampleToggles = $state<string[]>([]);
 	const sampleRoom: EventRoom = {
 		status: 'ready',
 		membership: 'join',
@@ -223,8 +219,6 @@
 		picture: null,
 		canChangePicture: true,
 		canPin: true,
-		plugins: ['wheel'],
-		canChoosePlugins: true,
 		myName: 'You',
 		myUserId: '@you:localhost',
 		inviteLink: 'https://hyggr.example/invitation?token=6f2c9a',
@@ -619,20 +613,6 @@
 			'eventRsvps',
 			"Who's coming (one answer is from before the plan changed) and who hasn't answered: as an organiser, with Add participant, and as a guest. Then nobody yet.",
 			rsvpLists
-		)}
-
-		{#snippet toggles()}
-			<PluginToggles
-				plugins={PLUGINS}
-				enabled={sampleToggles}
-				onChange={(e) => (sampleToggles = e)}
-			/>
-			<PluginToggles plugins={PLUGINS} enabled={['wheel']} onChange={() => {}} disabled />
-		{/snippet}
-		{@render component(
-			'pluginToggles',
-			'For organisers, in the expanded summary. Interactive, and disabled while saving.',
-			toggles
 		)}
 
 		{#snippet names()}
