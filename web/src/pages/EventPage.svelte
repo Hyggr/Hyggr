@@ -45,7 +45,7 @@
 <div class="mx-auto flex h-[calc(100dvh-6rem)] max-w-md flex-col gap-4 px-3 pb-3">
 	{#snippet back()}
 		<Button variant="icon" onClick={() => navigate('/home')} ariaLabel="Back to home">
-			<ChevronLeft class="h-6 w-6" />
+			<ChevronLeft class="h-4 w-4" />
 		</Button>
 	{/snippet}
 

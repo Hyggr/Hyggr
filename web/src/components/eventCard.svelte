@@ -3,13 +3,8 @@
 	import RSVPBadge, { type RSVPStatus } from './RSVPBadge.svelte';
 	import EventPicture from './eventPicture.svelte';
 
-	let {
-		title,
-		alt,
-		mxc,
-		date,
-		rsvp
-	}: { title: string; alt?: string; mxc?: string; date: string; rsvp?: RSVPStatus } = $props();
+	let { title, mxc, date, rsvp }: { title: string; mxc?: string; date: string; rsvp?: RSVPStatus } =
+		$props();
 </script>
 
 <div class="flex flex-row gap-4 rounded-md border border-default bg-surface p-4">

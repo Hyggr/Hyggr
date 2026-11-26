@@ -3,14 +3,22 @@
 	let {
 		showSearchIcon = false,
 		type = 'text',
-		value = $bindable('')
-	}: { showSearchIcon?: boolean; type?: string; value?: string } = $props();
+		value = $bindable(''),
+		label
+	}: {
+		showSearchIcon?: boolean;
+		type?: string;
+		value?: string;
+		/** What the field is for, read by screen readers (and found by tests), e.g. "Username". */
+		label?: string;
+	} = $props();
 </script>
 
 <div class="flex w-full flex-row">
 	<input
 		{type}
 		bind:value
+		aria-label={label}
 		class="w-full rounded-md border-default bg-subtle pl-2 text-body-lg placeholder:text-secondary placeholder:italic"
 		placeholder="Write here"
 	/>

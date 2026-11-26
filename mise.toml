@@ -111,7 +111,7 @@ description = "Open the design board (colors, type, components) on :5174; no ser
 dir = "web"
 run = "pnpm exec vite --port 5174 --open /design.html"
 
-# test:database is left out, as it needs the containers (`mise run up`).
+# test:database and test:e2e are left out, as they need the containers (`mise run up`).
 [tasks.test]
 description = "Run the server's and the web app's tests"
 depends = ["test:server", "test:web"]
@@ -126,6 +126,31 @@ description = "Build the web app and run its browser tests (web/tests)"
 dir = "web"
 depends = ["build:web"]
 run = ["pnpm exec playwright install chromium", "pnpm exec playwright test"]
+
+# Starts its own Go server (:3100) and web app (:4175) next to `mise run dev`,
+# using the containers' Synapse and PostgreSQL. See web/playwright.e2e.config.ts.
+[tasks."test:e2e"]
+description = "Build the web app and run the end-to-end tests of the main user flows (web/e2e); needs `mise run up`"
+dir = "web"
+depends = ["build:web"]
+run = [
+  "node ../scripts/wait-for-synapse.mjs",
+  "pnpm exec playwright install chromium",
+  "pnpm exec playwright test -c playwright.e2e.config.ts",
+]
+
+# Playwright's UI mode: run each test and step through it, with a snapshot of
+# the page at every action. Watches web/e2e and reruns tests when they change.
+# The app is built once at the start, so rerun this after changing web/src.
+[tasks."test:e2e:ui"]
+description = "Open the end-to-end tests in Playwright's UI mode, to watch them run step by step; needs `mise run up`"
+dir = "web"
+depends = ["build:web"]
+run = [
+  "node ../scripts/wait-for-synapse.mjs",
+  "pnpm exec playwright install chromium",
+  "pnpm exec playwright test -c playwright.e2e.config.ts --ui",
+]
 
 [tasks."test:database"]
 description = "Run database integration tests against local PostgreSQL"
