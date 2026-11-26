@@ -89,14 +89,6 @@ export interface Rsvp {
 	outdated: boolean;
 }
 
-export interface PinnedMessage {
-	id: string;
-	senderName: string;
-	body: string;
-	/** When it was sent. */
-	ts: number;
-}
-
 /** Runs an action and reports its error, if it throws, on the event page. Passed down to its parts. */
 export type ReportErrors = (action: () => Promise<void>) => Promise<void>;
 
@@ -106,7 +98,12 @@ export interface EventRoom {
 	membership: 'join' | 'invite' | null;
 	details: EventDetails | null;
 	messages: ChatMessage[];
-	pinned: PinnedMessage[];
+	/**
+	 * The pinned messages, newest pin first: whole messages, so a pinned poll or
+	 * plugin message (e.g. a bring-list) works the same as in the chat. Also
+	 * ones older than the loaded chat, fetched from the server.
+	 */
+	pinned: ChatMessage[];
 	rsvps: Rsvp[];
 	myRsvp: Rsvp | null;
 	/** Older messages can still be fetched from the server. */
@@ -206,8 +203,8 @@ export function openEventRoom(
 			});
 	}
 
-	// Pinned events not in the loaded timeline, fetched once each.
-	const fetchedPins = new Map<string, PinnedMessage | null>();
+	// Pinned events not in the loaded timeline, fetched once each. Null while fetching.
+	const fetchedPins = new Map<string, MatrixEvent | null>();
 
 	const polls = watchPolls(() => update());
 	const related = watchRelated(() => update());
@@ -246,51 +243,62 @@ export function openEventRoom(
 		const events = room.getLiveTimeline().getEvents();
 		// Where each event is in the chat, for ordering plugin follow-ups.
 		const order = new Map(events.map((ev, i) => [ev.getId() ?? '', i]));
-		state.messages = events
+		// Adds what only the room knows: pinned, a poll's votes, a plugin's follow-ups.
+		const withRoom = (m: ChatMessage): ChatMessage => ({
+			...m,
+			pinned: ids.includes(m.id),
+			poll: m.poll && polls.withVotes(room, m.id, m.poll, m.own),
+			custom: m.custom && {
+				...m.custom,
+				// Only messages on the server can have follow-ups.
+				related:
+					m.state === 'sent' && followUpMsgtypes.includes(m.custom.msgtype)
+						? related.get(room, m.id, m.custom.msgtype, order)
+						: []
+			}
+		});
+		const messages = events
 			.map((ev) => toMessage(client, ev))
 			.filter((m) => m !== null)
-			.map((m) => ({
-				...m,
-				pinned: ids.includes(m.id),
-				poll: m.poll && polls.withVotes(room, m.id, m.poll, m.own),
-				custom: m.custom && {
-					...m.custom,
-					// Only messages on the server can have follow-ups.
-					related:
-						m.state === 'sent' && followUpMsgtypes.includes(m.custom.msgtype)
-							? related.get(room, m.id, m.custom.msgtype, order)
-							: []
-				}
-			}));
+			.map(withRoom);
+		state.messages = messages;
 		state.hasOlder = room.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
-		state.pinned = pinned(room, ids);
+		state.pinned = pinned(room, ids, messages, withRoom);
 	};
 
-	function pinned(room: Room, ids: string[]): PinnedMessage[] {
-		const out: PinnedMessage[] = [];
+	function pinned(
+		room: Room,
+		ids: string[],
+		messages: ChatMessage[],
+		withRoom: (m: ChatMessage) => ChatMessage
+	): ChatMessage[] {
+		const out: ChatMessage[] = [];
 		// Newest pin first, like Element.
 		for (const id of [...ids].reverse()) {
-			const ev = room.findEventById(id);
-			const msg = ev ? toMessage(client, ev) : fetchedPins.get(id);
-			if (msg) out.push({ id, senderName: msg.senderName, body: msg.body, ts: msg.ts });
-			else if (!fetchedPins.has(id)) fetchPin(room, id);
+			const inChat = messages.find((m) => m.id === id);
+			if (inChat) {
+				out.push(inChat);
+				continue;
+			}
+			const ev = room.findEventById(id) ?? fetchedPins.get(id);
+			const msg = ev && toMessage(client, ev);
+			if (msg) {
+				// A fetched event has no member attached, so look up the sender's name.
+				const senderName = room.getMember(msg.senderId)?.name ?? msg.senderName;
+				out.push(withRoom({ ...msg, senderName }));
+			} else if (!fetchedPins.has(id)) fetchPin(id);
 		}
 		return out;
 	}
 
-	function fetchPin(room: Room, id: string) {
+	function fetchPin(id: string) {
 		fetchedPins.set(id, null);
 		client
 			.fetchRoomEvent(roomId, id)
 			.then((raw) => {
-				const content = raw.content as { body?: unknown } | undefined;
-				if (typeof content?.body !== 'string' || !raw.sender) return;
-				fetchedPins.set(id, {
-					id,
-					senderName: room.getMember(raw.sender)?.name ?? raw.sender,
-					body: content.body,
-					ts: raw.origin_server_ts ?? 0
-				});
+				if (closed) return;
+				// The mapper decrypts an encrypted one; onDecrypted updates the page then.
+				fetchedPins.set(id, client.getEventMapper()(raw));
 				update();
 			})
 			.catch(() => {
