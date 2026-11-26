@@ -43,13 +43,13 @@
 		</div>
 
 		<TextField text="Username: " />
-		<SearchField bind:value={username} />
+		<SearchField label="Username" bind:value={username} />
 
 		<TextField text="Display name: " />
-		<SearchField bind:value={displayname} />
+		<SearchField label="Display name" bind:value={displayname} />
 
 		<TextField text="Password: " />
-		<SearchField type="password" bind:value={password} />
+		<SearchField type="password" label="Password" bind:value={password} />
 
 		{#if error}
 			<p class="text-cant-go">{error}</p>
