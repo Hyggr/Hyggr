@@ -41,6 +41,7 @@ export interface EventSummary {
 	title: string;
 	date: string | null;
 	location: string | null;
+	picture: string | null;
 }
 
 export const matrix = $state<{
@@ -244,7 +245,8 @@ function summary(room: Room, d: EventDetails): EventSummary {
 		roomId: room.roomId,
 		title: d.title || room.name,
 		date: d.date ?? null,
-		location: d.location ?? null
+		location: d.location ?? null,
+		picture: room.getMxcAvatarUrl()
 	};
 }
 

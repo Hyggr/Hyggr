@@ -27,8 +27,6 @@
 	import YourName from '../components/yourName.svelte';
 	import InputField from '../components/inputField.svelte';
 	import PinnedMessages from '../components/pinnedMessages.svelte';
-	import PluginToggles from '../components/pluginToggles.svelte';
-	import { PLUGINS } from '../plugins/registry.ts';
 	import Poll from '../components/poll.svelte';
 	import CreatePoll from '../components/createPoll.svelte';
 	import ChatActions from '../components/chatActions.svelte';
@@ -49,7 +47,6 @@
 	} from '../lib/eventRoom.svelte.ts';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import { theme, toggleTheme } from '../lib/theme.svelte.ts';
-	import picture from '../../static/rush_hour_2.jpg';
 	import { groups, hex, hues, radii, textStyles } from './tokens.ts';
 
 	// Components shown below. Any other file in components/ is listed as missing.
@@ -73,7 +70,6 @@
 		'eventList',
 		'inputField',
 		'pinnedMessages',
-		'pluginToggles',
 		'poll',
 		'RSVPBadge',
 		'rsvpPicker',
@@ -204,7 +200,6 @@
 		{ userId: '@you:localhost', name: 'You', status: 'maybe', outdated: false },
 		{ userId: '@bo:localhost', name: 'Bo', status: 'cant-go', outdated: true }
 	];
-	let sampleToggles = $state<string[]>([]);
 	const sampleRoom: EventRoom = {
 		status: 'ready',
 		membership: 'join',
@@ -223,8 +218,6 @@
 		picture: null,
 		canChangePicture: true,
 		canPin: true,
-		plugins: ['wheel'],
-		canChoosePlugins: true,
 		myName: 'You',
 		myUserId: '@you:localhost',
 		inviteLink: 'https://hyggr.example/invitation?token=6f2c9a',
@@ -237,8 +230,8 @@
 	};
 
 	const EVENTS = [
-		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null },
-		{ roomId: '!b', title: 'Julefrokost', date: null, location: null }
+		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null, picture: null },
+		{ roomId: '!b', title: 'Julefrokost', date: null, location: null, picture: null }
 	];
 </script>
 
@@ -471,7 +464,7 @@
 
 		{#snippet cards()}
 			<EventCard title="Movie night" date="Fri, 4 December at 19:00" rsvp="going" />
-			<EventCard title="Rush hour" date="Date not decided yet" src={picture} alt="" rsvp="maybe" />
+			<EventCard title="Rush hour" date="Date not decided yet" rsvp="maybe" />
 			<EventCard title="No answer yet" date="Sat, 5 December at 12:00" />
 		{/snippet}
 		{@render component('eventCard', '', cards)}
@@ -619,20 +612,6 @@
 			'eventRsvps',
 			"Who's coming (one answer is from before the plan changed) and who hasn't answered: as an organiser, with Add participant, and as a guest. Then nobody yet.",
 			rsvpLists
-		)}
-
-		{#snippet toggles()}
-			<PluginToggles
-				plugins={PLUGINS}
-				enabled={sampleToggles}
-				onChange={(e) => (sampleToggles = e)}
-			/>
-			<PluginToggles plugins={PLUGINS} enabled={['wheel']} onChange={() => {}} disabled />
-		{/snippet}
-		{@render component(
-			'pluginToggles',
-			'For organisers, in the expanded summary. Interactive, and disabled while saving.',
-			toggles
 		)}
 
 		{#snippet names()}
