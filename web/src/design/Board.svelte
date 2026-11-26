@@ -108,6 +108,7 @@
 		senderId: '@anna:localhost',
 		senderName: 'Anna',
 		ts: now - 5 * 60_000,
+		localTs: now - 5 * 60_000,
 		own: false,
 		state: 'sent',
 		pinned: false,

@@ -31,16 +31,9 @@
 			: []
 	);
 
-	// Messages newer than this arrived while the chat was open (see MessageProps.live).
-	// It's the newest message's server time when the chat first showed this event,
-	// so it doesn't depend on this device's clock.
-	let liveAfter = $state<{ roomId: string; ts: number } | null>(null);
-	$effect(() => {
-		if (liveAfter?.roomId === roomId || room.status !== 'ready' || room.membership !== 'join')
-			return;
-		const sent = room.messages.filter((m) => m.state === 'sent').map((m) => m.ts);
-		liveAfter = { roomId, ts: Math.max(-Infinity, ...sent) };
-	});
+	// When the chat opened this event, by this device's clock: messages sent
+	// after it arrived while it was open (see MessageProps.live).
+	const openedAt = $derived.by(() => (void roomId, Date.now()));
 
 	let chat = $state<HTMLElement>();
 	// Stick to the newest message unless the user has scrolled up to read.
@@ -154,7 +147,7 @@
 						{message}
 						{reportErrors}
 						active={activePlugins.includes(plugin)}
-						live={liveAfter?.roomId === roomId && message.ts > liveAfter.ts}
+						live={message.localTs > openedAt}
 					/>
 				{/if}
 			{/snippet}

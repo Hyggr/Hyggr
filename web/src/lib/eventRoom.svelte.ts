@@ -63,6 +63,11 @@ export interface ChatMessage {
 	senderName: string;
 	body: string;
 	ts: number;
+	/**
+	 * When it was sent by this device's clock, worked out from its age on the
+	 * server, so it can be compared with Date.now() whatever the clocks say.
+	 */
+	localTs: number;
 	own: boolean;
 	/** sending: not on the server yet. failed: tap to retry. */
 	state: 'sent' | 'sending' | 'failed';
@@ -361,6 +366,7 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 		senderName: ev.sender?.name ?? senderId,
 		body,
 		ts: ev.getTs(),
+		localTs: ev.localTimestamp,
 		own: senderId === client.getUserId(),
 		pinned: false,
 		poll,

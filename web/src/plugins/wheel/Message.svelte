@@ -29,7 +29,9 @@
 
 {#if !wheel}
 	<p class="rounded-md border border-default bg-canvas px-4 py-2">{message.body}</p>
-{:else if play === null && message.state === 'sending'}
+{:else if play === null && message.state !== 'failed'}
+	<!-- Also for the one render between 'sent' and the effect above deciding: the
+	     wheel reads play only when it appears. -->
 	<p class="text-body-sm text-secondary">Spinning…</p>
 {:else}
 	<!-- Not sent (failed): drawn at its result, next to the chat's "Tap to retry". -->
