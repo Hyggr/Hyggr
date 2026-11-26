@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { api, type InstanceConfig } from '../lib/api.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import Button from '../components/button.svelte';
 	import EventList from '../components/eventList.svelte';
@@ -8,22 +6,11 @@
 	import Title from '../components/title.svelte';
 	import { matrix } from '../lib/matrix.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
-	// $state makes these reactive: the page updates when they change.
-	let config = $state<InstanceConfig | null>(null);
-	let error = $state('');
 
 	// An event is past once its date has gone by. Without a date it's upcoming.
 	const isPast = (date: string | null) => !!date && new Date(date).getTime() < Date.now();
 	let upcoming = $derived(matrix.events.filter((e) => !isPast(e.date)));
 	let past = $derived(matrix.events.filter((e) => isPast(e.date)));
-
-	onMount(async () => {
-		try {
-			config = await api.config();
-		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
-		}
-	});
 </script>
 
 <div class="mx-auto flex h-[calc(100dvh-6rem)] max-w-md flex-row gap-4 px-3 pb-3">
