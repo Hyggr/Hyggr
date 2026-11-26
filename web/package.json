@@ -6,7 +6,7 @@
 		"dev": "vite",
 		"build": "vite build",
 		"preview": "vite preview",
-		"check": "svelte-check --tsconfig ./tsconfig.json",
+		"check": "svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.node.json",
 		"lint": "prettier --check .",
 		"format": "prettier --write ."
 	},
@@ -15,6 +15,7 @@
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@tailwindcss/vite": "^4.3.0",
 		"@tsconfig/svelte": "^5.0.8",
+		"@types/node": "^26.6.10",
 		"eslint": "^10.15.0",
 		"eslint-plugin-better-tailwindcss": "^4.11.0",
 		"eslint-plugin-svelte": "^3.24.1",

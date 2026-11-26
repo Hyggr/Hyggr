@@ -47,6 +47,8 @@ Run `mise tasks` to see them all.
 | `mise run dev` | Run the Go server and the web app together |
 | `mise run design` | Open the design board (colors, type, radius and every component, light and dark) on :5174. Needs no server. Add a sample to `web/src/design/Board.svelte` when you add a component. |
 | `mise run test` | Run the server's and the web app's tests (`test:server`, `test:web`) |
+| `mise run test:e2e` | Run the end-to-end tests (`web/e2e`): register, create an event, invite someone who joins, edit the event, RSVP. Needs `mise run up`; runs its own server and app, so it works next to `mise run dev`. |
+| `mise run test:e2e:ui` | The same tests in Playwright's UI mode: run each one and step through it, with a snapshot of the page at every action |
 | `mise run check` | Check the Go and Svelte code: mistakes, formatting, and Tailwind classes against the design system |
 | `mise run build` | Build `server/hyggr` and `web/dist` |
 | `mise run db:new <name>` | Create the next numbered migration in `server/internal/store/migrations/` |

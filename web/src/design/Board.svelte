@@ -426,7 +426,7 @@
 		{@render component('checkbox', '', checkboxes)}
 
 		{#snippet search()}
-			<SearchField showSearchIcon />
+			<SearchField showSearchIcon label="Search" />
 		{/snippet}
 		{@render component('searchField', '', search)}
 

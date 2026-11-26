@@ -103,6 +103,7 @@
 >
 	<form onsubmit={save} class="flex min-h-0 flex-col" novalidate>
 		<h2 id="{uid}-title" class="border-b border-default px-4 py-3 text-h2">Edit event</h2>
+		{@render picture?.()}
 		<div class="flex flex-col gap-5 overflow-y-auto p-4">
 			{@render picture?.()}
 			<InputField
