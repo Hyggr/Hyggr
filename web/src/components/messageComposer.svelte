@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Send from '@iconify-svelte/akar-icons/send';
-	import StatisticUp from '@iconify-svelte/akar-icons/statistic-up';
+	import AlignLeft from '@iconify-svelte/akar-icons/align-left';
 	import { sendMessage, type ReportErrors } from '../lib/eventRoom.svelte.ts';
 	import { startPoll } from '../lib/polls.ts';
 	import ChatActions, { type ChatAction } from './chatActions.svelte';
@@ -23,7 +23,7 @@
 
 	// What the + offers. A location pin, a route or a doodle go here too.
 	const actions: ChatAction[] = [
-		{ label: 'Poll', icon: StatisticUp, onSelect: () => createPoll?.open() }
+		{ label: 'Poll', icon: AlignLeft, onSelect: () => createPoll?.open() }
 	];
 
 	async function send(e: SubmitEvent) {

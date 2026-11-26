@@ -30,7 +30,7 @@
 	import Poll from '../components/poll.svelte';
 	import CreatePoll from '../components/createPoll.svelte';
 	import ChatActions from '../components/chatActions.svelte';
-	import StatisticUp from '@iconify-svelte/akar-icons/statistic-up';
+	import AlignLeft from '@iconify-svelte/akar-icons/align-left';
 	import RSVPBadge, { type RSVPStatus } from '../components/RSVPBadge.svelte';
 	import RsvpPicker from '../components/rsvpPicker.svelte';
 	import SearchField from '../components/searchField.svelte';
@@ -449,10 +449,18 @@
 		{@render component('RSVPBadge', '', badges)}
 
 		{#snippet picker()}
-			<RsvpPicker selected={rsvp} onChoose={(a) => (rsvp = a)} />
+			<RsvpPicker
+				selected={rsvp}
+				onChoose={(a) => (rsvp = a)}
+				counts={{ going: 4, maybe: 2, 'cant-go': 1 }}
+			/>
 			<RsvpPicker selected={null} onChoose={() => {}} disabled />
 		{/snippet}
-		{@render component('rsvpPicker', 'Interactive. The second one is disabled.', picker)}
+		{@render component(
+			'rsvpPicker',
+			'Interactive, with counts. The second one is disabled, without counts.',
+			picker
+		)}
 
 		{#snippet avatars()}
 			<div class="flex items-center gap-3">
@@ -531,12 +539,20 @@
 								if (state === 'fails to save') throw new Error("Couldn't save the changes.");
 							}}
 							onClose={() => (editing = null)}
+							picture={state === 'filled' ? editPicture : undefined}
 						/>
 					{/if}
 				{/each}
 			</div>
 		{/snippet}
-		{@render component('editEvent', 'A pop-up: tap to open it.', editEvents)}
+		{#snippet editPicture()}
+			<EventPicture roomId="!sample" mxc={null} canChange reportErrors={ignoreErrors} />
+		{/snippet}
+		{@render component(
+			'editEvent',
+			'A pop-up: tap to open it. "filled" has the picture at the top.',
+			editEvents
+		)}
 
 		{#snippet polls()}
 			<Poll question="Which day?" options={['Friday', 'Saturday', 'Sunday']} votes={[3, 1, 0]} />
@@ -643,7 +659,7 @@
 			<!-- Room above for the menu, which opens upwards. -->
 			<div class="flex h-24 items-end">
 				<ChatActions
-					actions={[{ label: 'Poll', icon: StatisticUp, onSelect: () => createPoll?.open() }]}
+					actions={[{ label: 'Poll', icon: AlignLeft, onSelect: () => createPoll?.open() }]}
 				/>
 			</div>
 		{/snippet}

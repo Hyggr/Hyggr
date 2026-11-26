@@ -4,7 +4,7 @@
 	/** Something that can be added to the chat, e.g. a poll. */
 	export interface ChatAction {
 		label: string;
-		/** Any akar icon, e.g. `import StatisticUp from '@iconify-svelte/akar-icons/statistic-up'`. */
+		/** Any akar icon, e.g. `import AlignLeft from '@iconify-svelte/akar-icons/align-left'`. */
 		icon: typeof Plus;
 		/** Called after the menu closes, e.g. to open the poll sheet. */
 		onSelect: () => void;
