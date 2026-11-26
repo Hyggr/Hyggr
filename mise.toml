@@ -139,6 +139,19 @@ run = [
   "pnpm exec playwright test -c playwright.e2e.config.ts",
 ]
 
+# Playwright's UI mode: run each test and step through it, with a snapshot of
+# the page at every action. Watches web/e2e and reruns tests when they change.
+# The app is built once at the start, so rerun this after changing web/src.
+[tasks."test:e2e:ui"]
+description = "Open the end-to-end tests in Playwright's UI mode, to watch them run step by step; needs `mise run up`"
+dir = "web"
+depends = ["build:web"]
+run = [
+  "node ../scripts/wait-for-synapse.mjs",
+  "pnpm exec playwright install chromium",
+  "pnpm exec playwright test -c playwright.e2e.config.ts --ui",
+]
+
 [tasks."test:database"]
 description = "Run database integration tests against local PostgreSQL"
 dir = "server"
