@@ -42,18 +42,45 @@ func TestRegisterGuest(t *testing.T) {
 	syn := matrixtest.New(t, secret)
 	c := matrix.NewClient(syn.URL, secret)
 
-	s, err := c.RegisterGuest(context.Background(), "Søren Ærø")
+	userID, err := c.RegisterGuest(context.Background(), "Søren Ærø")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// @soeren-aeroe-xxxx:test.local, with four hex digits.
-	local := strings.TrimSuffix(strings.TrimPrefix(s.UserID, "@"), ":test.local")
+	local := strings.TrimSuffix(strings.TrimPrefix(userID, "@"), ":test.local")
 	base, suffix, _ := strings.Cut(local, "-aeroe-")
 	if base != "soeren" || len(suffix) != 4 {
-		t.Errorf("user ID = %s", s.UserID)
+		t.Errorf("user ID = %s", userID)
 	}
-	if u := syn.User(s.UserID); u == nil || u.DisplayName != "Søren Ærø" {
-		t.Errorf("user = %+v", u)
+	u := syn.User(userID)
+	if u == nil || u.DisplayName != "Søren Ærø" {
+		t.Fatalf("user = %+v", u)
+	}
+	// The password isn't stored anywhere, nor guessable without the secret.
+	if len(u.Password) < 32 {
+		t.Errorf("password = %q, want a long derived one", u.Password)
+	}
+	if syn.Logouts != 1 {
+		t.Errorf("logouts = %d, want 1 (the registration's login)", syn.Logouts)
+	}
+
+	// Each login is a new device, and works.
+	first, err := c.LoginGuest(context.Background(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := c.LoginGuest(context.Background(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.UserID != userID || syn.TokenOwner(first.AccessToken) != userID || first.DeviceID == second.DeviceID {
+		t.Errorf("logins = %+v, %+v", first, second)
+	}
+
+	// Another instance's secret can't log in.
+	other := matrix.NewClient(syn.URL, "another-secret")
+	if _, err := other.LoginGuest(context.Background(), userID); !matrix.HasCode(err, "M_FORBIDDEN") {
+		t.Errorf("other secret: err = %v, want M_FORBIDDEN", err)
 	}
 }
 
@@ -65,13 +92,13 @@ func TestRegisterGuestRetriesTakenIDs(t *testing.T) {
 		syn.TakenUsernames["alex-"+hex4(i)] = true
 	}
 
-	s, err := c.RegisterGuest(context.Background(), "Alex")
+	userID, err := c.RegisterGuest(context.Background(), "Alex")
 	if err != nil {
 		t.Fatal(err)
 	}
-	local := strings.TrimSuffix(strings.TrimPrefix(s.UserID, "@alex-"), ":test.local")
+	local := strings.TrimSuffix(strings.TrimPrefix(userID, "@alex-"), ":test.local")
 	if len(local) != 8 {
-		t.Errorf("user ID = %s, want an 8-digit suffix", s.UserID)
+		t.Errorf("user ID = %s, want an 8-digit suffix", userID)
 	}
 }
 

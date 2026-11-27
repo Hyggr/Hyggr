@@ -5,12 +5,15 @@
 	let {
 		selected,
 		onChoose,
-		disabled = false
+		disabled = false,
+		counts
 	}: {
 		/** Your current answer, or null if you haven't answered. */
 		selected: Answer | null;
 		onChoose: (answer: Answer) => void;
 		disabled?: boolean;
+		/** How many have given each answer, shown in its button, e.g. "Going (2)". */
+		counts?: Record<Answer, number>;
 	} = $props();
 
 	// Outlined in the answer's colour; the chosen one is filled.
@@ -32,10 +35,10 @@
 			onclick={() => !chosen && onChoose(a)}
 			{disabled}
 			aria-pressed={chosen}
-			class={'rounded-md border-2 py-2 text-label disabled:opacity-60 ' +
+			class={'rounded-md border-2 px-1 py-2 text-label disabled:opacity-60 ' +
 				(chosen ? styles[a].chosen : styles[a].idle)}
 		>
-			{RSVP_LABELS[a]}
+			{RSVP_LABELS[a]}{#if counts}&nbsp;({counts[a]}){/if}
 		</button>
 	{/each}
 </div>

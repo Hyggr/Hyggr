@@ -7,7 +7,7 @@
 	import { api } from '../lib/api.ts';
 	import { setMyName, setPicture, updateDetails } from '../lib/eventRoom.svelte.ts';
 	import { eventPath } from '../lib/format.ts';
-	import { joinEvent, matrix, start } from '../lib/matrix.svelte.ts';
+	import { joinEvent, matrix } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
 
@@ -30,20 +30,21 @@
 	let error = $state('');
 	let creating = $state(false);
 	let encrypted = $state(false);
-	// Signed in, start from your current name (it loads after the first sync),
-	// unless you've already typed one.
+	// Start from your current name (it loads after the first sync), unless you've
+	// already typed one.
 	let nameTouched = false;
 	$effect(() => {
-		if (session.matrix && !nameTouched) displayName = matrix.displayName;
+		if (!nameTouched) displayName = matrix.displayName;
 	});
 
-	// Signed in, the event is created for your account. Otherwise the server makes
-	// a name-only account for you, and the web app signs in with it. Either way you
-	// are invited to the event's room, and join it.
+	// The event is created for your account: only accounts with a password get
+	// here (App.svelte sends guests home). You are invited to the event's room,
+	// and join it.
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
 		if (creating) return;
 		const signedIn = session.matrix;
+		if (!signedIn) return;
 		const name = displayName.trim();
 		if (!title.trim()) {
 			error = 'Enter a title.';
@@ -78,25 +79,12 @@
 		error = '';
 		creating = true;
 		try {
-			// Signed in, the server uses your account's name, so change that first.
-			if (signedIn && name !== matrix.displayName) await setMyName(name);
+			// The event shows your account's name, so change that first.
+			if (name !== matrix.displayName) await setMyName(name);
 			const created = await api.createEvent(
-				{
-					title: title.trim(),
-					description: description.trim() || undefined,
-					displayName: signedIn ? undefined : name,
-					encrypted
-				},
-				signedIn?.accessToken
+				{ title: title.trim(), description: description.trim() || undefined, encrypted },
+				signedIn.accessToken
 			);
-			if (created.accessToken && created.deviceId) {
-				await start({
-					userId: created.userId,
-					accessToken: created.accessToken,
-					deviceId: created.deviceId,
-					hasPassword: false
-				});
-			}
 			await joinEvent(created.roomId);
 
 			// The server takes the title and description; the date, place and picture
@@ -146,7 +134,7 @@
 			maxlength={80}
 			autocomplete="nickname"
 			placeholder="Alfred"
-			hint={session.matrix ? 'Changing it changes your name in all your events' : undefined}
+			hint="Changing it changes your name in all your events"
 		/>
 
 		<div class="flex flex-wrap gap-4">

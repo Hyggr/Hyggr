@@ -19,24 +19,28 @@ func (s *Server) registerEventRoutes() {
 	s.mux.HandleFunc("POST /api/events", s.createEvent)
 }
 
-// CreateEventResponse is the new room and its organiser, plus a Matrix login
-// when the server made the organiser an account, and the event's invite link. The web app joins the room (the
-// organiser is invited) and talks to Synapse from then on.
+// CreateEventResponse is the new room and its organiser, and the event's invite
+// link. The web app joins the room (the organiser is invited) and talks to
+// Synapse from then on.
 type CreateEventResponse struct {
-	UserID      string `json:"userId"`
-	AccessToken string `json:"accessToken,omitempty"`
-	DeviceID    string `json:"deviceId,omitempty"`
-	RoomID      string `json:"roomId"`
-	InviteLink  string `json:"inviteLink,omitempty"`
+	UserID     string `json:"userId"`
+	RoomID     string `json:"roomId"`
+	InviteLink string `json:"inviteLink,omitempty"`
 }
 
 // createEvent creates a room for the event, with the bot as the room's
 // creator and the organiser invited.
 //
-// Someone signed in to Matrix sends their access token
-// ("Authorization: Bearer ...") and organises the event as themselves.
-// Without one, the server makes a name-only account from displayName.
+// Only people with an account (with a password) may organise events, so the
+// caller sends their Matrix access token ("Authorization: Bearer ..."). Guests
+// on a participant list have no password: Synapse knows them, but they can't
+// organise.
 func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || token == "" {
+		writeError(w, http.StatusUnauthorized, "sign in to create an event")
+		return
+	}
 	var in struct {
 		config.Event
 		// Encrypted turns on end-to-end encryption for the event's messages.
@@ -58,34 +62,29 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var res CreateEventResponse
-	if token, signedIn := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); signedIn {
-		userID, err := s.bot.WhoAmI(r.Context(), token)
-		switch {
-		case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
-			writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
-			return
-		case err != nil:
-			slog.Error("checking the organiser's access token", "err", err)
-			writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
-			return
-		}
-		res.UserID = userID
-	} else {
-		name, ok := requireText(w, in.DisplayName, "displayName", 80)
-		if !ok {
-			return
-		}
-		organizer, err := s.bot.RegisterGuest(r.Context(), name)
-		if err != nil {
-			slog.Error("creating the organiser's account", "err", err)
-			writeError(w, http.StatusBadGateway, "couldn't create your account on the homeserver")
-			return
-		}
-		res.UserID, res.AccessToken, res.DeviceID = organizer.UserID, organizer.AccessToken, organizer.DeviceID
+	organizer, err := s.bot.WhoAmI(r.Context(), token)
+	switch {
+	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
+		writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
+		return
+	case err != nil:
+		slog.Error("checking the organiser's access token", "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		return
 	}
+	isGuest, err := s.store.IsGuest(r.Context(), organizer)
+	switch {
+	case err != nil:
+		slog.Error("checking whether the organiser is a guest", "err", err)
+		writeError(w, http.StatusInternalServerError, "couldn't check your account")
+		return
+	case isGuest:
+		writeError(w, http.StatusForbidden, "only accounts with a password can create events")
+		return
+	}
+	res := CreateEventResponse{UserID: organizer}
 
-	roomID, err := s.bot.CreateEventRoom(r.Context(), in.Event, res.UserID, in.Encrypted)
+	roomID, err := s.bot.CreateEventRoom(r.Context(), in.Event, organizer, in.Encrypted)
 	if err != nil {
 		slog.Error("creating an event room", "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't create the event on the homeserver")
@@ -95,12 +94,12 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 
 	// The invite link lives only in the server's database: its token leads to
 	// the room.
-	token := rand.Text()
-	if err := s.store.CreateInvite(r.Context(), roomID, token); err != nil {
+	inviteToken := rand.Text()
+	if err := s.store.CreateInvite(r.Context(), roomID, inviteToken); err != nil {
 		// The event exists anyway, so still answer, just without a link.
 		slog.Error("saving an event's invite link", "room_id", roomID, "err", err)
 	} else {
-		res.InviteLink = s.inviteLink(token)
+		res.InviteLink = s.inviteLink(inviteToken)
 	}
 	writeJSON(w, http.StatusCreated, res)
 }

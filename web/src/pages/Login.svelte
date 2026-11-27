@@ -40,10 +40,10 @@
 			<Title title="Login Screen" size="ExtraLarge" />
 		</div>
 		<TextField text="Username: " />
-		<SearchField bind:value={username} />
+		<SearchField label="Username" bind:value={username} />
 
 		<TextField text="Password: " />
-		<SearchField type="password" bind:value={password} />
+		<SearchField type="password" label="Password" bind:value={password} />
 
 		{#if error}
 			<p class="text-cant-go">{error}</p>
@@ -51,7 +51,12 @@
 
 		<div class="flex flex-col items-center">
 			<Button name="Login" onClick={login} disabled={loggingIn} />
-			<button onclick={() => navigate('/register')}>Don't have an account?</button>
+			<Button
+				variant="link"
+				name="Don't have an account?"
+				onClick={() => navigate('/register')}
+				class="mt-3"
+			/>
 		</div>
 	</div>
 </div>

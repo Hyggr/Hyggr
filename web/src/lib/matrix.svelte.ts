@@ -41,6 +41,7 @@ export interface EventSummary {
 	title: string;
 	date: string | null;
 	location: string | null;
+	picture: string | null;
 }
 
 export const matrix = $state<{
@@ -179,8 +180,8 @@ export async function start(s: MatrixSession): Promise<void> {
 /**
  * Gives a new account its cross-signing keys: the account's own keys, which
  * sign each of its devices, so others can tell its real devices from one the
- * server might add. The first upload needs no password (MSC3967), so name-only
- * accounts get them too.
+ * server might add. The first upload needs no password (MSC3967), so guests,
+ * who never see their password, get them too.
  *
  * An account that already has the keys is left alone, even when this device
  * doesn't have them (a new device): making new ones would replace the account's
@@ -238,14 +239,15 @@ export function stop() {
 }
 
 /**
- * Signs out. An account with a password has its access token revoked. A
- * name-only account can't sign in again, so this browser just forgets it.
+ * Signs out, revoking this device's access token. Every device has its own,
+ * also a guest's (each pick from the invite link logs in afresh), so this
+ * device's sign-out doesn't affect the others.
  */
 export async function signOut(): Promise<void> {
 	const c = client;
 	const s = session.matrix;
 
-	if (c && s?.hasPassword) {
+	if (c) {
 		try {
 			await c.logout(true);
 		} catch {
@@ -273,7 +275,8 @@ function summary(room: Room, d: EventDetails): EventSummary {
 		roomId: room.roomId,
 		title: d.title || room.name,
 		date: d.date ?? null,
-		location: d.location ?? null
+		location: d.location ?? null,
+		picture: room.getMxcAvatarUrl()
 	};
 }
 

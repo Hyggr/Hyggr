@@ -13,12 +13,15 @@ window.addEventListener('popstate', () => {
 	depth = history.state?.depth ?? 0;
 });
 
-/** With `replace`, the current history entry is replaced, so Back skips it. */
+/**
+ * With `replace`, the current history entry is replaced, so Back skips it.
+ * `path` may have a query (`/join?token=…`); route.path is only the path.
+ */
 export function navigate(path: string, { replace = false } = {}) {
-	if (path === route.path) return;
+	if (path === window.location.pathname + window.location.search) return;
 	if (replace) history.replaceState({ depth }, '', path);
 	else history.pushState({ depth: ++depth }, '', path);
-	route.path = path;
+	route.path = window.location.pathname;
 }
 
 /**

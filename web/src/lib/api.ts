@@ -1,5 +1,7 @@
 // Calls to our Go server. Every route lives under /api.
 
+import type { EventDetails } from './matrix.svelte.ts';
+
 // accessToken is the caller's Matrix access token, for routes that act as them.
 async function get<T>(path: string, accessToken?: string): Promise<T> {
 	const headers: Record<string, string> = {};
@@ -32,20 +34,19 @@ export interface Root {
 	res: string;
 }
 
-/** The room an invite link leads to. */
+/** The event an invite link leads to. */
 export interface Invite {
 	roomId: string;
+	details: EventDetails;
+	/** The organiser's name in the event, or "" if unknown. */
+	organizerName: string;
+	/** Whether /api/invites/{token}/picture has a picture. */
+	hasPicture: boolean;
 }
 
-/**
- * A new event's room and its organiser, who is invited to it. accessToken and
- * deviceId are a login for the name-only account the server made, and are only
- * set when the request had no access token.
- */
+/** A new event's room and its organiser, who is invited to it. */
 export interface CreatedEvent {
 	userId: string;
-	accessToken?: string;
-	deviceId?: string;
 	roomId: string;
 	/** Link others can join the event with. Missing if the server couldn't save it. */
 	inviteLink?: string;
@@ -63,10 +64,23 @@ export interface CreatedUser {
 	deviceId: string;
 }
 
+/** A name on an event's participant list and its guest account's user ID. */
+export interface Participant {
+	name: string;
+	userId: string;
+}
+
+/** The login for a name picked from the participant list, and the event's room. */
+export interface GuestLogin {
+	roomId: string;
+	userId: string;
+	accessToken: string;
+	deviceId: string;
+}
+
 export interface Event {
 	title: string;
 	description?: string;
-	displayName?: string;
 	encrypted: boolean;
 }
 
@@ -77,14 +91,29 @@ export const api = {
 	createUser: (user: { username: string; password: string; displayName?: string }) =>
 		post<CreatedUser>('/users', user),
 	/**
-	 * Creates an event. Signed in, pass your access token and the event is yours.
-	 * Without one, the server makes a name-only account from displayName.
+	 * Creates an event, organised by the account accessToken belongs to. Only
+	 * accounts with a password may: not guests on a participant list.
 	 */
-	createEvent: (event: Event, accessToken?: string) =>
+	createEvent: (event: Event, accessToken: string) =>
 		post<CreatedEvent>('/events', event, accessToken),
 	/** Looks up the room an invite link's token leads to. */
 	lookupInvite: (token: string) => get<Invite>(`/invites/${encodeURIComponent(token)}`),
 	/** Gets an event's invite link from the server. Only people in the event's room may. */
 	roomInvite: (roomId: string, accessToken: string) =>
-		get<RoomInvite>(`/events/${encodeURIComponent(roomId)}/invite`, accessToken)
+		get<RoomInvite>(`/events/${encodeURIComponent(roomId)}/invite`, accessToken),
+	/**
+	 * Puts a name on an event's participant list; the server makes its account.
+	 * accessToken is the organiser's.
+	 */
+	addGuest: (roomId: string, name: string, accessToken: string) =>
+		post<Participant>(`/events/${encodeURIComponent(roomId)}/guests`, { name }, accessToken),
+	/** Gets an event's participant list, without logins. Only people in the event's room may. */
+	listGuests: (roomId: string, accessToken: string) =>
+		get<{ guests: Participant[] }>(`/events/${encodeURIComponent(roomId)}/guests`, accessToken),
+	/** The participant list of the event an invite link leads to, without logins. */
+	inviteGuests: (token: string) =>
+		get<{ guests: Participant[] }>(`/invites/${encodeURIComponent(token)}/guests`),
+	/** A new login for the name you picked from the list. The guest is invited to the room. */
+	joinAsGuest: (token: string, userId: string) =>
+		post<GuestLogin>(`/invites/${encodeURIComponent(token)}/guests/join`, { userId })
 };

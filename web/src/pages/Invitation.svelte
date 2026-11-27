@@ -1,19 +1,91 @@
 <script lang="ts">
 	import Button from '../components/button.svelte';
+	import ErrorMessage from '../components/errorMessage.svelte';
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
+	import { eventPath, formatDate } from '../lib/format.ts';
+	import { joinAsYourself, loadInvite } from '../lib/invite.svelte.ts';
+	import { navigate } from '../lib/router.svelte.ts';
+	import type { EventDetails } from '../lib/matrix.svelte';
+
+	/** The invite link's token, from /invitation?token=… */
+	let { token }: { token: string } = $props();
+
+	let roomId = $state('');
+	let event: EventDetails | null = $state(null);
+	let organizerName = $state('');
+	let picture: string | null = $state(null);
+	let loading = $state(true);
+
+	// Loads the event each time the page opens (or the token changes).
+	$effect(() => {
+		let cancelled = false;
+		loading = true;
+		event = null;
+		loadInvite(token)
+			.then((invite) => {
+				if (cancelled) return;
+				roomId = invite.roomId;
+				event = invite.details;
+				organizerName = invite.organizerName;
+				picture = invite.picture;
+			})
+			.catch(() => {
+				// Unknown or revoked link: event stays null.
+			})
+			.finally(() => {
+				if (!cancelled) loading = false;
+			});
+		return () => (cancelled = true);
+	});
+
+	let joining = $state(false);
+	let error = $state('');
+	// The organiser, and anyone already in the event, go straight in with their
+	// own account. Everyone else picks who they are from the participant list.
+	async function join() {
+		if (joining) return;
+		joining = true;
+		error = '';
+		try {
+			if (await joinAsYourself(roomId)) navigate(eventPath(roomId));
+			else navigate(`/join?token=${encodeURIComponent(token)}`);
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+		} finally {
+			joining = false;
+		}
+	}
 </script>
 
 <div class="flex flex-col items-center">
-	<div class="flex w-200 flex-col items-center gap-4">
-		<TextField text="Alfred has invited you to" />
-		<Title title="Alfred's Birthday Party" size="ExtraLarge" />
-		<img src="../static/rush_hour_2.jpg" alt="Party" class="rounded-md" />
-		<TextField text="Sat, 31th October  at 18.30" symbol="clock-1.svg" />
-		<TextField text="A.C. Meyers Vænge 15" symbol="Map-pin-icon.svg" />
-		<TextField
-			text="Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat."
-		/>
-		<Button name="Join Event" onClick={() => {}} />
+	<div class="flex w-full max-w-200 flex-col items-center gap-4 px-4 pt-5">
+		{#if loading}
+			<p class="rounded-md bg-surface p-4 text-secondary">Loading the invitation…</p>
+		{:else if !event}
+			<p class="rounded-md bg-surface p-4">This invite link doesn't work any more.</p>
+		{:else}
+			<TextField text={`${organizerName || 'Someone'} has invited you to`} />
+			<Title title={event.title} size="ExtraLarge" />
+			{#if picture}
+				<!-- Edge to edge on a phone (the -mx-4 undoes the column's padding), whole picture shown -->
+				<img
+					src={picture}
+					alt={event.title}
+					class="-mx-4 h-auto self-stretch sm:mx-0 sm:rounded-md"
+				/>
+			{:else}
+				<div class="-mx-4 h-65 self-stretch bg-subtle sm:mx-0 sm:rounded-md"></div>
+			{/if}
+			<TextField text={formatDate(event.date)} symbol="clock-1.svg" />
+			{#if event.location}
+				<TextField text={event.location} symbol="Map-pin-icon.svg" />
+			{/if}
+			{#if event.description}
+				<TextField text={event.description} />
+			{/if}
+			<ErrorMessage message={error} />
+			<Button name={joining ? 'Joining…' : 'Join Event'} disabled={joining} onClick={join} />
+		{/if}
 	</div>
 </div>

@@ -25,7 +25,9 @@ jobs:
             - name: Install tools (mise.toml)
               uses: jdx/mise-action@v5
               with:
-                  install_args: go staticcheck actionlint
+                  # node runs scripts/gofmt-check.mjs in check:server, and shellcheck
+                  # checks the workflows' shell scripts in check:workflows.
+                  install_args: go node staticcheck jactionlint shellcheck
 
             - name: Test the server
               env:
@@ -69,6 +71,45 @@ jobs:
               uses: actions/upload-artifact@v4
               with:
                   name: playwright-traces
+                  path: web/test-results/
+                  retention-days: 7
+
+    # The main user flows through the whole app: the Go server, Synapse and
+    # PostgreSQL from compose.yml.
+    test_e2e:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v4
+
+            - name: Install tools (mise.toml)
+              uses: jdx/mise-action@v5
+              with:
+                  install_args: go node pnpm
+
+            - name: Start PostgreSQL and Synapse
+              run: docker compose up -d postgres synapse
+
+            - name: Install the web app and the browser's system libraries
+              run: |
+                  mise run setup
+                  cd web && pnpm exec playwright install-deps chromium
+
+            # Also builds the web app, and waits for Synapse.
+            - name: Run the end-to-end tests
+              run: mise run test:e2e
+
+            - name: Show the containers' logs
+              if: failure()
+              run: docker compose logs
+
+            - name: Upload the Playwright traces of failed tests
+              if: failure()
+              uses: actions/upload-artifact@v4
+              with:
+                  name: playwright-e2e-traces
                   path: web/test-results/
                   retention-days: 7
 

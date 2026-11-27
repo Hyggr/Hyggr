@@ -14,24 +14,39 @@
 	import Button from '../components/button.svelte';
 	import ChatMessage from '../components/chatMessage.svelte';
 	import Checkbox from '../components/checkbox.svelte';
+	import EditEvent from '../components/editEvent.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import EventCard from '../components/eventCard.svelte';
+	import EventChat from '../components/eventChat.svelte';
 	import EventList from '../components/eventList.svelte';
+	import EventPicture from '../components/eventPicture.svelte';
+	import EventRsvps from '../components/eventRsvps.svelte';
+	import EventSummary from '../components/eventSummary.svelte';
+	import InviteLink from '../components/inviteLink.svelte';
+	import MessageComposer from '../components/messageComposer.svelte';
+	import YourName from '../components/yourName.svelte';
 	import InputField from '../components/inputField.svelte';
 	import PinnedMessages from '../components/pinnedMessages.svelte';
 	import Poll from '../components/poll.svelte';
 	import CreatePoll from '../components/createPoll.svelte';
 	import ChatActions from '../components/chatActions.svelte';
-	import StatisticUp from '@iconify-svelte/akar-icons/statistic-up';
+	import AlignLeft from '@iconify-svelte/akar-icons/align-left';
 	import RSVPBadge, { type RSVPStatus } from '../components/RSVPBadge.svelte';
 	import RsvpPicker from '../components/rsvpPicker.svelte';
 	import SearchField from '../components/searchField.svelte';
 	import SpinWheel from '../components/spinWheel.svelte';
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
-	import type { Answer, ChatMessage as Message, PinnedMessage } from '../lib/eventRoom.svelte.ts';
+	import type {
+		Answer,
+		ChatMessage as Message,
+		EventRoom,
+		PinnedMessage,
+		Rsvp,
+		ReportErrors
+	} from '../lib/eventRoom.svelte.ts';
+	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import { theme, toggleTheme } from '../lib/theme.svelte.ts';
-	import picture from '../../static/rush_hour_2.jpg';
 	import { groups, hex, hues, radii, textStyles } from './tokens.ts';
 
 	// Components shown below. Any other file in components/ is listed as missing.
@@ -41,9 +56,17 @@
 		'chatActions',
 		'chatMessage',
 		'checkbox',
+		'editEvent',
 		'createPoll',
 		'errorMessage',
 		'eventCard',
+		'eventChat',
+		'eventPicture',
+		'eventRsvps',
+		'eventSummary',
+		'inviteLink',
+		'messageComposer',
+		'yourName',
 		'eventList',
 		'inputField',
 		'pinnedMessages',
@@ -81,6 +104,7 @@
 		senderId: '@anna:localhost',
 		senderName: 'Anna',
 		ts: now - 5 * 60_000,
+		localTs: now - 5 * 60_000,
 		own: false,
 		state: 'sent',
 		pinned: false,
@@ -139,17 +163,79 @@
 		{ id: 'p1', senderName: 'Anna', body: 'Vestergade 12, 3rd floor.', ts: now - 86_400_000 }
 	]);
 
+	// The scheme and state of the open edit pop-up.
+	let editing = $state<string | null>(null);
+	const EDIT_DETAILS = {
+		title: 'Movie night',
+		description: 'Bring snacks!',
+		date: '2026-12-04T19:00',
+		location: 'Vestergade 12'
+	};
+
 	let rsvp = $state<Answer | null>('maybe');
 	let inputValue = $state('Movie night');
 	let checked = $state(true);
 	const STATUSES: RSVPStatus[] = ['going', 'maybe', 'cant-go', 'went', 'didnt-go'];
+	// A sample event room for the event page's parts. Their actions need a
+	// signed-in Matrix client, so here they do nothing (ignoreErrors drops the error).
+	const ignoreErrors: ReportErrors = async (action) => {
+		try {
+			await action();
+		} catch {
+			// No Matrix client on the board.
+		}
+	};
+	const sampleDetails: EventDetails = {
+		title: 'Movie night',
+		description: 'Bring snacks!\nWe start the film at 19:30.',
+		date: '2026-12-04T19:00',
+		endDate: null,
+		location: "Anna's place",
+		finalized: false,
+		version: 1,
+		organizer: '@anna:localhost'
+	};
+	const sampleRsvps: Rsvp[] = [
+		{ userId: '@anna:localhost', name: 'Anna', status: 'going', outdated: false },
+		{ userId: '@you:localhost', name: 'You', status: 'maybe', outdated: false },
+		{ userId: '@bo:localhost', name: 'Bo', status: 'cant-go', outdated: true }
+	];
+	const sampleRoom: EventRoom = {
+		status: 'ready',
+		membership: 'join',
+		details: sampleDetails,
+		messages: [
+			message({ body: 'Who brings popcorn?' }),
+			message({ body: 'I will!', own: true, senderName: 'You' }),
+			message({ body: 'Starting at 19:30 sharp.', pinned: true })
+		],
+		pinned: [{ id: 'p1', senderName: 'Anna', body: 'Starting at 19:30 sharp.', ts: now }],
+		rsvps: sampleRsvps,
+		myRsvp: sampleRsvps[1],
+		hasOlder: false,
+		loadingOlder: false,
+		canEdit: true,
+		picture: null,
+		canChangePicture: true,
+		canPin: true,
+		myName: 'You',
+		myUserId: '@you:localhost',
+		inviteLink: 'https://hyggr.example/invitation?token=6f2c9a',
+		// Anna, the organiser, has answered, so only Cleo shows as not answered yet.
+		organizer: { name: 'Anna', userId: '@anna:localhost' },
+		guests: [
+			{ name: 'Anna', userId: '@anna:localhost' },
+			{ name: 'Cleo', userId: '@cleo-1a2b:localhost' }
+		]
+	};
+
 	const EVENTS = [
-		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null },
-		{ roomId: '!b', title: 'Julefrokost', date: null, location: null }
+		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null, picture: null },
+		{ roomId: '!b', title: 'Julefrokost', date: null, location: null, picture: null }
 	];
 </script>
 
-{#snippet themes(content: Snippet)}
+{#snippet themes(content: Snippet<[string]>)}
 	<!-- The same content in both themes: light-dark() follows color-scheme per element. -->
 	<div class="grid gap-3 lg:grid-cols-2">
 		{#each ['light', 'dark'] as scheme (scheme)}
@@ -158,13 +244,13 @@
 				class="flex min-w-0 flex-col gap-3 rounded-md border border-default bg-canvas p-4 text-primary"
 			>
 				<span class="text-label-sm text-secondary uppercase">{scheme}</span>
-				{@render content()}
+				{@render content(scheme)}
 			</div>
 		{/each}
 	</div>
 {/snippet}
 
-{#snippet component(name: string, note: string, content: Snippet)}
+{#snippet component(name: string, note: string, content: Snippet<[string]>)}
 	<section class="flex flex-col gap-2" id={name}>
 		<h3 class="text-h3">
 			{name} <span class="font-sans text-body-sm text-secondary">components/{name}.svelte</span>
@@ -324,6 +410,7 @@
 			<InputField label="Your name" bold placeholder="Alfred" hint="Shown to the others." />
 			<InputField label="Description" multiline rows={2} placeholder="What should people know?" />
 			<InputField label="Disabled" value="Can't change this" disabled />
+			<InputField label="Borderless" value="https://hyggr.example/invitation" borderless readonly />
 		{/snippet}
 		{@render component('inputField', '', inputs)}
 
@@ -339,7 +426,7 @@
 		{@render component('checkbox', '', checkboxes)}
 
 		{#snippet search()}
-			<SearchField showSearchIcon />
+			<SearchField showSearchIcon label="Search" />
 		{/snippet}
 		{@render component('searchField', '', search)}
 
@@ -363,10 +450,18 @@
 		{@render component('RSVPBadge', '', badges)}
 
 		{#snippet picker()}
-			<RsvpPicker selected={rsvp} onChoose={(a) => (rsvp = a)} />
+			<RsvpPicker
+				selected={rsvp}
+				onChoose={(a) => (rsvp = a)}
+				counts={{ going: 4, maybe: 2, 'cant-go': 1 }}
+			/>
 			<RsvpPicker selected={null} onChoose={() => {}} disabled />
 		{/snippet}
-		{@render component('rsvpPicker', 'Interactive. The second one is disabled.', picker)}
+		{@render component(
+			'rsvpPicker',
+			'Interactive, with counts. The second one is disabled, without counts.',
+			picker
+		)}
 
 		{#snippet avatars()}
 			<div class="flex items-center gap-3">
@@ -378,7 +473,7 @@
 
 		{#snippet cards()}
 			<EventCard title="Movie night" date="Fri, 4 December at 19:00" rsvp="going" />
-			<EventCard title="Rush hour" date="Date not decided yet" src={picture} alt="" rsvp="maybe" />
+			<EventCard title="Rush hour" date="Date not decided yet" rsvp="maybe" />
 			<EventCard title="No answer yet" date="Sat, 5 December at 12:00" />
 		{/snippet}
 		{@render component('eventCard', '', cards)}
@@ -405,11 +500,18 @@
 						onEndPoll={() => endPoll(m.id)}
 					/>
 				{/each}
+				{#snippet wheelMessage()}
+					<SpinWheel options={['Movie', 'Board games']} />
+				{/snippet}
+				<ChatMessage
+					message={message({ body: '🎡 Spin the wheel: Movie, Board games' })}
+					content={wheelMessage}
+				/>
 			</ol>
 		{/snippet}
 		{@render component(
 			'chatMessage',
-			'Others, own, sending, failed, pinned, outlined (after jumping to it), and polls (yours can be ended). Right click or long press a text message for the menu.',
+			'Others, own, sending, failed, pinned, outlined (after jumping to it), polls (yours can be ended), and a plugin message (a wheel) shown through `content`. Right click or long press a text message for the menu.',
 			chat
 		)}
 
@@ -431,6 +533,43 @@
 			pinned
 		)}
 
+		{#snippet editEvents(scheme: string)}
+			<div class="flex flex-wrap gap-3">
+				{#each ['filled', 'empty', 'fails to save'] as state (state)}
+					<Button variant="secondary" name={state} onClick={() => (editing = scheme + state)} />
+					{#if editing === scheme + state}
+						<EditEvent
+							details={state === 'empty'
+								? { title: '', description: '', date: null, location: null }
+								: EDIT_DETAILS}
+							onSave={async () => {
+								await new Promise((r) => setTimeout(r, 1000));
+								if (state === 'fails to save') throw new Error("Couldn't save the changes.");
+							}}
+							onClose={() => (editing = null)}
+							picture={state === 'filled' ? editPicture : undefined}
+						/>
+					{/if}
+				{/each}
+			</div>
+		{/snippet}
+		{#snippet editPicture()}
+			<div class="flex justify-center">
+				<EventPicture
+					roomId="!sample"
+					mxc={null}
+					canChange
+					size="small"
+					reportErrors={ignoreErrors}
+				/>
+			</div>
+		{/snippet}
+		{@render component(
+			'editEvent',
+			'A pop-up: tap to open it. "filled" has the picture at the top.',
+			editEvents
+		)}
+
 		{#snippet polls()}
 			<Poll question="Which day?" options={['Friday', 'Saturday', 'Sunday']} votes={[3, 1, 0]} />
 			<Poll
@@ -445,11 +584,102 @@
 		{/snippet}
 		{@render component('poll', 'Interactive: tap to vote. Ended, with a footer.', polls)}
 
+		{#snippet backButton()}
+			<Button variant="icon" ariaLabel="Back"><ChevronLeft class="h-6 w-6" /></Button>
+		{/snippet}
+
+		{#snippet summaries()}
+			<EventSummary
+				roomId="!sample"
+				room={sampleRoom}
+				details={sampleDetails}
+				reportErrors={ignoreErrors}
+				back={backButton}
+			/>
+			<EventSummary
+				roomId="!sample"
+				room={{ ...sampleRoom, membership: 'invite', myRsvp: null }}
+				details={sampleDetails}
+				reportErrors={ignoreErrors}
+				back={backButton}
+			/>
+		{/snippet}
+		{@render component(
+			'eventSummary',
+			'The top of the event page, joined (tap the title to expand) and invited.',
+			summaries
+		)}
+
+		{#snippet pictures()}
+			<EventPicture roomId="!sample" mxc={null} canChange reportErrors={ignoreErrors} />
+			<EventPicture roomId="!sample" mxc={null} canChange={false} reportErrors={ignoreErrors} />
+			<div class="flex gap-3">
+				<EventPicture mxc={null} canChange={false} size="square" reportErrors={ignoreErrors} />
+				<EventPicture mxc={null} canChange={false} size="small" reportErrors={ignoreErrors} />
+			</div>
+		{/snippet}
+		{@render component(
+			'eventPicture',
+			'No picture yet: a banner as an organiser and as a guest, then square and small. A real picture needs a signed-in client.',
+			pictures
+		)}
+
+		{#snippet rsvpLists()}
+			<EventRsvps roomId="!sample" room={sampleRoom} reportErrors={ignoreErrors} />
+			<EventRsvps
+				roomId="!sample"
+				room={{ ...sampleRoom, canEdit: false }}
+				reportErrors={ignoreErrors}
+			/>
+			<EventRsvps
+				roomId="!sample"
+				room={{ ...sampleRoom, rsvps: [], myRsvp: null, guests: [], organizer: null }}
+				reportErrors={ignoreErrors}
+			/>
+		{/snippet}
+		{@render component(
+			'eventRsvps',
+			"Who's coming (one answer is from before the plan changed) and who hasn't answered: as an organiser, with Add participant, and as a guest. Then nobody yet.",
+			rsvpLists
+		)}
+
+		{#snippet names()}
+			<YourName myName="You" reportErrors={ignoreErrors} />
+		{/snippet}
+		{@render component('yourName', 'Saves on Enter or when leaving the field.', names)}
+
+		{#snippet invites()}
+			<InviteLink link={sampleRoom.inviteLink ?? ''} reportErrors={ignoreErrors} />
+		{/snippet}
+		{@render component('inviteLink', 'Copy puts the link on the clipboard.', invites)}
+
+		{#snippet chats()}
+			<div class="flex h-96 flex-col">
+				<EventChat roomId="!sample" room={sampleRoom} reportErrors={ignoreErrors} />
+			</div>
+		{/snippet}
+		{@render component(
+			'eventChat',
+			'Pinned messages, the messages and the composer. Sending needs a signed-in client.',
+			chats
+		)}
+
+		{#snippet composers()}
+			<div class="pt-16">
+				<MessageComposer roomId="!sample" reportErrors={ignoreErrors} />
+			</div>
+		{/snippet}
+		{@render component(
+			'messageComposer',
+			'The bar below the chat: the + menu, the message box and Send.',
+			composers
+		)}
+
 		{#snippet actionsMenu()}
 			<!-- Room above for the menu, which opens upwards. -->
 			<div class="flex h-24 items-end">
 				<ChatActions
-					actions={[{ label: 'Poll', icon: StatisticUp, onSelect: () => createPoll?.open() }]}
+					actions={[{ label: 'Poll', icon: AlignLeft, onSelect: () => createPoll?.open() }]}
 				/>
 			</div>
 		{/snippet}
@@ -471,7 +701,24 @@
 
 		{#snippet wheel()}
 			<SpinWheel options={['Pizza', 'Sushi', 'Tacos', 'Burgers']} />
+			<SpinWheel
+				title="Where do we eat?"
+				subtitle=""
+				options={['Pizza', 'Sushi', 'Tacos', 'Burgers']}
+				spin={{ index: 2, jitter: 8, turns: 6 }}
+			/>
+			<SpinWheel
+				title="Spins when it appears"
+				subtitle=""
+				options={['Movie', 'Board games']}
+				spin={{ index: 0, jitter: -20, turns: 5 }}
+				play
+			/>
 		{/snippet}
-		{@render component('spinWheel', '', wheel)}
+		{@render component(
+			'spinWheel',
+			'On its own (as on the home page), and with a fixed result as in the chat: shown at once, or spinning to it when it appears. Replay spins to the same result again.',
+			wheel
+		)}
 	</section>
 </div>

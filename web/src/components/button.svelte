@@ -10,7 +10,7 @@
 		secondary: 'rounded-md px-5 py-2 text-label border border-default bg-surface text-primary',
 		danger: 'rounded-md px-5 py-2 text-label bg-cant-go text-on-accent',
 		/** Text that looks like a link, e.g. "Change photo". */
-		link: 'text-label-sm text-accent-primary',
+		link: 'text-label-sm text-accent-primary hover:opacity-80 enabled:active:opacity-60',
 		/** A quieter link, e.g. "Remove" or "Cancel". */
 		mutedLink: 'text-label-sm text-secondary',
 		/** Just an icon, e.g. a back arrow. Give it an ariaLabel. */

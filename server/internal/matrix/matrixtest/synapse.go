@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -35,6 +36,17 @@ type Synapse struct {
 	RateLimitLifted []string
 	// TakenUsernames are reported as M_USER_IN_USE although nobody registered them.
 	TakenUsernames map[string]bool
+	// state holds each room's state events: room ID → "type\x00stateKey" → content.
+	// createRoom fills it from initial_state; SetState changes it.
+	state map[string]map[string]any
+	// Media is the uploaded files, by mxc:// URL.
+	Media map[string]Media
+}
+
+// Media is an uploaded file.
+type Media struct {
+	ContentType string
+	Data        []byte
 }
 
 // User is a registered account.
@@ -67,6 +79,8 @@ func New(t *testing.T, secret string) *Synapse {
 		Users:          map[string]*User{},
 		Joined:         map[string][]string{},
 		TakenUsernames: map[string]bool{},
+		state:          map[string]map[string]any{},
+		Media:          map[string]Media{},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /_synapse/admin/v1/register", s.nonce)
@@ -77,6 +91,10 @@ func New(t *testing.T, secret string) *Synapse {
 	mux.HandleFunc("POST /_matrix/client/v3/createRoom", s.auth(s.createRoom))
 	mux.HandleFunc("GET /_matrix/client/v3/joined_rooms", s.auth(s.joinedRooms))
 	mux.HandleFunc("POST /_synapse/admin/v1/users/{userID}/override_ratelimit", s.auth(s.overrideRatelimit))
+	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/state/{type}/{key...}", s.auth(s.roomState))
+	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/state/{type}", s.auth(s.roomState))
+	mux.HandleFunc("POST /_matrix/client/v3/rooms/{roomID}/invite", s.auth(s.invite))
+	mux.HandleFunc("GET /_matrix/client/v1/media/thumbnail/{server}/{mediaID}", s.auth(s.thumbnail))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	s.URL = srv.URL
@@ -216,7 +234,93 @@ func (s *Synapse) createRoom(w http.ResponseWriter, r *http.Request, userID stri
 	id := fmt.Sprintf("!room%d:%s", s.nextID, ServerName)
 	s.Rooms = append(s.Rooms, Room{ID: id, Creator: userID, Body: body})
 	s.Joined[userID] = append(s.Joined[userID], id)
+	s.state[id] = map[string]any{}
+	if initial, ok := body["initial_state"].([]any); ok {
+		for _, e := range initial {
+			e, _ := e.(map[string]any)
+			typ, _ := e["type"].(string)
+			key, _ := e["state_key"].(string)
+			s.state[id][typ+"\x00"+key] = e["content"]
+		}
+	}
+	// Synapse merges the override into the preset's power levels; the
+	// override alone is enough for the tests.
+	if pl, ok := body["power_level_content_override"]; ok {
+		s.state[id]["m.room.power_levels\x00"] = pl
+	}
 	write(w, 200, map[string]string{"room_id": id})
+}
+
+// SetState sets a state event in a room, as if a member had sent it.
+func (s *Synapse) SetState(roomID, eventType, stateKey string, content any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state[roomID] == nil {
+		s.state[roomID] = map[string]any{}
+	}
+	s.state[roomID][eventType+"\x00"+stateKey] = content
+}
+
+// State returns a state event's content in a room, or nil if it has none.
+func (s *Synapse) State(roomID, eventType, stateKey string) any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state[roomID][eventType+"\x00"+stateKey]
+}
+
+// invite lets members of a room invite someone, which sets their m.room.member
+// to "invite". It doesn't check power levels.
+func (s *Synapse) invite(w http.ResponseWriter, r *http.Request, userID string) {
+	var body struct {
+		UserID string `json:"user_id"`
+	}
+	if json.NewDecoder(r.Body).Decode(&body) != nil || body.UserID == "" {
+		fail(w, 400, "M_NOT_JSON", "bad JSON")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	roomID := r.PathValue("roomID")
+	if !slices.Contains(s.Joined[userID], roomID) {
+		fail(w, 403, "M_FORBIDDEN", "You aren't a member of the room")
+		return
+	}
+	if slices.Contains(s.Joined[body.UserID], roomID) {
+		fail(w, 403, "M_FORBIDDEN", body.UserID+" is already in the room.")
+		return
+	}
+	s.state[roomID]["m.room.member\x00"+body.UserID] = map[string]any{"membership": "invite"}
+	write(w, 200, map[string]any{})
+}
+
+// roomState serves a state event to members of the room.
+func (s *Synapse) roomState(w http.ResponseWriter, r *http.Request, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	roomID := r.PathValue("roomID")
+	if !slices.Contains(s.Joined[userID], roomID) {
+		fail(w, 403, "M_FORBIDDEN", "You aren't a member of the room")
+		return
+	}
+	content, ok := s.state[roomID][r.PathValue("type")+"\x00"+r.PathValue("key")]
+	if !ok {
+		fail(w, 404, "M_NOT_FOUND", "Event not found")
+		return
+	}
+	write(w, 200, content)
+}
+
+// thumbnail serves an uploaded file as it is.
+func (s *Synapse) thumbnail(w http.ResponseWriter, r *http.Request, userID string) {
+	s.mu.Lock()
+	m, ok := s.Media["mxc://"+r.PathValue("server")+"/"+r.PathValue("mediaID")]
+	s.mu.Unlock()
+	if !ok {
+		fail(w, 404, "M_NOT_FOUND", "Not found")
+		return
+	}
+	w.Header().Set("Content-Type", m.ContentType)
+	w.Write(m.Data)
 }
 
 // Join makes userID a member of roomID, as if they had joined it from their
