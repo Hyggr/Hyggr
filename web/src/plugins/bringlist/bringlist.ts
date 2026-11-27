@@ -8,12 +8,19 @@
 // first, by these rules, so every phone shows the same: an added item goes at
 // the end (unless the list is full or already has it), the first claim of a
 // free item wins, and only the one bringing an item can take it back.
+//
+// A claim names a posted item by its index and an added item by the add's
+// event id, so it stays on the right item even if adds arrive in another
+// order on another phone, or one is redacted.
 
 import type { RelatedEvent } from '../../lib/relations.ts';
 import { getClient } from '../../lib/matrix.svelte.ts';
 
 export const BRINGLIST_MSGTYPE = 'hyggr.bringlist';
-/** Content: { item: index into the list's items, claimed: false to take it back }. */
+/**
+ * Content: { item: index into the posted items } or { add: event id of an
+ * added item }, and claimed: false to take it back.
+ */
 export const CLAIM_TYPE = 'hyggr.bringlist.claim';
 /** Content: { item: the new item's text }. */
 export const ADD_TYPE = 'hyggr.bringlist.add';
@@ -35,14 +42,26 @@ export interface Claim {
 	sending: boolean;
 }
 
+/** An item: a posted one by its index, an added one by the add's event id. */
+export type ItemRef = number | string;
+
+export interface Item {
+	text: string;
+	ref: ItemRef;
+	/** Added by you, not on the server yet (so it can't be claimed yet). */
+	sending: boolean;
+}
+
 /** The list once the follow-ups are applied. */
 export interface BringListState {
-	items: string[];
-	/** Who brings each item, by index. */
-	claims: Map<number, Claim>;
-	/** Items you added that aren't on the server yet, by index. */
-	sending: Set<number>;
+	items: Item[];
+	/** Who brings each item. */
+	claims: Map<ItemRef, Claim>;
 }
+
+/** What a claim of this item sends, without `claimed`. */
+export const claimContent = (ref: ItemRef) =>
+	typeof ref === 'number' ? { item: ref } : { add: ref };
 
 const isItem = (i: unknown): i is string =>
 	typeof i === 'string' && !!i.trim() && i.length <= MAX_ITEM_LENGTH;
@@ -65,27 +84,25 @@ export function canAdd(items: string[], item: string): boolean {
 
 /** The items and who brings each, from the list's follow-ups (oldest first). */
 export function bringListState(list: BringList, related: RelatedEvent[]): BringListState {
-	const items = [...list.items];
-	const byItem = new Map<number, Claim>();
-	const sending = new Set<number>();
+	const items: Item[] = list.items.map((text, i) => ({ text, ref: i, sending: false }));
+	const byItem = new Map<ItemRef, Claim>();
 	for (const ev of related) {
 		if (ev.type === ADD_TYPE) {
 			const item = ev.content.item;
-			if (typeof item !== 'string' || !canAdd(items, item)) continue;
-			if (ev.state === 'sending') sending.add(items.length);
-			items.push(item.trim());
+			const texts = items.map((i) => i.text);
+			if (typeof item !== 'string' || !canAdd(texts, item)) continue;
+			items.push({ text: item.trim(), ref: ev.id, sending: ev.state === 'sending' });
 			continue;
 		}
 		if (ev.type !== CLAIM_TYPE) continue;
-		const item = ev.content.item;
-		if (typeof item !== 'number' || !Number.isInteger(item) || item < 0) continue;
-		// Only items on the list by then, so a claim can't land on a later add.
-		if (item >= items.length) continue;
-		const current = byItem.get(item);
+		const ref = claimedRef(ev.content);
+		// Only items on the list by then, and not your add still on its way.
+		if (ref === null || !items.some((i) => i.ref === ref && !i.sending)) continue;
+		const current = byItem.get(ref);
 		if (ev.content.claimed === false) {
-			if (current?.userId === ev.senderId) byItem.delete(item);
+			if (current?.userId === ev.senderId) byItem.delete(ref);
 		} else if (!current) {
-			byItem.set(item, {
+			byItem.set(ref, {
 				userId: ev.senderId,
 				name: ev.senderName,
 				own: ev.own,
@@ -93,7 +110,15 @@ export function bringListState(list: BringList, related: RelatedEvent[]): BringL
 			});
 		}
 	}
-	return { items, claims: byItem, sending };
+	return { items, claims: byItem };
+}
+
+/** The item a claim's content names, or null if it names none. */
+function claimedRef(content: Record<string, unknown>): ItemRef | null {
+	const { item, add } = content;
+	if (typeof add === 'string' && add) return add;
+	if (typeof item === 'number' && Number.isInteger(item) && item >= 0) return item;
+	return null;
 }
 
 /** Posts a bring-list in the chat. */

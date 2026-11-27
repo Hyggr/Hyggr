@@ -11,10 +11,12 @@
 		bringListState,
 		canAdd,
 		CLAIM_TYPE,
+		claimContent,
 		MAX_ITEM_LENGTH,
 		MAX_ITEMS,
 		toBringList,
-		type Claim
+		type Claim,
+		type ItemRef
 	} from './bringlist.ts';
 
 	/**
@@ -26,10 +28,10 @@
 
 	const list = $derived(toBringList(message.custom?.content));
 	const bring = $derived(list && bringListState(list, message.custom?.related ?? []));
-	const claimed = $derived(bring?.claims ?? new Map<number, Claim>());
+	const claimed = $derived(bring?.claims ?? new Map<ItemRef, Claim>());
 
 	// Items with a claim on its way, so a second tap doesn't send it twice.
-	let busy = $state<number[]>([]);
+	let busy = $state<ItemRef[]>([]);
 
 	// What you can do about an item: claim it while it's free, or take back your own.
 	const CLAIM = { name: "I'll bring it", variant: 'link', claim: true } as const;
@@ -37,16 +39,20 @@
 
 	/** Each item with who brings it (null: free, with a button instead) and what you can do. */
 	const rows = $derived(
-		(bring?.items ?? []).map((item, i) => {
-			const claim = claimed.get(i);
+		(bring?.items ?? []).map(({ text: item, ref, sending }) => {
+			const claim = claimed.get(ref);
+			// An item you just added can't be claimed until it's on the server.
+			if (sending) return { item, ref, sending, who: null, whoClass: '', action: null };
 			if (!claim) {
 				// Until you can claim, just say it's free.
 				return send
-					? { item, who: null, whoClass: '', action: CLAIM }
-					: { item, who: 'Nobody yet', whoClass: ' italic', action: null };
+					? { item, ref, sending, who: null, whoClass: '', action: CLAIM }
+					: { item, ref, sending, who: 'Nobody yet', whoClass: ' italic', action: null };
 			}
 			return {
 				item,
+				ref,
+				sending,
 				who: claim.own ? 'You bring it' : claim.name,
 				// Faded until your claim is on the server.
 				whoClass: claim.sending ? ' opacity-60' : '',
@@ -61,6 +67,7 @@
 	let addError = $state('');
 	let sendingAdd = $state(false);
 	let addForm = $state<HTMLFormElement>();
+	let addBox = $state<HTMLDivElement>();
 
 	async function startAdding() {
 		adding = true;
@@ -70,20 +77,34 @@
 		addForm?.querySelector('input')?.focus();
 	}
 
+	/** Closes the field and puts focus back on "Add item". */
+	async function stopAdding() {
+		adding = false;
+		await tick();
+		addBox?.querySelector('button')?.focus();
+	}
+
 	async function addItem(e: SubmitEvent) {
 		e.preventDefault();
 		const item = newItem.trim();
 		if (!send || !bring || !item || sendingAdd) return;
-		if (!canAdd(bring.items, item)) {
+		if (
+			!canAdd(
+				bring.items.map((i) => i.text),
+				item
+			)
+		) {
 			addError = 'That’s already on the list.';
 			return;
 		}
 		sendingAdd = true;
 		try {
 			await send(ADD_TYPE, { item });
-			// Ready for the next one.
-			newItem = '';
-			addError = '';
+			// Ready for the next one, unless you've already started typing it.
+			if (newItem.trim() === item) {
+				newItem = '';
+				addError = '';
+			}
 		} catch {
 			// Shown on the event page.
 		} finally {
@@ -91,15 +112,15 @@
 		}
 	}
 
-	async function setClaim(item: number, claim: boolean) {
-		if (!send || busy.includes(item)) return;
-		busy = [...busy, item];
+	async function setClaim(ref: ItemRef, claim: boolean) {
+		if (!send || busy.includes(ref)) return;
+		busy = [...busy, ref];
 		try {
-			await send(CLAIM_TYPE, { item, claimed: claim });
+			await send(CLAIM_TYPE, { ...claimContent(ref), claimed: claim });
 		} catch {
 			// Shown on the event page.
 		} finally {
-			busy = busy.filter((i) => i !== item);
+			busy = busy.filter((r) => r !== ref);
 		}
 	}
 </script>
@@ -112,9 +133,9 @@
 			<Title title={list.title || 'What should we bring?'} />
 		</div>
 		<ul class="flex flex-col divide-y divide-default px-4">
-			{#each rows as row, i (i)}
+			{#each rows as row (row.ref)}
 				<li class="flex items-center gap-2 py-2">
-					<span class={'min-w-0 flex-1 break-words' + (bring?.sending.has(i) ? ' opacity-60' : '')}
+					<span class={'min-w-0 flex-1 break-words' + (row.sending ? ' opacity-60' : '')}
 						>{row.item}</span
 					>
 					{#if row.who}
@@ -125,8 +146,8 @@
 						<Button
 							variant={action.variant}
 							name={action.name}
-							onClick={() => setClaim(i, action.claim)}
-							disabled={busy.includes(i)}
+							onClick={() => setClaim(row.ref, action.claim)}
+							disabled={busy.includes(row.ref)}
 							class="shrink-0"
 						/>
 					{/if}
@@ -134,7 +155,7 @@
 			{/each}
 		</ul>
 		{#if send && bring && bring.items.length < MAX_ITEMS}
-			<div class="flex flex-col border-t border-default px-4 py-2">
+			<div bind:this={addBox} class="flex flex-col border-t border-default px-4 py-2">
 				{#if adding}
 					<form bind:this={addForm} onsubmit={addItem} class="flex flex-col gap-2">
 						<div class="flex items-center gap-2">
@@ -143,7 +164,7 @@
 								hideLabel
 								bind:value={newItem}
 								oninput={() => (addError = '')}
-								onkeydown={(e) => e.key === 'Escape' && (adding = false)}
+								onkeydown={(e) => e.key === 'Escape' && stopAdding()}
 								placeholder="e.g. Napkins"
 								maxlength={MAX_ITEM_LENGTH}
 								class="min-w-0 flex-1"
@@ -151,12 +172,7 @@
 							<Button type="submit" name="Add" disabled={!newItem.trim() || sendingAdd} />
 						</div>
 						<ErrorMessage message={addError} />
-						<Button
-							variant="mutedLink"
-							name="Done"
-							onClick={() => (adding = false)}
-							class="self-start"
-						/>
+						<Button variant="mutedLink" name="Done" onClick={stopAdding} class="self-start" />
 					</form>
 				{:else}
 					<Button variant="link" onClick={startAdding} class="self-start py-1">
