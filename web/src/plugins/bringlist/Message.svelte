@@ -1,20 +1,32 @@
 <script lang="ts">
+	import Plus from '@iconify-svelte/akar-icons/plus';
+	import { tick } from 'svelte';
 	import Button from '../../components/button.svelte';
+	import ErrorMessage from '../../components/errorMessage.svelte';
+	import InputField from '../../components/inputField.svelte';
 	import Title from '../../components/title.svelte';
 	import type { MessageProps } from '../types.ts';
-	import { claims, CLAIM_TYPE, toBringList, type Claim } from './bringlist.ts';
+	import {
+		ADD_TYPE,
+		bringListState,
+		canAdd,
+		CLAIM_TYPE,
+		MAX_ITEM_LENGTH,
+		MAX_ITEMS,
+		toBringList,
+		type Claim
+	} from './bringlist.ts';
 
 	/**
-	 * A bring-list in the chat: its items, who brings each, and buttons to
-	 * claim a free item or take back your own. Until the list is on the server
-	 * (no `send`), it only shows who brings what.
+	 * A bring-list in the chat: its items, who brings each, buttons to claim a
+	 * free item or take back your own, and "Add item" for anyone to add more.
+	 * Until the list is on the server (no `send`), it only shows who brings what.
 	 */
 	let { message, send }: MessageProps = $props();
 
 	const list = $derived(toBringList(message.custom?.content));
-	const claimed = $derived(
-		list ? claims(list, message.custom?.related ?? []) : new Map<number, Claim>()
-	);
+	const bring = $derived(list && bringListState(list, message.custom?.related ?? []));
+	const claimed = $derived(bring?.claims ?? new Map<number, Claim>());
 
 	// Items with a claim on its way, so a second tap doesn't send it twice.
 	let busy = $state<number[]>([]);
@@ -25,7 +37,7 @@
 
 	/** Each item with who brings it (null: free, with a button instead) and what you can do. */
 	const rows = $derived(
-		(list?.items ?? []).map((item, i) => {
+		(bring?.items ?? []).map((item, i) => {
 			const claim = claimed.get(i);
 			if (!claim) {
 				// Until you can claim, just say it's free.
@@ -42,6 +54,42 @@
 			};
 		})
 	);
+
+	// Adding an item: the field shows after tapping "Add item".
+	let adding = $state(false);
+	let newItem = $state('');
+	let addError = $state('');
+	let sendingAdd = $state(false);
+	let addForm = $state<HTMLFormElement>();
+
+	async function startAdding() {
+		adding = true;
+		newItem = '';
+		addError = '';
+		await tick();
+		addForm?.querySelector('input')?.focus();
+	}
+
+	async function addItem(e: SubmitEvent) {
+		e.preventDefault();
+		const item = newItem.trim();
+		if (!send || !bring || !item || sendingAdd) return;
+		if (!canAdd(bring.items, item)) {
+			addError = 'That’s already on the list.';
+			return;
+		}
+		sendingAdd = true;
+		try {
+			await send(ADD_TYPE, { item });
+			// Ready for the next one.
+			newItem = '';
+			addError = '';
+		} catch {
+			// Shown on the event page.
+		} finally {
+			sendingAdd = false;
+		}
+	}
 
 	async function setClaim(item: number, claim: boolean) {
 		if (!send || busy.includes(item)) return;
@@ -66,7 +114,9 @@
 		<ul class="flex flex-col divide-y divide-default px-4">
 			{#each rows as row, i (i)}
 				<li class="flex items-center gap-2 py-2">
-					<span class="min-w-0 flex-1 break-words">{row.item}</span>
+					<span class={'min-w-0 flex-1 break-words' + (bring?.sending.has(i) ? ' opacity-60' : '')}
+						>{row.item}</span
+					>
 					{#if row.who}
 						<span class={'shrink-0 text-body-sm text-secondary' + row.whoClass}>{row.who}</span>
 					{/if}
@@ -83,8 +133,41 @@
 				</li>
 			{/each}
 		</ul>
+		{#if send && bring && bring.items.length < MAX_ITEMS}
+			<div class="flex flex-col border-t border-default px-4 py-2">
+				{#if adding}
+					<form bind:this={addForm} onsubmit={addItem} class="flex flex-col gap-2">
+						<div class="flex items-center gap-2">
+							<InputField
+								label="New item"
+								hideLabel
+								bind:value={newItem}
+								oninput={() => (addError = '')}
+								onkeydown={(e) => e.key === 'Escape' && (adding = false)}
+								placeholder="e.g. Napkins"
+								maxlength={MAX_ITEM_LENGTH}
+								class="min-w-0 flex-1"
+							/>
+							<Button type="submit" name="Add" disabled={!newItem.trim() || sendingAdd} />
+						</div>
+						<ErrorMessage message={addError} />
+						<Button
+							variant="mutedLink"
+							name="Done"
+							onClick={() => (adding = false)}
+							class="self-start"
+						/>
+					</form>
+				{:else}
+					<Button variant="link" onClick={startAdding} class="self-start py-1">
+						<Plus class="h-4 w-4" aria-hidden="true" />
+						Add item
+					</Button>
+				{/if}
+			</div>
+		{/if}
 		<p class="border-t border-default px-4 py-2 text-body-sm text-secondary">
-			{claimed.size} of {list.items.length} taken
+			{claimed.size} of {bring?.items.length} taken
 		</p>
 	</section>
 {/if}
