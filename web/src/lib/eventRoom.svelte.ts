@@ -298,7 +298,11 @@ export function openEventRoom(
 			.then((raw) => {
 				if (closed) return;
 				// The mapper decrypts an encrypted one; onDecrypted updates the page then.
-				fetchedPins.set(id, client.getEventMapper()(raw));
+				const ev = client.getEventMapper()(raw);
+				fetchedPins.set(id, ev);
+				// A poll outside the loaded chat isn't in room.polls: add it, so its
+				// votes are fetched and counted (PollEvent.New updates the page).
+				void client.getRoom(roomId)?.processPollEvents([ev]);
 				update();
 			})
 			.catch(() => {

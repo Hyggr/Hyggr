@@ -117,8 +117,17 @@
 
 	async function togglePin(message: Message) {
 		// A pin of your own isn't news to you.
-		if (!message.pinned) markSeen([...seenPins, message.id]);
-		await reportErrors(() => setPinned(roomId, message.id, !message.pinned));
+		const pinning = !message.pinned;
+		if (pinning) markSeen([...seenPins, message.id]);
+		await reportErrors(async () => {
+			try {
+				await setPinned(roomId, message.id, pinning);
+			} catch (err) {
+				// Not pinned after all: a later pin by someone else is news.
+				if (pinning) markSeen(seenPins.filter((id) => id !== message.id));
+				throw err;
+			}
+		});
 	}
 
 	async function jumpFromPinned(id: string) {
@@ -220,8 +229,13 @@
 			onVote={(answerId) => reportErrors(() => votePoll(roomId, message.id, answerId))}
 			onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
 		/>
-	{:else}
+	{:else if message.custom && pluginForMsgtype(message.custom.msgtype)}
 		{@render pluginWidget(message, false)}
+	{:else}
+		<!-- A plugin this app doesn't have: its text, as in the chat. -->
+		<p class="rounded-md border border-default bg-canvas px-4 py-2 break-words whitespace-pre-line">
+			{message.body}
+		</p>
 	{/if}
 {/snippet}
 
