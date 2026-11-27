@@ -1,8 +1,8 @@
-// A guest adds items to the organiser's bring list after it's posted.
+// A guest adds and removes items on the organiser's bring list after it's posted.
 import { expect } from '@playwright/test';
 import { acceptInvite, test, createEvent, inviteParticipant, register, unique } from './helpers.ts';
 
-test('participants can add items to a posted bring list', async ({ page, newPage }) => {
+test('participants can add and remove items on a posted bring list', async ({ page, newPage }) => {
 	await register(page, 'Olivia Organiser');
 	const title = unique('Picnic ');
 	await createEvent(page, { title });
@@ -45,8 +45,22 @@ test('participants can add items to a posted bring list', async ({ page, newPage
 		.click();
 	await expect(guestList.getByText('1 of 3 taken')).toBeVisible();
 
-	// The organiser sees the new item and who brings it.
+	// The guest can remove an item they added, but not the organiser's.
+	await expect(guestList.getByRole('button', { name: 'Remove Chips' })).toHaveCount(0);
+	await guestList.getByRole('button', { name: 'Add item' }).click();
+	await field.fill('Plates');
+	await field.press('Enter');
+	await guestList.getByRole('button', { name: 'Remove Plates' }).click();
+	await expect(guestList.getByText('Plates')).toBeHidden();
+
+	// The organiser sees the new item and who brings it. They can remove
+	// their own items, but not one someone else is bringing.
 	const napkins = list.getByRole('listitem').filter({ hasText: 'Napkins' });
 	await expect(napkins.getByText('Gus Guest')).toBeVisible();
 	await expect(list.getByText('1 of 3 taken')).toBeVisible();
+	await expect(list.getByRole('button', { name: 'Remove Napkins' })).toHaveCount(0);
+	await list.getByRole('button', { name: 'Remove Soda' }).click();
+	await expect(list.getByText('Soda')).toBeHidden();
+	await expect(list.getByText('1 of 2 taken')).toBeVisible();
+	await expect(guestList.getByText('1 of 2 taken')).toBeVisible();
 });

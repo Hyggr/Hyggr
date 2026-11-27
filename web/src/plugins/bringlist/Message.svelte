@@ -1,17 +1,21 @@
 <script lang="ts">
+	import Cross from '@iconify-svelte/akar-icons/cross';
 	import Plus from '@iconify-svelte/akar-icons/plus';
 	import { tick } from 'svelte';
 	import Button from '../../components/button.svelte';
 	import ErrorMessage from '../../components/errorMessage.svelte';
 	import InputField from '../../components/inputField.svelte';
 	import Title from '../../components/title.svelte';
+	import { getClient } from '../../lib/matrix.svelte.ts';
 	import type { MessageProps } from '../types.ts';
 	import {
 		ADD_TYPE,
 		bringListState,
 		canAdd,
 		CLAIM_TYPE,
-		claimContent,
+		canRemove,
+		refContent,
+		REMOVE_TYPE,
 		MAX_ITEM_LENGTH,
 		MAX_ITEMS,
 		toBringList,
@@ -21,13 +25,17 @@
 
 	/**
 	 * A bring-list in the chat: its items, who brings each, buttons to claim a
-	 * free item or take back your own, and "Add item" for anyone to add more.
+	 * free item or take back your own, "Add item" for anyone to add more, and
+	 * a remove button on items you posted or added (unless someone else brings it).
 	 * Until the list is on the server (no `send`), it only shows who brings what.
 	 */
 	let { message, send }: MessageProps = $props();
 
 	const list = $derived(toBringList(message.custom?.content));
-	const bring = $derived(list && bringListState(list, message.custom?.related ?? []));
+	const bring = $derived(
+		list && bringListState(list, message.custom?.related ?? [], message.senderId)
+	);
+	const me = getClient().getUserId() ?? '';
 	const claimed = $derived(bring?.claims ?? new Map<ItemRef, Claim>());
 
 	// Items with a claim on its way, so a second tap doesn't send it twice.
@@ -39,20 +47,21 @@
 
 	/** Each item with who brings it (null: free, with a button instead) and what you can do. */
 	const rows = $derived(
-		(bring?.items ?? []).map(({ text: item, ref, sending }) => {
+		(bring?.items ?? []).map((it) => {
+			const { text: item, ref, sending } = it;
 			const claim = claimed.get(ref);
+			const removable = !!send && canRemove(it, claim, me, message.senderId);
+			const base = { item, ref, sending, removable };
 			// An item you just added can't be claimed until it's on the server.
-			if (sending) return { item, ref, sending, who: null, whoClass: '', action: null };
+			if (sending) return { ...base, who: null, whoClass: '', action: null };
 			if (!claim) {
 				// Until you can claim, just say it's free.
 				return send
-					? { item, ref, sending, who: null, whoClass: '', action: CLAIM }
-					: { item, ref, sending, who: 'Nobody yet', whoClass: ' italic', action: null };
+					? { ...base, who: null, whoClass: '', action: CLAIM }
+					: { ...base, who: 'Nobody yet', whoClass: ' italic', action: null };
 			}
 			return {
-				item,
-				ref,
-				sending,
+				...base,
 				who: claim.own ? 'You bring it' : claim.name,
 				// Faded until your claim is on the server.
 				whoClass: claim.sending ? ' opacity-60' : '',
@@ -112,11 +121,23 @@
 		}
 	}
 
+	async function remove(ref: ItemRef) {
+		if (!send || busy.includes(ref)) return;
+		busy = [...busy, ref];
+		try {
+			await send(REMOVE_TYPE, refContent(ref));
+		} catch {
+			// Shown on the event page.
+		} finally {
+			busy = busy.filter((r) => r !== ref);
+		}
+	}
+
 	async function setClaim(ref: ItemRef, claim: boolean) {
 		if (!send || busy.includes(ref)) return;
 		busy = [...busy, ref];
 		try {
-			await send(CLAIM_TYPE, { ...claimContent(ref), claimed: claim });
+			await send(CLAIM_TYPE, { ...refContent(ref), claimed: claim });
 		} catch {
 			// Shown on the event page.
 		} finally {
@@ -150,6 +171,16 @@
 							disabled={busy.includes(row.ref)}
 							class="shrink-0"
 						/>
+					{/if}
+					{#if row.removable}
+						<Button
+							variant="icon"
+							ariaLabel="Remove {row.item}"
+							onClick={() => remove(row.ref)}
+							disabled={busy.includes(row.ref)}
+						>
+							<Cross class="h-4 w-4 text-secondary" aria-hidden="true" />
+						</Button>
 					{/if}
 				</li>
 			{/each}
