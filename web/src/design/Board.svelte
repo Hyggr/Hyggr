@@ -434,6 +434,7 @@
 			<InputField label="Your name" bold placeholder="Alfred" hint="Shown to the others." />
 			<InputField label="Description" multiline rows={2} placeholder="What should people know?" />
 			<InputField label="Disabled" value="Can't change this" disabled />
+			<InputField label="Borderless" value="https://hyggr.example/invitation" borderless readonly />
 		{/snippet}
 		{@render component('inputField', '', inputs)}
 
@@ -618,7 +619,15 @@
 			</div>
 		{/snippet}
 		{#snippet editPicture()}
-			<EventPicture roomId="!sample" mxc={null} canChange reportErrors={ignoreErrors} />
+			<div class="flex justify-center">
+				<EventPicture
+					roomId="!sample"
+					mxc={null}
+					canChange
+					size="small"
+					reportErrors={ignoreErrors}
+				/>
+			</div>
 		{/snippet}
 		{@render component(
 			'editEvent',
@@ -669,10 +678,14 @@
 		{#snippet pictures()}
 			<EventPicture roomId="!sample" mxc={null} canChange reportErrors={ignoreErrors} />
 			<EventPicture roomId="!sample" mxc={null} canChange={false} reportErrors={ignoreErrors} />
+			<div class="flex gap-3">
+				<EventPicture mxc={null} canChange={false} size="square" reportErrors={ignoreErrors} />
+				<EventPicture mxc={null} canChange={false} size="small" reportErrors={ignoreErrors} />
+			</div>
 		{/snippet}
 		{@render component(
 			'eventPicture',
-			'No picture yet, as an organiser and as a guest. A real picture needs a signed-in client.',
+			'No picture yet: a banner as an organiser and as a guest, then square and small. A real picture needs a signed-in client.',
 			pictures
 		)}
 

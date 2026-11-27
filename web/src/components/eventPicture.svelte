@@ -16,11 +16,15 @@
 		reportErrors: ReportErrors;
 		size?: Size;
 	} = $props();
-	type Size = 'small' | 'large';
+	/** small: the event card's. square: next to the date and place on the event page. large: a banner. */
+	type Size = 'small' | 'square' | 'large';
 	const sizeClass: Record<Size, string> = {
-		small: 'w-32 rounded-md',
-		large: 'w-full rounded-t-md'
+		small: 'h-32 w-32 rounded-md',
+		square: 'h-16 w-16 rounded-md',
+		large: 'h-32 w-full rounded-t-md'
 	};
+	// The grey stand-in while there's no picture. The banner's is lower.
+	const emptyClass: Record<Size, string> = { ...sizeClass, large: 'h-16 w-full rounded-t-md' };
 
 	// Loaded with the access token (see pictureUrl).
 	let picture = $state<string | null>(null);
@@ -47,15 +51,19 @@
 	}
 </script>
 
-<div class="relative shrink-0">
+<!-- On the banner the button sits on the picture; a square has no room, so it goes below. -->
+<div class={'shrink-0 ' + (size === 'large' ? 'relative' : 'flex flex-col items-center gap-2')}>
 	{#if picture}
-		<img src={picture} alt="" class={'h-32 rounded-t-md object-cover ' + sizeClass[size]} />
+		<img src={picture} alt="" class={'object-cover ' + sizeClass[size]} />
 	{:else}
-		<div class="h-16 w-full rounded-t-md bg-subtle"></div>
+		<div class={'bg-subtle ' + emptyClass[size]}></div>
 	{/if}
 	{#if canChange && roomId}
 		<label
-			class="absolute right-2 bottom-2 cursor-pointer rounded-md border border-default bg-surface/90 px-3 py-1 text-label-sm focus-within:outline-2 focus-within:outline-accent-primary"
+			class:absolute={size === 'large'}
+			class:right-2={size === 'large'}
+			class:bottom-2={size === 'large'}
+			class="cursor-pointer rounded-md border border-default bg-surface/90 px-3 py-1 text-label-sm focus-within:outline-2 focus-within:outline-accent-primary"
 		>
 			{picture ? 'Change picture' : 'Add a picture'}
 			<input
