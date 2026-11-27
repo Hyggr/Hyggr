@@ -9,7 +9,7 @@
 // the end (unless the list is full or already has it), the first claim of a
 // free item wins, and only the one bringing an item can take it back. Whoever
 // posted the list can remove any item, and whoever added an item can remove
-// it, but not while someone else is bringing it.
+// it, but not while someone else is bringing it, and not the last item.
 //
 // A claim or removal names a posted item by its index and an added item by the add's
 // event id, so it stays on the right item even if adds arrive in another
@@ -70,16 +70,17 @@ export const refContent = (ref: ItemRef) =>
 	typeof ref === 'number' ? { item: ref } : { add: ref };
 
 /**
- * Whether this user may remove the item: they posted the list or added the
- * item, and nobody else is bringing it.
+ * Whether this user may remove the item from `items`: they posted the list or
+ * added the item, nobody else is bringing it, and it isn't the last item.
  */
 export function canRemove(
+	items: Item[],
 	item: Item,
 	claim: Claim | undefined,
 	userId: string,
 	posterId: string
 ): boolean {
-	if (item.sending || (claim && claim.userId !== userId)) return false;
+	if (items.length <= 1 || item.sending || (claim && claim.userId !== userId)) return false;
 	return userId === posterId || item.addedBy === userId;
 }
 
@@ -134,7 +135,7 @@ export function bringListState(
 		if (ev.type === REMOVE_TYPE) {
 			const ref = refOf(ev.content);
 			const item = items.find((i) => i.ref === ref);
-			if (!item || !canRemove(item, byItem.get(item.ref), ev.senderId, posterId)) continue;
+			if (!item || !canRemove(items, item, byItem.get(item.ref), ev.senderId, posterId)) continue;
 			items = items.filter((i) => i !== item);
 			byItem.delete(item.ref);
 			continue;

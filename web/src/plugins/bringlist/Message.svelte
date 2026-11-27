@@ -38,7 +38,7 @@
 	const me = getClient().getUserId() ?? '';
 	const claimed = $derived(bring?.claims ?? new Map<ItemRef, Claim>());
 
-	// Items with a claim on its way, so a second tap doesn't send it twice.
+	// Items with a claim or removal on its way, so a second tap doesn't send it twice.
 	let busy = $state<ItemRef[]>([]);
 
 	// What you can do about an item: claim it while it's free, or take back your own.
@@ -47,10 +47,10 @@
 
 	/** Each item with who brings it (null: free, with a button instead) and what you can do. */
 	const rows = $derived(
-		(bring?.items ?? []).map((it) => {
+		(bring?.items ?? []).map((it, _, items) => {
 			const { text: item, ref, sending } = it;
 			const claim = claimed.get(ref);
-			const removable = !!send && canRemove(it, claim, me, message.senderId);
+			const removable = !!send && canRemove(items, it, claim, me, message.senderId);
 			const base = { item, ref, sending, removable };
 			// An item you just added can't be claimed until it's on the server.
 			if (sending) return { ...base, who: null, whoClass: '', action: null };
@@ -77,6 +77,12 @@
 	let sendingAdd = $state(false);
 	let addForm = $state<HTMLFormElement>();
 	let addBox = $state<HTMLDivElement>();
+
+	// The field goes away when the list fills up, so it starts closed again
+	// when there's room, rather than reopening with the old text.
+	$effect(() => {
+		if (bring && bring.items.length >= MAX_ITEMS) adding = false;
+	});
 
 	async function startAdding() {
 		adding = true;
