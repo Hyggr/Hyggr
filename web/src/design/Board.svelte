@@ -26,7 +26,9 @@
 	import MessageComposer from '../components/messageComposer.svelte';
 	import YourName from '../components/yourName.svelte';
 	import InputField from '../components/inputField.svelte';
-	import PinnedMessages from '../components/pinnedMessages.svelte';
+	import ChatPoll from '../components/chatPoll.svelte';
+	import PinnedList from '../components/pinnedList.svelte';
+	import Tabs from '../components/tabs.svelte';
 	import Poll from '../components/poll.svelte';
 	import CreatePoll from '../components/createPoll.svelte';
 	import ChatActions from '../components/chatActions.svelte';
@@ -41,7 +43,6 @@
 		Answer,
 		ChatMessage as Message,
 		EventRoom,
-		PinnedMessage,
 		Rsvp,
 		ReportErrors
 	} from '../lib/eventRoom.svelte.ts';
@@ -55,6 +56,7 @@
 		'button',
 		'chatActions',
 		'chatMessage',
+		'chatPoll',
 		'checkbox',
 		'editEvent',
 		'createPoll',
@@ -69,12 +71,13 @@
 		'yourName',
 		'eventList',
 		'inputField',
-		'pinnedMessages',
+		'pinnedList',
 		'poll',
 		'RSVPBadge',
 		'rsvpPicker',
 		'searchField',
 		'spinWheel',
+		'tabs',
 		'textField',
 		'title'
 	];
@@ -157,11 +160,30 @@
 		if (m) m.pinned = !m.pinned;
 	};
 
-	let pins = $state<PinnedMessage[]>([
-		{ id: 'p3', senderName: 'Bo', body: 'Meet at the station at 18:00.', ts: now - 60_000 },
-		{ id: 'p2', senderName: 'Anna', body: 'Bring your own drinks!', ts: now - 3_600_000 },
-		{ id: 'p1', senderName: 'Anna', body: 'Vestergade 12, 3rd floor.', ts: now - 86_400_000 }
+	const samplePoll = {
+		question: 'Which movie?',
+		answers: [
+			{ id: 'dune', text: 'Dune' },
+			{ id: 'up', text: 'Up' },
+			{ id: 'alien', text: 'Alien' }
+		],
+		votes: [1, 3, 2],
+		mine: 1,
+		ended: false,
+		canEnd: false
+	};
+	let pins = $state<Message[]>([
+		message({
+			body: 'Which movie?',
+			senderName: 'Bo',
+			ts: now - 60_000,
+			pinned: true,
+			poll: samplePoll
+		}),
+		message({ body: 'Meet at the station at 18:00.', ts: now - 3_600_000, pinned: true }),
+		message({ body: 'Vestergade 12, 3rd floor.', ts: now - 86_400_000, pinned: true })
 	]);
+	let selectedTab = $state('chat');
 
 	// The scheme and state of the open edit pop-up.
 	let editing = $state<string | null>(null);
@@ -200,6 +222,8 @@
 		{ userId: '@you:localhost', name: 'You', status: 'maybe', outdated: false },
 		{ userId: '@bo:localhost', name: 'Bo', status: 'cant-go', outdated: true }
 	];
+	// The same message in the chat and on the Pinned tab, so Jump to message finds it.
+	const samplePin = message({ body: 'Starting at 19:30 sharp.', pinned: true });
 	const sampleRoom: EventRoom = {
 		status: 'ready',
 		membership: 'join',
@@ -207,9 +231,9 @@
 		messages: [
 			message({ body: 'Who brings popcorn?' }),
 			message({ body: 'I will!', own: true, senderName: 'You' }),
-			message({ body: 'Starting at 19:30 sharp.', pinned: true })
+			samplePin
 		],
-		pinned: [{ id: 'p1', senderName: 'Anna', body: 'Starting at 19:30 sharp.', ts: now }],
+		pinned: [samplePin],
 		rsvps: sampleRsvps,
 		myRsvp: sampleRsvps[1],
 		hasOlder: false,
@@ -515,21 +539,62 @@
 			chat
 		)}
 
+		{#snippet chatPolls()}
+			<ChatPoll poll={samplePoll} />
+			<ChatPoll poll={{ ...samplePoll, mine: null, canEnd: true }} onEndPoll={() => {}} />
+			<ChatPoll poll={{ ...samplePoll, ended: true }} />
+		{/snippet}
+		{@render component(
+			'chatPoll',
+			'A poll from the chat, as in the chat and on the Pinned tab: voted, yours (can be ended), and ended.',
+			chatPolls
+		)}
+
+		{#snippet tabRows()}
+			<Tabs
+				id="board-tabs-{crypto.randomUUID()}"
+				label="Sample"
+				bind:selected={selectedTab}
+				tabs={[
+					{ id: 'chat', label: 'Chat' },
+					{ id: 'pinned', label: 'Pinned (3)', dot: 'new pins' }
+				]}
+			/>
+			<Tabs
+				id="board-tabs-{crypto.randomUUID()}"
+				label="Sample"
+				selected="pinned"
+				tabs={[
+					{ id: 'chat', label: 'Chat', dot: 'new messages' },
+					{ id: 'pinned', label: 'Pinned (3)' }
+				]}
+			/>
+		{/snippet}
+		{@render component(
+			'tabs',
+			'The event chat’s Chat | Pinned switch. A dot marks something new on a tab; arrow keys move between tabs.',
+			tabRows
+		)}
+
 		{#snippet pinned()}
-			<div class="overflow-hidden rounded-md border border-default bg-surface">
-				<PinnedMessages pinned={pins.slice(0, 1)} onJump={() => {}} />
-			</div>
-			<div class="overflow-hidden rounded-md border border-default bg-surface">
-				<PinnedMessages
+			{#snippet pinnedPoll(m: Message)}
+				{#if m.poll}<ChatPoll poll={m.poll} />{/if}
+			{/snippet}
+			<div class="rounded-md border border-default bg-surface p-4">
+				<PinnedList
 					pinned={pins}
 					onJump={() => {}}
 					onUnpin={(id) => (pins = pins.filter((p) => p.id !== id))}
+					widget={pinnedPoll}
 				/>
+			</div>
+			<div class="flex flex-col rounded-md border border-default bg-surface">
+				<PinnedList pinned={[]} onJump={() => {}} />
 			</div>
 		{/snippet}
 		{@render component(
-			'pinnedMessages',
-			'One pin, and several with Unpin (as an organiser). Tap a banner for the list.',
+			'pinnedList',
+			'The Pinned tab: a poll (working as in the chat) and text pins, with Unpin as an organiser; and empty, as a guest.',
 			pinned
 		)}
 
@@ -660,7 +725,7 @@
 		{/snippet}
 		{@render component(
 			'eventChat',
-			'Pinned messages, the messages and the composer. Sending needs a signed-in client.',
+			'The Chat and Pinned tabs: the messages and the composer, and the pinned messages. Sending needs a signed-in client.',
 			chats
 		)}
 

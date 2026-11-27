@@ -5,7 +5,7 @@
 	import type { Snippet } from 'svelte';
 	import { formatTime } from '../lib/format.ts';
 	import type { ChatMessage } from '../lib/eventRoom.svelte.ts';
-	import Poll from './poll.svelte';
+	import ChatPoll from './chatPoll.svelte';
 
 	let {
 		message,
@@ -33,8 +33,6 @@
 		/** Shown in place of the text bubble, e.g. a plugin's message such as a wheel. */
 		content?: Snippet;
 	} = $props();
-
-	const votes = $derived(message.poll?.votes.reduce((sum, n) => sum + n, 0) ?? 0);
 
 	// Only messages on the server have an event ID to pin.
 	const canPin = $derived(!!onTogglePin && message.state === 'sent');
@@ -176,29 +174,11 @@
 			{@render content()}
 		</div>
 	{:else if message.poll}
-		{@const poll = message.poll}
 		<div
 			class={'w-full max-w-[85%] rounded-md' +
 				(highlighted ? ' outline-2 outline-accent-primary' : '')}
 		>
-			<Poll
-				question={poll.question}
-				options={poll.answers.map((a) => a.text)}
-				votes={poll.votes}
-				selected={poll.mine}
-				ended={poll.ended}
-				onVote={(i) => onVote?.(i === null ? null : poll.answers[i].id)}
-			>
-				<span>
-					{votes}
-					{votes === 1 ? 'vote' : 'votes'}{poll.ended ? ' · Final result' : ''}
-				</span>
-				{#if poll.canEnd && onEndPoll}
-					<button type="button" onclick={onEndPoll} class="text-label-sm text-accent-primary">
-						End poll
-					</button>
-				{/if}
-			</Poll>
+			<ChatPoll poll={message.poll} {onVote} {onEndPoll} />
 		</div>
 	{:else}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
