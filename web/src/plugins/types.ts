@@ -10,7 +10,7 @@
 
 import type Plus from '@iconify-svelte/akar-icons/plus';
 import type { Component } from 'svelte';
-import type { ChatMessage, ReportErrors } from '../lib/eventRoom.svelte.ts';
+import type { ChatMessage, EventRoom, ReportErrors } from '../lib/eventRoom.svelte.ts';
 
 /** What the + menu gives a plugin's sheet for creating its message. */
 export interface CreateProps {
@@ -26,6 +26,8 @@ export type CreateSheet = Component<CreateProps, { open: () => void }>;
 export interface MessageProps {
 	roomId: string;
 	message: ChatMessage;
+	/** The event: its details, who's in it, and whether you may change it. */
+	room: EventRoom;
 	reportErrors: ReportErrors;
 	/**
 	 * Sends a follow-up to this message. Its type must be the plugin's msgtype

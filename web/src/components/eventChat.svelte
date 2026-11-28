@@ -212,6 +212,7 @@
 		<plugin.Message
 			{roomId}
 			{message}
+			{room}
 			{reportErrors}
 			send={message.state === 'sent'
 				? (type, content) => sendFollowUp(message.id, plugin.msgtype, type, content)
