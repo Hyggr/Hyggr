@@ -1,6 +1,14 @@
 // A guest adds and removes items on the organiser's bring list after it's posted.
 import { expect } from '@playwright/test';
-import { acceptInvite, test, createEvent, inviteParticipant, register, unique } from './helpers.ts';
+import {
+	acceptInvite,
+	test,
+	createEvent,
+	inviteParticipant,
+	postBringList,
+	register,
+	unique
+} from './helpers.ts';
 
 test('participants can add and remove items on a posted bring list', async ({ page, newPage }) => {
 	await register(page, 'Olivia Organiser');
@@ -8,13 +16,7 @@ test('participants can add and remove items on a posted bring list', async ({ pa
 	await createEvent(page, { title });
 	const link = await inviteParticipant(page, title, 'Gus Guest');
 
-	await page.getByRole('button', { name: 'Add to the chat' }).click();
-	await page.getByRole('menuitem', { name: 'Bring list' }).click();
-	const sheet = page.getByRole('dialog', { name: 'Bring list' });
-	await sheet.getByRole('textbox', { name: 'Item 1' }).fill('Chips');
-	await sheet.getByRole('textbox', { name: 'Item 2' }).fill('Soda');
-	await sheet.getByRole('button', { name: 'Post list' }).click();
-	await expect(sheet).toBeHidden();
+	await postBringList(page, ['Chips', 'Soda']);
 
 	const list = page.getByRole('group', { name: 'Message from Olivia Organiser' });
 	await expect(list.getByText('0 of 2 taken')).toBeVisible();

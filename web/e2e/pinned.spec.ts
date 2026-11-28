@@ -1,6 +1,14 @@
 // The organiser pins a bring list; a guest uses it from the chat's Pinned tab.
 import { expect } from '@playwright/test';
-import { acceptInvite, test, createEvent, inviteParticipant, register, unique } from './helpers.ts';
+import {
+	acceptInvite,
+	test,
+	createEvent,
+	inviteParticipant,
+	postBringList,
+	register,
+	unique
+} from './helpers.ts';
 
 test('a pinned bring list works on the Pinned tab', async ({ page, newPage }) => {
 	await register(page, 'Olivia Organiser');
@@ -9,14 +17,7 @@ test('a pinned bring list works on the Pinned tab', async ({ page, newPage }) =>
 	const link = await inviteParticipant(page, title, 'Gus Guest');
 
 	// Post a bring list and pin it.
-	await page.getByRole('button', { name: 'Add to the chat' }).click();
-	await page.getByRole('menuitem', { name: 'Bring list' }).click();
-	const sheet = page.getByRole('dialog', { name: 'Bring list' });
-	await sheet.getByLabel('Title (optional)').fill('Snacks');
-	await sheet.getByRole('textbox', { name: 'Item 1' }).fill('Chips');
-	await sheet.getByRole('textbox', { name: 'Item 2' }).fill('Soda');
-	await sheet.getByRole('button', { name: 'Post list' }).click();
-	await expect(sheet).toBeHidden();
+	await postBringList(page, ['Chips', 'Soda'], 'Snacks');
 
 	const list = page.getByRole('group', { name: 'Message from Olivia Organiser' });
 	await expect(list.getByText('0 of 2 taken')).toBeVisible();

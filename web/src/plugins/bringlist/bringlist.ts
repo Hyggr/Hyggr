@@ -52,36 +52,35 @@ export type ItemRef = number | string;
 export interface Item {
 	text: string;
 	ref: ItemRef;
-	/** Added by you, not on the server yet (so it can't be claimed yet). */
-	sending: boolean;
 	/** Who added it; null for a posted item. */
 	addedBy: string | null;
+	/** Added by you. */
+	own: boolean;
+	/** Added by you, not on the server yet: its ref changes once it is, so it can't be claimed or removed yet. */
+	sending: boolean;
+	/** Who brings it, if anyone. */
+	claim?: Claim;
+	/** Whether you can claim it now. */
+	canClaim: boolean;
+	/** Whether you can remove it now. */
+	canRemove: boolean;
 }
 
-/** The list once the follow-ups are applied. */
+/** The list once the follow-ups are applied, as the viewer sees it. */
 export interface BringListState {
+	title: string;
 	items: Item[];
-	/** Who brings each item. */
-	claims: Map<ItemRef, Claim>;
+	/** How many items someone brings. */
+	taken: number;
+	/** No more items can be added. */
+	full: boolean;
 }
 
-/** Which item a claim or removal is about, as its content says it. */
-export const refContent = (ref: ItemRef) =>
-	typeof ref === 'number' ? { item: ref } : { add: ref };
-
-/**
- * Whether this user may remove the item from `items`: they posted the list or
- * added the item, nobody else is bringing it, and it isn't the last item.
- */
-export function canRemove(
-	items: Item[],
-	item: Item,
-	claim: Claim | undefined,
-	userId: string,
-	posterId: string
-): boolean {
-	if (items.length <= 1 || item.sending || (claim && claim.userId !== userId)) return false;
-	return userId === posterId || item.addedBy === userId;
+/** Who posted the list. */
+export interface Poster {
+	userId: string;
+	/** You did. */
+	own: boolean;
 }
 
 const isItem = (i: unknown): i is string =>
@@ -98,74 +97,106 @@ export function toBringList(content: Record<string, unknown> | undefined): Bring
 	return { title, items: items as string[] };
 }
 
-/** Whether `item` can be added: not empty, not too long, and not on the list yet. */
-export function canAdd(items: string[], item: string): boolean {
-	return isItem(item.trim()) && items.length < MAX_ITEMS && !items.some((i) => sameItem(i, item));
+/** Whether `text` can be added: not empty, not too long, and not on the list yet. */
+export function canAdd(items: { text: string }[], text: string): boolean {
+	return (
+		isItem(text.trim()) && items.length < MAX_ITEMS && !items.some((i) => sameItem(i.text, text))
+	);
 }
 
 /**
- * The items and who brings each, from the list's follow-ups (oldest first).
- * posterId is who posted the list.
+ * Whether someone may remove an item: they posted the list or added the item,
+ * nobody else is bringing it, and it isn't the last of `count` items.
  */
+function mayRemove(
+	count: number,
+	item: Item,
+	by: { poster: boolean; adder: boolean; claimer: boolean }
+): boolean {
+	if (count <= 1 || item.sending || (item.claim && !by.claimer)) return false;
+	return by.poster || by.adder;
+}
+
+/** The items and who brings each, from the list's follow-ups (oldest first). */
 export function bringListState(
 	list: BringList,
 	related: RelatedEvent[],
-	posterId: string
+	poster: Poster
 ): BringListState {
+	const fresh = { claim: undefined, canClaim: false, canRemove: false };
 	let items: Item[] = list.items.map((text, i) => ({
+		...fresh,
 		text,
 		ref: i,
-		sending: false,
-		addedBy: null
+		addedBy: null,
+		own: false,
+		sending: false
 	}));
-	const byItem = new Map<ItemRef, Claim>();
 	for (const ev of related) {
 		if (ev.type === ADD_TYPE) {
-			const item = ev.content.item;
-			const texts = items.map((i) => i.text);
-			if (typeof item !== 'string' || !canAdd(texts, item)) continue;
+			const text = ev.content.item;
+			if (typeof text !== 'string' || !canAdd(items, text)) continue;
 			items.push({
-				text: item.trim(),
+				...fresh,
+				text: text.trim(),
 				ref: ev.id,
-				sending: ev.state === 'sending',
-				addedBy: ev.senderId
+				addedBy: ev.senderId,
+				own: ev.own,
+				sending: ev.state === 'sending'
 			});
 			continue;
 		}
-		if (ev.type === REMOVE_TYPE) {
-			const ref = refOf(ev.content);
-			const item = items.find((i) => i.ref === ref);
-			if (!item || !canRemove(items, item, byItem.get(item.ref), ev.senderId, posterId)) continue;
-			items = items.filter((i) => i !== item);
-			byItem.delete(item.ref);
-			continue;
-		}
-		if (ev.type !== CLAIM_TYPE) continue;
+		if (ev.type !== CLAIM_TYPE && ev.type !== REMOVE_TYPE) continue;
+		// Only items on the list by then.
 		const ref = refOf(ev.content);
-		// Only items on the list by then, and not your add still on its way.
-		if (ref === null || !items.some((i) => i.ref === ref && !i.sending)) continue;
-		const current = byItem.get(ref);
-		if (ev.content.claimed === false) {
-			if (current?.userId === ev.senderId) byItem.delete(ref);
-		} else if (!current) {
-			byItem.set(ref, {
+		const item = items.find((i) => i.ref === ref);
+		if (!item) continue;
+		if (ev.type === REMOVE_TYPE) {
+			const by = {
+				poster: ev.senderId === poster.userId,
+				adder: ev.senderId === item.addedBy,
+				claimer: ev.senderId === item.claim?.userId
+			};
+			if (mayRemove(items.length, item, by)) items = items.filter((i) => i !== item);
+		} else if (ev.content.claimed === false) {
+			if (item.claim?.userId === ev.senderId) item.claim = undefined;
+		} else if (!item.claim && !item.sending) {
+			item.claim = {
 				userId: ev.senderId,
 				name: ev.senderName,
 				own: ev.own,
 				sending: ev.state === 'sending'
-			});
+			};
 		}
 	}
-	return { items, claims: byItem };
+	for (const item of items) {
+		item.canClaim = !item.claim && !item.sending;
+		const by = { poster: poster.own, adder: item.own, claimer: !!item.claim?.own };
+		item.canRemove = mayRemove(items.length, item, by);
+	}
+	return {
+		title: list.title,
+		items,
+		taken: items.filter((i) => i.claim).length,
+		full: items.length >= MAX_ITEMS
+	};
 }
 
-/** The item a claim's or removal's content names, or null if it names none. */
+/** Which item a claim's or removal's content names, or null if it names none. */
 function refOf(content: Record<string, unknown>): ItemRef | null {
 	const { item, add } = content;
 	if (typeof add === 'string' && add) return add;
 	if (typeof item === 'number' && Number.isInteger(item) && item >= 0) return item;
 	return null;
 }
+
+const refContent = (ref: ItemRef) => (typeof ref === 'number' ? { item: ref } : { add: ref });
+
+/** The content of a claim of this item, or of taking it back. */
+export const claimContent = (ref: ItemRef, claimed: boolean) => ({ ...refContent(ref), claimed });
+
+/** The content of removing this item. */
+export const removeContent = refContent;
 
 /** Posts a bring-list in the chat. */
 export async function postBringList(roomId: string, title: string, items: string[]): Promise<void> {
