@@ -133,6 +133,11 @@ export interface EventRoom {
 	guests: Participant[];
 	/** The organiser who created the event: always a participant, though never on the list. */
 	organizer: Participant | null;
+	/**
+	 * Everyone taking part: the organiser, the names on the list, then anyone
+	 * else who has answered, each once.
+	 */
+	participants: Participant[];
 }
 
 /**
@@ -163,7 +168,8 @@ export function openEventRoom(
 		myUserId: '',
 		inviteLink: null,
 		guests: [],
-		organizer: null
+		organizer: null,
+		participants: []
 	});
 
 	let client: MatrixClient;
@@ -197,6 +203,7 @@ export function openEventRoom(
 				// Keep names added on this page while the list was loading.
 				const added = state.guests.filter((g) => !res.guests.some((r) => r.userId === g.userId));
 				state.guests = [...res.guests, ...added];
+				state.participants = participants(state);
 			})
 			.catch(() => {
 				// The server couldn't be reached: only people who answered are shown.
@@ -236,6 +243,7 @@ export function openEventRoom(
 			: null;
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
+		state.participants = participants(state);
 		if (membership !== 'join') return;
 		if (!serverRequested) fetchFromServer();
 		polls.watch(room);
@@ -409,6 +417,17 @@ function toIds(ids: unknown): string[] {
 	return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
 }
 
+function participants(room: EventRoom): Participant[] {
+	const byId = new Map<string, Participant>();
+	for (const p of [
+		...(room.organizer ? [room.organizer] : []),
+		...room.guests,
+		...room.rsvps.map(({ userId, name }) => ({ userId, name }))
+	])
+		if (!byId.has(p.userId)) byId.set(p.userId, p);
+	return [...byId.values()];
+}
+
 function rsvps(room: Room, details: EventDetails): Rsvp[] {
 	const out: Rsvp[] = [];
 	for (const ev of room.currentState.getStateEvents(HYGGR_RSVP)) {
@@ -523,6 +542,7 @@ export async function createGuest(room: EventRoom, roomId: string, name: string)
 	if (!token) throw new Error('Sign in to add participants.');
 	const added = await api.addGuest(roomId, trimmed, token);
 	room.guests = [...room.guests, added];
+	room.participants = participants(room);
 }
 
 // Synapse only serves media to signed-in users, which an <img> can't be, so

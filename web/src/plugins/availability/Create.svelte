@@ -10,10 +10,11 @@
 		datesBetween,
 		DEFAULT_TITLE,
 		formatDay,
+		localDate,
 		MAX_DAYS,
-		postAvailability,
-		toDateString
+		postAvailability
 	} from './availability.ts';
+	import { toDateField } from '../../lib/format.ts';
 
 	/**
 	 * The sheet for asking when people are free: whole days, or times on some
@@ -28,8 +29,9 @@
 	let from = $state('');
 	let to = $state('');
 	let skipped = $state<string[]>([]);
-	let fromTime = $state('17:00');
-	let toTime = $state('22:00');
+	// The rest are set by open(), each time the sheet opens.
+	let fromTime = $state('');
+	let toTime = $state('');
 	let error = $state('');
 	let sending = $state(false);
 
@@ -44,8 +46,8 @@
 		inAWeek.setDate(today.getDate() + 6);
 		title = '';
 		kind = 'days';
-		from = toDateString(today);
-		to = toDateString(inAWeek);
+		from = toDateField(today);
+		to = toDateField(inAWeek);
 		skipped = [];
 		fromTime = '17:00';
 		toTime = '22:00';
@@ -62,15 +64,16 @@
 		if (e.target === sheet) close();
 	}
 
+	/** A new first or last day: start again with every day in between. */
+	function onRangeInput() {
+		error = '';
+		skipped = [];
+	}
+
 	function toggle(date: string) {
 		skipped = skipped.includes(date) ? skipped.filter((d) => d !== date) : [...skipped, date];
 		error = '';
 	}
-
-	const localDay = (date: string) => {
-		const [y, m, d] = date.split('-').map(Number);
-		return new Date(y, m - 1, d);
-	};
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -150,14 +153,14 @@
 					label="First day"
 					type="date"
 					bind:value={from}
-					oninput={() => ((error = ''), (skipped = []))}
+					oninput={onRangeInput}
 					class="min-w-36 flex-1"
 				/>
 				<InputField
 					label="Last day"
 					type="date"
 					bind:value={to}
-					oninput={() => ((error = ''), (skipped = []))}
+					oninput={onRangeInput}
 					class="min-w-36 flex-1"
 				/>
 			</div>
@@ -178,7 +181,7 @@
 										? 'border-accent-primary bg-accent-primary text-on-accent'
 										: 'border-default bg-surface text-secondary line-through')}
 							>
-								{formatDay(localDay(date))}
+								{formatDay(localDate(date))}
 							</button>
 						{/each}
 					</div>

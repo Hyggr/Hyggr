@@ -10,7 +10,12 @@
 
 import type Plus from '@iconify-svelte/akar-icons/plus';
 import type { Component } from 'svelte';
-import type { ChatMessage, EventRoom, ReportErrors } from '../lib/eventRoom.svelte.ts';
+import type {
+	ChatMessage,
+	DetailsChanges,
+	EventRoom,
+	ReportErrors
+} from '../lib/eventRoom.svelte.ts';
 
 /** What the + menu gives a plugin's sheet for creating its message. */
 export interface CreateProps {
@@ -23,11 +28,19 @@ export interface CreateProps {
 export type CreateSheet = Component<CreateProps, { open: () => void }>;
 
 /** What the chat gives a plugin's message. */
+/** What a plugin's message may read about its event. */
+export type PluginEvent = Readonly<Pick<EventRoom, 'details' | 'participants' | 'myUserId'>>;
+
 export interface MessageProps {
 	roomId: string;
 	message: ChatMessage;
-	/** The event: its details, who's in it, and whether you may change it. */
-	room: EventRoom;
+	/** The event: its details and who takes part. */
+	event: PluginEvent;
+	/**
+	 * Changes the event's details, e.g. its date. Only given to people who may
+	 * change them. Errors are shown on the event page, and the promise then rejects.
+	 */
+	setDetails?: (changes: DetailsChanges) => Promise<void>;
 	reportErrors: ReportErrors;
 	/**
 	 * Sends a follow-up to this message. Its type must be the plugin's msgtype

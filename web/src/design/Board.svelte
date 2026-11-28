@@ -250,6 +250,12 @@
 		guests: [
 			{ name: 'Anna', userId: '@anna:localhost' },
 			{ name: 'Cleo', userId: '@cleo-1a2b:localhost' }
+		],
+		participants: [
+			{ name: 'Anna', userId: '@anna:localhost' },
+			{ name: 'Cleo', userId: '@cleo-1a2b:localhost' },
+			{ name: 'You', userId: '@you:localhost' },
+			{ name: 'Bo', userId: '@bo:localhost' }
 		]
 	};
 

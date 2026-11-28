@@ -47,9 +47,8 @@
 	const PAGE = 7;
 	let page = $state(0);
 	const pages = $derived(Math.ceil(dayCount(av) / PAGE));
-	const days = $derived(
-		Array.from({ length: dayCount(av) }, (_, d) => d).slice(page * PAGE, page * PAGE + PAGE)
-	);
+	const allDays = $derived(Array.from({ length: dayCount(av) }, (_, d) => d));
+	const days = $derived(allDays.slice(page * PAGE, page * PAGE + PAGE));
 	const rows = $derived(Array.from({ length: slotsPerDay(av) }, (_, s) => s));
 
 	const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
@@ -66,20 +65,23 @@
 		'bg-going/80',
 		'bg-going'
 	];
-	function heat(id: string): string {
+	/** Which step of HEAT a slot gets. */
+	function heatLevel(id: string): number {
 		const n = count(id);
-		if (!n || !answered) return HEAT[0];
-		return HEAT[Math.max(1, Math.round((n / answered) * (HEAT.length - 1)))];
+		if (!n || !answered) return 0;
+		return Math.max(1, Math.round((n / answered) * (HEAT.length - 1)));
 	}
 
 	/** The darker heat steps, which need light text (dark text in the dark theme). */
-	const dark = (id: string) => HEAT.indexOf(heat(id)) >= HEAT.length - 2;
+	const dark = (id: string) => heatLevel(id) >= HEAT.length - 2;
 
 	function cellClass(id: string): string {
 		if (mode === 'edit') {
 			return selected?.has(id) ? 'bg-accent-primary' : 'bg-subtle';
 		}
-		return heat(id) + (focused === id ? ' outline-2 outline-primary -outline-offset-2' : '');
+		return (
+			HEAT[heatLevel(id)] + (focused === id ? ' outline-2 outline-primary -outline-offset-2' : '')
+		);
 	}
 
 	function label(day: number, slot: number): string {
@@ -92,7 +94,12 @@
 	let painting = false;
 	let paintValue = true;
 	/** The slot painted last, as [day, slot]. */
-	let last: number[] = [];
+	let last: [number, number] | null = null;
+
+	function mark(id: string, on: boolean) {
+		if (on) selected?.add(id);
+		else selected?.delete(id);
+	}
 
 	/**
 	 * Paints the slot and those on a line back to the one painted last: a fast
@@ -100,13 +107,12 @@
 	 */
 	function paint(id: string) {
 		const [d, s] = id.split(':').map(Number);
-		const [ld, ls] = last.length ? last : [d, s];
+		const [ld, ls] = last ?? [d, s];
 		const steps = Math.max(Math.abs(d - ld), Math.abs(s - ls));
 		for (let i = 0; i <= steps; i++) {
 			const t = steps ? i / steps : 1;
 			const between = slotId(Math.round(ld + (d - ld) * t), Math.round(ls + (s - ls) * t));
-			if (paintValue) selected?.add(between);
-			else selected?.delete(between);
+			mark(between, paintValue);
 		}
 		last = [d, s];
 	}
@@ -125,7 +131,7 @@
 		e.preventDefault();
 		painting = true;
 		paintValue = !selected.has(id);
-		last = [];
+		last = null;
 		paint(id);
 		// Keeps the move events coming here while the finger drags over other slots.
 		(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -146,8 +152,7 @@
 		if (mode === 'heat') {
 			focused = focused === id ? null : id;
 		} else if ((av.kind === 'days' || e.detail === 0) && selected) {
-			if (selected.has(id)) selected.delete(id);
-			else selected.add(id);
+			mark(id, !selected.has(id));
 		}
 	}
 
@@ -155,16 +160,18 @@
 		if (!selected) return;
 		const ids = rows.map((s) => slotId(day, s));
 		const all = ids.every((id) => selected.has(id));
-		for (const id of ids) {
-			if (all) selected.delete(id);
-			else selected.add(id);
-		}
+		for (const id of ids) mark(id, !all);
 	}
 </script>
 
+{#snippet dayName(date: Date)}
+	<span>{weekday.format(date)}</span>
+	<span class="text-label-sm text-primary">{dayOfMonth.format(date)}</span>
+{/snippet}
+
 {#if av.kind === 'days'}
 	<ul class="flex flex-col gap-1">
-		{#each Array.from({ length: dayCount(av) }, (_, d) => d) as d (d)}
+		{#each allDays as d (d)}
 			{@const id = slotId(d, 0)}
 			{@const on = mode === 'edit' && !!selected?.has(id)}
 			<li>
@@ -235,13 +242,11 @@
 						aria-label="Mark all of {formatDay(date)}"
 						class="flex flex-col items-center rounded-md py-1 text-caption text-secondary hover:bg-subtle"
 					>
-						<span>{weekday.format(date)}</span>
-						<span class="text-label-sm text-primary">{dayOfMonth.format(date)}</span>
+						{@render dayName(date)}
 					</button>
 				{:else}
 					<span class="flex flex-col items-center py-1 text-caption text-secondary">
-						<span>{weekday.format(date)}</span>
-						<span class="text-label-sm text-primary">{dayOfMonth.format(date)}</span>
+						{@render dayName(date)}
 					</span>
 				{/if}
 			{/each}

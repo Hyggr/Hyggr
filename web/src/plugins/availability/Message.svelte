@@ -4,7 +4,7 @@
 	import ErrorMessage from '../../components/errorMessage.svelte';
 	import InputField from '../../components/inputField.svelte';
 	import Title from '../../components/title.svelte';
-	import { updateDetails } from '../../lib/eventRoom.svelte.ts';
+	import { toTimeField } from '../../lib/format.ts';
 	import type { MessageProps } from '../types.ts';
 	import Grid from './Grid.svelte';
 	import {
@@ -13,8 +13,10 @@
 		answers,
 		formatSlots,
 		rangeDate,
+		slotStart,
 		summarize,
 		toAvailability,
+		type Availability,
 		type Range
 	} from './availability.ts';
 
@@ -23,29 +25,23 @@
 	 * heat map of everyone's answers, and who hasn't answered. You mark your
 	 * own times in place. An organiser can make a best time the event's date.
 	 */
-	let { roomId, message, room, reportErrors, send }: MessageProps = $props();
+	let { message, event, setDetails, send }: MessageProps = $props();
 
-	const av = $derived(toAvailability(message.custom?.content));
+	// The chat hands over a new copy of the content on every sync. Comparing it
+	// as text keeps `av` the same object until it really changes, so the grid
+	// isn't worked out again each time.
+	const avText = $derived(JSON.stringify(toAvailability(message.custom?.content)));
+	const av = $derived(JSON.parse(avText) as Availability | null);
 	const all = $derived(av ? answers(av, message.custom?.related ?? []) : []);
 	const summary = $derived(av && summarize(av, all));
 	const mine = $derived(all.find((a) => a.own));
 
-	// The event's participants who haven't answered: the organiser, the names
-	// on the list, and anyone who has RSVP'd.
-	const waiting = $derived.by(() => {
-		const people = new Map<string, string>();
-		for (const p of [
-			...(room.organizer ? [room.organizer] : []),
-			...room.guests,
-			...room.rsvps.map((r) => ({ userId: r.userId, name: r.name }))
-		])
-			people.set(p.userId, p.name);
-		for (const a of all) people.delete(a.userId);
-		return [...people.entries()].map(([userId, name]) => ({
-			userId,
-			name: userId === room.myUserId ? 'you' : name
-		}));
-	});
+	// The event's participants who haven't answered.
+	const waiting = $derived(
+		event.participants
+			.filter((p) => !all.some((a) => a.userId === p.userId))
+			.map((p) => (p.userId === event.myUserId ? 'you' : p.name))
+	);
 
 	const SHOWN_RANGES = 3;
 	let allRanges = $state(false);
@@ -55,9 +51,16 @@
 		const n = all.length;
 		const answered = `${n} ${n === 1 ? 'has' : 'have'} answered`;
 		if (!waiting.length) return answered;
-		const shown = waiting.slice(0, SHOWN_WAITING).map((p) => p.name);
+		const shown = waiting.slice(0, SHOWN_WAITING);
 		const more = waiting.length - shown.length;
 		return `${answered} · Waiting for ${shown.join(', ')}${more ? ` and ${more} more` : ''}`;
+	});
+
+	const heading = $derived.by(() => {
+		if (!summary) return '';
+		if (summary.best < summary.answered)
+			return `Most people (${summary.best} of ${summary.answered}) can make`;
+		return summary.answered === 1 ? 'Best time so far' : `Everyone (${summary.answered}) can make`;
 	});
 
 	const names = (people: { name: string; own: boolean }[]) =>
@@ -108,10 +111,8 @@
 
 	/** The event's current time of day ("19:00"), to suggest for a whole day. */
 	function currentTime(): string {
-		const d = room.details?.date ? new Date(room.details.date) : null;
-		if (!d || Number.isNaN(d.getTime())) return '';
-		const pad = (n: number) => String(n).padStart(2, '0');
-		return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+		const d = new Date(event.details?.date ?? '');
+		return Number.isNaN(d.getTime()) ? '' : toTimeField(d);
 	}
 
 	function startUsing(range: Range) {
@@ -123,28 +124,30 @@
 	async function useRange(e: SubmitEvent) {
 		e.preventDefault();
 		const range = summary?.bestRanges.find((r) => rangeKey(r) === using);
-		if (!av || !range || settingDate) return;
+		if (!av || !range || !setDetails || settingDate) return;
 		const when = rangeDate(av, range, time);
 		if (!when) {
 			useError = 'Pick a time.';
 			return;
 		}
 		settingDate = true;
-		await reportErrors(async () => {
-			await updateDetails(roomId, when);
+		try {
+			await setDetails(when);
 			using = null;
-		});
-		settingDate = false;
+		} catch {
+			// Shown on the event page.
+		} finally {
+			settingDate = false;
+		}
 	}
 
 	/** Whether the event's date is already this range's start. */
 	function isEventDate(range: Range): boolean {
-		if (!av || !room.details?.date) return false;
-		const set = new Date(room.details.date);
-		const start = rangeDate(av, range, '00:00');
-		if (!start) return false;
-		if (av.kind === 'times') return set.getTime() === new Date(start.date).getTime();
-		return set.toDateString() === new Date(start.date).toDateString();
+		if (!av || !event.details?.date) return false;
+		const set = new Date(event.details.date);
+		const start = slotStart(av, range.day, range.from);
+		if (av.kind === 'times') return set.getTime() === start.getTime();
+		return set.toDateString() === start.toDateString();
 	}
 </script>
 
@@ -185,11 +188,7 @@
 				{:else}
 					<div class="flex flex-col gap-2">
 						<h3 class={'text-label ' + (summary.best === summary.answered ? 'text-going' : '')}>
-							{summary.best === summary.answered
-								? summary.answered === 1
-									? 'Best time so far'
-									: `Everyone (${summary.answered}) can make`
-								: `Most people (${summary.best} of ${summary.answered}) can make`}
+							{heading}
 						</h3>
 						<ul class="flex flex-col divide-y divide-default">
 							{#each summary.bestRanges.slice(0, allRanges ? undefined : SHOWN_RANGES) as range (rangeKey(range))}
@@ -200,7 +199,7 @@
 										</span>
 										{#if isEventDate(range)}
 											<span class="shrink-0 text-body-sm text-going">The event's date</span>
-										{:else if room.canEdit && send && using !== rangeKey(range)}
+										{:else if setDetails && using !== rangeKey(range)}
 											<Button
 												variant="link"
 												name="Use this time"

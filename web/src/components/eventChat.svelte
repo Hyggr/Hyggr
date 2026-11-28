@@ -4,6 +4,7 @@
 		loadOlder,
 		resendMessage,
 		setPinned,
+		updateDetails,
 		type ChatMessage as Message,
 		type EventRoom,
 		type ReportErrors
@@ -32,17 +33,15 @@
 	// after it arrived while it was open (see MessageProps.live).
 	const openedAt = $derived.by(() => (void roomId, Date.now()));
 
-	/** Sends a plugin's follow-up, showing an error on the page if it fails. */
-	async function sendFollowUp(
-		parentId: string,
-		msgtype: string,
-		type: string,
-		content: Record<string, unknown>
-	) {
+	/**
+	 * Runs a plugin's action, showing an error on the page if it fails and
+	 * then rejecting, so the plugin knows too.
+	 */
+	async function reported(action: () => Promise<void>) {
 		let failed: unknown = null;
 		await reportErrors(async () => {
 			try {
-				await sendRelated(roomId, parentId, msgtype, type, content);
+				await action();
 			} catch (err) {
 				failed = err;
 				throw err;
@@ -212,10 +211,14 @@
 		<plugin.Message
 			{roomId}
 			{message}
-			{room}
+			event={room}
+			setDetails={room.canEdit
+				? (changes) => reported(() => updateDetails(roomId, changes))
+				: undefined}
 			{reportErrors}
 			send={message.state === 'sent'
-				? (type, content) => sendFollowUp(message.id, plugin.msgtype, type, content)
+				? (type, content) =>
+						reported(() => sendRelated(roomId, message.id, plugin.msgtype, type, content))
 				: undefined}
 			{live}
 		/>

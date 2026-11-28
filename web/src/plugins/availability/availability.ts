@@ -15,6 +15,7 @@
 // An empty list means none work for them, which is still an answer.
 
 import type { RelatedEvent } from '../../lib/relations.ts';
+import { toDateField } from '../../lib/format.ts';
 import { getClient } from '../../lib/matrix.svelte.ts';
 
 export const AVAILABILITY_MSGTYPE = 'hyggr.availability';
@@ -23,8 +24,8 @@ export const ANSWER_TYPE = 'hyggr.availability.answer';
 
 export const MAX_DAYS = 14;
 /** How far apart the first and last day offered may be. */
-export const MAX_RANGE_DAYS = 31;
-export const MAX_SLOTS_PER_DAY = 24;
+const MAX_RANGE_DAYS = 31;
+const MAX_SLOTS_PER_DAY = 24;
 const SLOT_LENGTHS = [30, 60];
 export const DEFAULT_TITLE = 'When are you free?';
 
@@ -41,7 +42,7 @@ export const dayCount = (av: Availability) =>
 export const slotsPerDay = (av: Availability) => (av.kind === 'days' ? 1 : av.slotsPerDay);
 
 /** All slot ids, day by day. */
-export function allSlots(av: Availability): string[] {
+function allSlots(av: Availability): string[] {
 	const out: string[] = [];
 	for (let d = 0; d < dayCount(av); d++)
 		for (let s = 0; s < slotsPerDay(av); s++) out.push(slotId(d, s));
@@ -49,7 +50,7 @@ export function allSlots(av: Availability): string[] {
 }
 
 /** "2026-12-05" as midnight that day in your timezone. */
-function localDate(date: string): Date {
+export function localDate(date: string): Date {
 	const [y, m, d] = date.split('-').map(Number);
 	return new Date(y, m - 1, d);
 }
@@ -62,7 +63,7 @@ export function slotStart(av: Availability, day: number, slot: number): Date {
 
 // Read back to catch dates that don't exist, e.g. "2026-02-31", which Date rolls over.
 const isDate = (d: unknown): d is string =>
-	typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && toDateString(localDate(d)) === d;
+	typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && toDateField(localDate(d)) === d;
 
 const isTime = (t: unknown): t is string => typeof t === 'string' && !Number.isNaN(Date.parse(t));
 
@@ -94,12 +95,6 @@ export function toAvailability(content: Record<string, unknown> | undefined): Av
 	return null;
 }
 
-/** "2026-12-05" for a Date, in your timezone. */
-export function toDateString(d: Date): string {
-	const pad = (n: number) => String(n).padStart(2, '0');
-	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 /** Every date from `from` to `to` ("2026-12-05"), or an error message. */
 export function datesBetween(from: string, to: string): string[] | string {
 	if (!isDate(from) || !isDate(to)) return 'Pick the first and the last day.';
@@ -110,13 +105,23 @@ export function datesBetween(from: string, to: string): string[] | string {
 	for (const d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
 		if (out.length === MAX_RANGE_DAYS)
 			return `Pick days within ${MAX_RANGE_DAYS} days of each other.`;
-		out.push(toDateString(d));
+		out.push(toDateField(d));
 	}
 	return out;
 }
 
-/** The slot length for a window of this many minutes: half hours unless that's too many. */
-export const slotLengthFor = (minutes: number) => (minutes <= 8 * 60 ? 30 : 60);
+/** "19:00" as minutes after midnight, or null if it isn't a time. */
+function parseClock(time: string): number | null {
+	const [h, m] = time.split(':').map(Number);
+	return Number.isInteger(h) && Number.isInteger(m) ? h * 60 + m : null;
+}
+
+/** The same day as `date` at that many minutes after midnight, in your timezone. */
+function atClock(date: Date, minutes: number): Date {
+	const d = new Date(date);
+	d.setHours(0, minutes);
+	return d;
+}
 
 /**
  * What to post, from the dates picked and, for times, the daily window
@@ -136,22 +141,19 @@ export function buildAvailability(input: {
 	if (dates.length > MAX_DAYS) return `Pick at most ${MAX_DAYS} days.`;
 	if (input.kind === 'days') return { kind: 'days', title, dates };
 
-	const [sh, sm] = input.fromTime.split(':').map(Number);
-	const [eh, em] = input.toTime.split(':').map(Number);
-	if ([sh, sm, eh, em].some((n) => !Number.isInteger(n))) return 'Pick a start and an end time.';
-	const minutes = eh * 60 + em - (sh * 60 + sm);
+	const start = parseClock(input.fromTime);
+	const end = parseClock(input.toTime);
+	if (start === null || end === null) return 'Pick a start and an end time.';
+	const minutes = end - start;
 	if (minutes <= 0) return 'The end time must be after the start time.';
-	const slotMinutes = slotLengthFor(minutes);
+	// Half hours, unless that makes too many slots.
+	const slotMinutes = minutes <= 8 * 60 ? 30 : 60;
 	if (minutes % slotMinutes) {
 		return slotMinutes === 30
 			? 'Use times on the hour or half hour.'
 			: 'For more than 8 hours, use whole hours between the times.';
 	}
-	const starts = dates.map((date) => {
-		const d = localDate(date);
-		d.setHours(sh, sm);
-		return d.toISOString();
-	});
+	const starts = dates.map((date) => atClock(localDate(date), start).toISOString());
 	return { kind: 'times', title, starts, slotMinutes, slotsPerDay: minutes / slotMinutes };
 }
 
@@ -209,7 +211,7 @@ export interface Range {
 	people: Answer[];
 }
 
-export interface Summary {
+interface Summary {
 	/** How many have answered. */
 	answered: number;
 	/** Who can make each slot. */
@@ -233,8 +235,7 @@ export function summarize(av: Availability, all: Answer[]): Summary {
 			for (let s = 0; s < slotsPerDay(av); s++) {
 				const people = free.get(slotId(d, s)) ?? [];
 				const isBest = people.length === best;
-				const same = current && isBest && samePeople(current.people, people);
-				if (same && current) current.to = s + 1;
+				if (current && isBest && samePeople(current.people, people)) current.to = s + 1;
 				else {
 					current = isBest ? { day: d, from: s, to: s + 1, people } : null;
 					if (current) bestRanges.push(current);
@@ -255,7 +256,7 @@ const samePeople = (a: Answer[], b: Answer[]) =>
 export function rangeDate(
 	av: Availability,
 	range: Range,
-	time = ''
+	time: string
 ): { date: string; endDate: string | null } | null {
 	if (av.kind === 'times') {
 		return {
@@ -263,11 +264,9 @@ export function rangeDate(
 			endDate: slotStart(av, range.day, range.to).toISOString()
 		};
 	}
-	const [h, m] = time.split(':').map(Number);
-	if (!Number.isInteger(h) || !Number.isInteger(m)) return null;
-	const d = slotStart(av, range.day, 0);
-	d.setHours(h, m);
-	return { date: d.toISOString(), endDate: null };
+	const minutes = parseClock(time);
+	if (minutes === null) return null;
+	return { date: atClock(slotStart(av, range.day, 0), minutes).toISOString(), endDate: null };
 }
 
 export const answerContent = (slots: Iterable<string>) => ({ slots: [...slots].sort() });

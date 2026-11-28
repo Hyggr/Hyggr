@@ -27,9 +27,7 @@
 	// The participants who haven't answered: the organiser first, then the names
 	// on the list. Someone who has answered is already in room.rsvps.
 	const unanswered = $derived(
-		[...(room.organizer ? [room.organizer] : []), ...room.guests].filter(
-			(p) => !room.rsvps.some((r) => r.userId === p.userId)
-		)
+		room.participants.filter((p) => !room.rsvps.some((r) => r.userId === p.userId))
 	);
 
 	const counts = $derived(
