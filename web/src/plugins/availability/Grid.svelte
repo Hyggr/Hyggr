@@ -72,6 +72,9 @@
 		return HEAT[Math.max(1, Math.round((n / answered) * (HEAT.length - 1)))];
 	}
 
+	/** The darker heat steps, which need light text (dark text in the dark theme). */
+	const dark = (id: string) => HEAT.indexOf(heat(id)) >= HEAT.length - 2;
+
 	function cellClass(id: string): string {
 		if (mode === 'edit') {
 			return selected?.has(id) ? 'bg-accent-primary' : 'bg-subtle';
@@ -108,11 +111,15 @@
 		last = [d, s];
 	}
 
-	const slotAt = (x: number, y: number) =>
-		document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-slot]')?.dataset.slot;
+	/** The slot under the pointer, if it's one of this grid's (not another message's). */
+	function slotAt(grid: HTMLElement, x: number, y: number) {
+		const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-slot]');
+		return el && grid.contains(el) ? el.dataset.slot : undefined;
+	}
 
 	function onPointerDown(e: PointerEvent) {
-		if (mode !== 'edit' || !selected) return;
+		// Only the main button or the first finger paints, not a right-click or a second finger.
+		if (mode !== 'edit' || !selected || e.button !== 0 || !e.isPrimary) return;
 		const id = (e.target as HTMLElement).closest<HTMLElement>('[data-slot]')?.dataset.slot;
 		if (!id) return;
 		e.preventDefault();
@@ -126,17 +133,19 @@
 
 	function onPointerMove(e: PointerEvent) {
 		if (!painting) return;
-		const id = slotAt(e.clientX, e.clientY);
+		const id = slotAt(e.currentTarget as HTMLElement, e.clientX, e.clientY);
 		if (id) paint(id);
 	}
 
 	const stopPainting = () => (painting = false);
 
-	// A click with detail 0 comes from the keyboard; pointers already painted on pointerdown.
+	// In the grid, a click with detail 0 comes from the keyboard; pointers
+	// already painted on pointerdown. Whole days are only tapped, not painted,
+	// so the list scrolls like the rest of the chat.
 	function onSlotClick(e: MouseEvent, id: string) {
 		if (mode === 'heat') {
 			focused = focused === id ? null : id;
-		} else if (e.detail === 0 && selected) {
+		} else if ((av.kind === 'days' || e.detail === 0) && selected) {
 			if (selected.has(id)) selected.delete(id);
 			else selected.add(id);
 		}
@@ -154,13 +163,7 @@
 </script>
 
 {#if av.kind === 'days'}
-	<ul
-		class={'flex flex-col gap-1' + (mode === 'edit' ? ' touch-none select-none' : '')}
-		onpointerdown={onPointerDown}
-		onpointermove={onPointerMove}
-		onpointerup={stopPainting}
-		onpointercancel={stopPainting}
-	>
+	<ul class="flex flex-col gap-1">
 		{#each Array.from({ length: dayCount(av) }, (_, d) => d) as d (d)}
 			{@const id = slotId(d, 0)}
 			{@const on = mode === 'edit' && !!selected?.has(id)}
@@ -173,7 +176,7 @@
 					onclick={(e) => onSlotClick(e, id)}
 					class={'flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left ' +
 						cellClass(id) +
-						(on ? ' text-on-accent' : '')}
+						(on || (mode === 'heat' && dark(id)) ? ' text-on-accent' : '')}
 				>
 					<span class="text-label-sm">{formatDay(slotStart(av, d, 0))}</span>
 					{#if mode === 'heat'}
@@ -213,7 +216,7 @@
 			</div>
 		{/if}
 		<div
-			class={'grid gap-0.5' + (mode === 'edit' ? ' touch-none select-none' : '')}
+			class={'grid gap-0.5' + (mode === 'edit' ? ' select-none' : '')}
 			style="grid-template-columns: auto repeat({days.length}, minmax(0, 1fr))"
 			role="group"
 			aria-label={mode === 'edit' ? 'Times you can make' : 'Who is free when'}
@@ -254,7 +257,7 @@
 						aria-pressed={mode === 'edit' ? !!selected?.has(id) : focused === id}
 						aria-label={label(d, s)}
 						onclick={(e) => onSlotClick(e, id)}
-						class={'h-7 rounded-sm ' + cellClass(id)}
+						class={'h-7 rounded-sm ' + cellClass(id) + (mode === 'edit' ? ' touch-none' : '')}
 					></button>
 				{/each}
 			{/each}

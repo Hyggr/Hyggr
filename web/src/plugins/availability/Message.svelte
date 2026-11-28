@@ -48,6 +48,7 @@
 	});
 
 	const SHOWN_RANGES = 3;
+	let allRanges = $state(false);
 	const SHOWN_WAITING = 4;
 
 	const footer = $derived.by(() => {
@@ -191,7 +192,7 @@
 								: `Most people (${summary.best} of ${summary.answered}) can make`}
 						</h3>
 						<ul class="flex flex-col divide-y divide-default">
-							{#each summary.bestRanges.slice(0, SHOWN_RANGES) as range (rangeKey(range))}
+							{#each summary.bestRanges.slice(0, allRanges ? undefined : SHOWN_RANGES) as range (rangeKey(range))}
 								<li class="flex flex-col gap-1 py-2">
 									<div class="flex items-center gap-2">
 										<span class="min-w-0 flex-1 text-label-sm">
@@ -238,10 +239,14 @@
 							{/each}
 						</ul>
 						{#if summary.bestRanges.length > SHOWN_RANGES}
-							<span class="text-body-sm text-secondary">
-								and {summary.bestRanges.length - SHOWN_RANGES} more, in the
-								{av.kind === 'days' ? 'list' : 'grid'} below
-							</span>
+							<Button
+								variant="link"
+								name={allRanges
+									? 'Show fewer'
+									: `Show ${summary.bestRanges.length - SHOWN_RANGES} more`}
+								onClick={() => (allRanges = !allRanges)}
+								class="self-start"
+							/>
 						{/if}
 					</div>
 				{/if}

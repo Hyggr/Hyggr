@@ -60,8 +60,9 @@ export function slotStart(av: Availability, day: number, slot: number): Date {
 	return new Date(new Date(av.starts[day]).getTime() + slot * av.slotMinutes * 60_000);
 }
 
+// Read back to catch dates that don't exist, e.g. "2026-02-31", which Date rolls over.
 const isDate = (d: unknown): d is string =>
-	typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(localDate(d).getTime());
+	typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && toDateString(localDate(d)) === d;
 
 const isTime = (t: unknown): t is string => typeof t === 'string' && !Number.isNaN(Date.parse(t));
 
@@ -174,8 +175,6 @@ export interface Answer {
 	userId: string;
 	name: string;
 	own: boolean;
-	/** Your own answer, not on the server yet. */
-	sending: boolean;
 	slots: Set<string>;
 }
 
@@ -194,7 +193,6 @@ export function answers(av: Availability, related: RelatedEvent[]): Answer[] {
 			userId: ev.senderId,
 			name: ev.senderName,
 			own: ev.own,
-			sending: ev.state === 'sending',
 			slots
 		});
 	}

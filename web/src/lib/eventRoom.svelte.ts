@@ -559,6 +559,20 @@ export type DetailsChanges = Partial<
 >;
 
 /**
+ * The end time once the start moves without a new end: moved along with it,
+ * so the event lasts as long as before. Null when the start is cleared or
+ * there was no start to measure from.
+ */
+function movedEnd(current: EventDetails, changes: DetailsChanges): string | null {
+	if (!('date' in changes) || 'endDate' in changes) return current.endDate ?? null;
+	const start = Date.parse(current.date ?? '');
+	const end = Date.parse(current.endDate ?? '');
+	const next = Date.parse(changes.date ?? '');
+	if ([start, end, next].some(Number.isNaN)) return null;
+	return new Date(next + (end - start)).toISOString();
+}
+
+/**
  * Changes the event's details. Moving an already set date or place raises the
  * version, so earlier answers show as given before the plan changed. A new title
  * also becomes the room's name, which other Matrix apps show.
@@ -572,6 +586,7 @@ export async function updateDetails(roomId: string, changes: DetailsChanges): Pr
 	);
 	await client.sendStateEvent(roomId, HYGGR_EVENT, {
 		...current,
+		endDate: movedEnd(current, changes),
 		...changes,
 		version: (current.version ?? 0) + (moved ? 1 : 0)
 	});
