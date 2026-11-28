@@ -31,7 +31,6 @@ test('participants can add and remove items on a posted bring list', async ({ pa
 	await field.press('Enter');
 	await expect(guestList.getByText('Napkins')).toBeVisible();
 	await expect(guestList.getByText('0 of 3 taken')).toBeVisible();
-	// The field stays open and empty for the next one.
 	await expect(field).toHaveValue('');
 
 	await field.fill('chips');

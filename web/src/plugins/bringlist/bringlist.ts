@@ -4,16 +4,13 @@
 // lib/relations.ts), take them back the same way, add more items to the list
 // (hyggr.bringlist.add) and remove them (hyggr.bringlist.remove).
 //
-// The list and who brings what are worked out from all the follow-ups, oldest
-// first, by these rules, so every phone shows the same: an added item goes at
-// the end (unless the list is full or already has it), the first claim of a
-// free item wins, and only the one bringing an item can take it back. Whoever
-// posted the list can remove any item, and whoever added an item can remove
-// it, but not while someone else is bringing it, and not the last item.
+// Anyone can send any follow-up, so the list and who brings what are worked
+// out from all of them, oldest first, by the same rules on every phone
+// (bringListState).
 //
-// A claim or removal names a posted item by its index and an added item by the add's
-// event id, so it stays on the right item even if adds arrive in another
-// order on another phone, or one is redacted.
+// A claim or removal names a posted item by its index and an added item by
+// the add's event id, so it stays on the right item even if adds arrive in
+// another order on another phone, or one is redacted.
 
 import type { RelatedEvent } from '../../lib/relations.ts';
 import { getClient } from '../../lib/matrix.svelte.ts';
@@ -58,11 +55,8 @@ export interface Item {
 	own: boolean;
 	/** Added by you, not on the server yet: its ref changes once it is, so it can't be claimed or removed yet. */
 	sending: boolean;
-	/** Who brings it, if anyone. */
 	claim?: Claim;
-	/** Whether you can claim it now. */
 	canClaim: boolean;
-	/** Whether you can remove it now. */
 	canRemove: boolean;
 }
 
@@ -70,9 +64,7 @@ export interface Item {
 export interface BringListState {
 	title: string;
 	items: Item[];
-	/** How many items someone brings. */
 	taken: number;
-	/** No more items can be added. */
 	full: boolean;
 }
 
@@ -97,17 +89,12 @@ export function toBringList(content: Record<string, unknown> | undefined): Bring
 	return { title, items: items as string[] };
 }
 
-/** Whether `text` can be added: not empty, not too long, and not on the list yet. */
 export function canAdd(items: { text: string }[], text: string): boolean {
 	return (
 		isItem(text.trim()) && items.length < MAX_ITEMS && !items.some((i) => sameItem(i.text, text))
 	);
 }
 
-/**
- * Whether someone may remove an item: they posted the list or added the item,
- * nobody else is bringing it, and it isn't the last of `count` items.
- */
 function mayRemove(
 	count: number,
 	item: Item,
@@ -117,7 +104,7 @@ function mayRemove(
 	return by.poster || by.adder;
 }
 
-/** The items and who brings each, from the list's follow-ups (oldest first). */
+/** `related` must be oldest first. */
 export function bringListState(
 	list: BringList,
 	related: RelatedEvent[],
@@ -192,10 +179,8 @@ function refOf(content: Record<string, unknown>): ItemRef | null {
 
 const refContent = (ref: ItemRef) => (typeof ref === 'number' ? { item: ref } : { add: ref });
 
-/** The content of a claim of this item, or of taking it back. */
 export const claimContent = (ref: ItemRef, claimed: boolean) => ({ ...refContent(ref), claimed });
 
-/** The content of removing this item. */
 export const removeContent = refContent;
 
 /** Posts a bring-list in the chat. */

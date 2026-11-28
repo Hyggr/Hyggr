@@ -14,12 +14,7 @@
 		type ItemRef
 	} from './bringlist.ts';
 
-	/**
-	 * A bring-list in the chat: its items, who brings each, buttons to claim a
-	 * free item or take back your own, "Add item" for anyone to add more, and
-	 * a remove button on items you may remove. Until the list is on the server
-	 * (no `send`), it only shows who brings what.
-	 */
+	/** A bring-list in the chat. Until it's on the server (no `send`), it can't be changed. */
 	let { message, send }: MessageProps = $props();
 
 	const bring = $derived.by(() => {
@@ -36,7 +31,6 @@
 	// Items with a claim or removal on its way, so a second tap doesn't send it twice.
 	let busy = $state<ItemRef[]>([]);
 
-	/** Sends a follow-up about an item: a claim, taking it back, or removing it. */
 	async function act(ref: ItemRef, type: string, content: Record<string, unknown>) {
 		if (!send || busy.includes(ref)) return;
 		busy = [...busy, ref];
@@ -65,7 +59,6 @@
 						>{item.text}</span
 					>
 					{#if claim}
-						<!-- Faded until your claim is on the server. -->
 						<span
 							class={'shrink-0 text-body-sm text-secondary' + (claim.sending ? ' opacity-60' : '')}
 							>{claim.own ? 'You bring it' : claim.name}</span
@@ -80,7 +73,6 @@
 							/>
 						{/if}
 					{:else if !send}
-						<!-- Until you can claim, just say it's free. -->
 						<span class="shrink-0 text-body-sm text-secondary italic">Nobody yet</span>
 					{:else if item.canClaim}
 						<Button

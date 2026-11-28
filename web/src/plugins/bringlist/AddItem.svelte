@@ -7,11 +7,6 @@
 	import type { MessageProps } from '../types.ts';
 	import { ADD_TYPE, canAdd, MAX_ITEM_LENGTH, type Item } from './bringlist.ts';
 
-	/**
-	 * "Add item" under a bring-list: tapping it opens a field to add items, one
-	 * after another, until Done. Shown only while the list has room, so it
-	 * starts closed again once a full list gets room.
-	 */
 	let {
 		items,
 		send
@@ -33,7 +28,7 @@
 		error = '';
 	}
 
-	/** Closes the field and puts focus back on "Add item". */
+	// The focused field goes away, so focus goes back to "Add item".
 	async function stop() {
 		adding = false;
 		await tick();
