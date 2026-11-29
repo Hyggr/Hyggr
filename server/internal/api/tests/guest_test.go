@@ -196,10 +196,27 @@ func TestJoinAsGuest(t *testing.T) {
 	if m, _ := syn.State(movie.RoomID, "m.room.member", anna.UserID).(map[string]any); m["membership"] != "invite" {
 		t.Errorf("Anna's membership = %v, want invite", m)
 	}
+	// Synapse limits logins per address, so it's told the guest's, not ours.
+	if got := syn.LoginAddresses[len(syn.LoginAddresses)-1]; got != "192.0.2.1" {
+		t.Errorf("login address = %q, want the request's", got)
+	}
 
 	// Another device picking her, once she's in the room, gets a login of its own.
+	// This one comes through Caddy, which names the client in X-Forwarded-For.
 	syn.Join(anna.UserID, movie.RoomID)
-	second := pickName(t, s, movie, anna.UserID)
+	req := httptest.NewRequest(http.MethodPost, "/api/invites/"+inviteToken(t, movie)+"/guests/join",
+		strings.NewReader(fmt.Sprintf(`{"userId": %q}`, anna.UserID)))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Forwarded-For", "203.0.113.7")
+	rec = httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	var second api.GuestLogin
+	if err := json.NewDecoder(rec.Body).Decode(&second); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("second pick: status = %d, err %v", rec.Code, err)
+	}
+	if got := syn.LoginAddresses[len(syn.LoginAddresses)-1]; got != "203.0.113.7" {
+		t.Errorf("login address through Caddy = %q, want 203.0.113.7", got)
+	}
 	if second.AccessToken == login.AccessToken || second.DeviceID == login.DeviceID {
 		t.Errorf("second login = %+v, same as the first", second)
 	}

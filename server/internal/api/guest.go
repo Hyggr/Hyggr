@@ -214,7 +214,11 @@ func (s *Server) joinAsGuest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
 		return
 	}
-	login, err := s.bot.LoginGuest(ctx, guest.UserID)
+	login, err := s.bot.LoginGuest(ctx, guest.UserID, clientIP(r))
+	if matrix.HasCode(err, "M_LIMIT_EXCEEDED") {
+		writeError(w, http.StatusTooManyRequests, "too many sign-ins from your network, try again in a few minutes")
+		return
+	}
 	if err != nil {
 		slog.Error("logging in as a guest", "room_id", roomID, "user_id", guest.UserID, "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't sign you in on the homeserver")

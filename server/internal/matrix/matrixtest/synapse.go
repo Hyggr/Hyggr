@@ -32,6 +32,8 @@ type Synapse struct {
 	// creator joins it; Join adds others.
 	Joined  map[string][]string
 	Logouts int
+	// LoginAddresses is the X-Forwarded-For of each login, in order.
+	LoginAddresses []string
 	// RateLimitLifted lists users whose rate limits were overridden.
 	RateLimitLifted []string
 	// TakenUsernames are reported as M_USER_IN_USE although nobody registered them.
@@ -177,6 +179,7 @@ func (s *Synapse) login(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.LoginAddresses = append(s.LoginAddresses, r.Header.Get("X-Forwarded-For"))
 	u := s.Users["@"+in.Identifier.User+":"+ServerName]
 	if u == nil || u.Password != in.Password {
 		fail(w, 403, "M_FORBIDDEN", "Invalid username or password")

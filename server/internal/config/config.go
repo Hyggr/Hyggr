@@ -39,7 +39,7 @@ func FromEnv() (Config, error) {
 		PublicURL:     env("HYGGR_PUBLIC_URL", "http://localhost:5173"),
 		HomeserverURL: env("HYGGR_HOMESERVER_URL", "http://127.0.0.1:8008"),
 		DatabaseURL:   env("HYGGR_DATABASE_URL", "postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable"),
-		// The same development value as synapse/homeserver.yaml.
+		// The same development value as synapse/dev.yaml.
 		SharedSecret: env("HYGGR_SHARED_SECRET", "hyggr-dev-secret"),
 		BotUsername:  env("HYGGR_BOT_USERNAME", "hyggrbot"),
 	}

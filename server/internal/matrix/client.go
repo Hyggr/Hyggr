@@ -58,6 +58,11 @@ func HasCode(err error, code string) bool {
 // successful response is decoded into out if not nil. token is an access token,
 // or "" for requests that need none.
 func (c *Client) do(ctx context.Context, method, path, token string, in, out any) error {
+	return c.send(ctx, method, path, token, nil, in, out)
+}
+
+// send is do with extra request headers.
+func (c *Client) send(ctx context.Context, method, path, token string, header http.Header, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -69,6 +74,9 @@ func (c *Client) do(ctx context.Context, method, path, token string, in, out any
 	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
 	if err != nil {
 		return err
+	}
+	for k, v := range header {
+		req.Header[k] = v
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
