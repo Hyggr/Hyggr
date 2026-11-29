@@ -3,7 +3,9 @@
 # .env.example). Start or update with:
 #   docker compose -f compose.prod.yml up -d --build
 # Works with Docker and Podman. Only Caddy's ports are published.
-name: hyggr
+# Not "hyggr": compose.yml in a checkout named hyggr/ is that project already,
+# so the two would share volumes (and `mise run reset` would delete these).
+name: hyggr-prod
 
 # Where this instance lives, shared by Synapse and the Go server.
 x-instance: &instance

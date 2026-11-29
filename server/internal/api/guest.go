@@ -3,8 +3,10 @@ package api
 import (
 	"errors"
 	"log/slog"
+	"math"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
@@ -215,8 +217,13 @@ func (s *Server) joinAsGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	login, err := s.bot.LoginGuest(ctx, guest.UserID, clientIP(r))
-	if matrix.HasCode(err, "M_LIMIT_EXCEEDED") {
-		writeError(w, http.StatusTooManyRequests, "too many sign-ins from your network, try again in a few minutes")
+	var mxErr *matrix.Error
+	if errors.As(err, &mxErr) && mxErr.Code == "M_LIMIT_EXCEEDED" {
+		slog.Warn("Synapse is limiting guest logins", "room_id", roomID, "user_id", guest.UserID, "retry_in", mxErr.RetryAfter)
+		if mxErr.RetryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(mxErr.RetryAfter.Seconds()))))
+		}
+		writeError(w, http.StatusTooManyRequests, "too many sign-ins, try again in a few minutes")
 		return
 	}
 	if err != nil {
