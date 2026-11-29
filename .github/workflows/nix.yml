@@ -1,0 +1,89 @@
+name: Nix
+
+# Keeps the NixOS package and module (nix/) working without anyone having to
+# touch Nix. It updates nix/hashes.json when the Go or web dependencies change,
+# and runs the module's VM test (nix/test.nix). It only runs when something the
+# package or module reads changes.
+#
+# On a pull request the new hashes are only used for the test. After the merge,
+# the run on main commits them to main (it can't be protected on our plan).
+on:
+    pull_request:
+        branches:
+            - main
+        paths: &paths
+            - web/package.json
+            - web/pnpm-lock.yaml
+            - server/go.mod
+            - server/go.sum
+            - server/internal/config/**
+            - synapse/**
+            - caddy/**
+            - nix/**
+            - flake.nix
+            - flake.lock
+            - scripts/nix-hash.mjs
+            - .github/workflows/nix.yml
+    push:
+        branches:
+            - main
+        paths: *paths
+    workflow_dispatch:
+
+jobs:
+    nix:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        # One run at a time on main, so hash commits don't race.
+        concurrency:
+            group: nix-${{ github.ref }}
+            cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+        steps:
+            - name: Check out repository
+              uses: actions/checkout@v4
+
+            - name: Install Nix
+              uses: cachix/install-nix-action@v31
+              with:
+                  extra_nix_config: |
+                      experimental-features = nix-command flakes
+
+            - name: Install tools (mise.toml)
+              uses: jdx/mise-action@v5
+              with:
+                  # node runs scripts/nix-hash.mjs.
+                  install_args: node
+
+            - name: Let the VM test use KVM
+              run: |
+                  echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+                      | sudo tee /etc/udev/rules.d/99-kvm.rules
+                  sudo udevadm control --reload-rules
+                  sudo udevadm trigger --name-match=kvm
+
+            - name: Update the dependency hashes
+              run: mise run nix:hash
+
+            # A merge brings nothing the pull request didn't test already.
+            - name: Build the package and run the module's VM test
+              if: github.event_name != 'push'
+              run: mise run nix:test
+
+            - name: Commit the new hashes to main
+              if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+              run: |
+                  if git diff --quiet -- nix/hashes.json; then
+                      exit 0
+                  fi
+                  git config user.name "github-actions[bot]"
+                  git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+                  git commit -m "Update the Nix hashes" -- nix/hashes.json
+                  # Someone may have merged meanwhile; the same hash rebases away.
+                  for _ in 1 2 3; do
+                      if git pull --rebase origin main && git push origin HEAD:main; then
+                          exit 0
+                      fi
+                      sleep 5
+                  done
+                  exit 1

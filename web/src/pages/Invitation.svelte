@@ -7,6 +7,8 @@
 	import { joinAsYourself, loadInvite } from '../lib/invite.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import type { EventDetails } from '../lib/matrix.svelte';
+	import clock from '../../static/clock-1.svg';
+	import pin from '../../static/Map-pin-icon.svg';
 
 	/** The invite link's token, from /invitation?token=… */
 	let { token }: { token: string } = $props();
@@ -77,9 +79,9 @@
 			{:else}
 				<div class="-mx-4 h-65 self-stretch bg-subtle sm:mx-0 sm:rounded-md"></div>
 			{/if}
-			<TextField text={formatDate(event.date)} symbol="clock-1.svg" />
+			<TextField text={formatDate(event.date)} symbol={clock} />
 			{#if event.location}
-				<TextField text={event.location} symbol="Map-pin-icon.svg" />
+				<TextField text={event.location} symbol={pin} />
 			{/if}
 			{#if event.description}
 				<TextField text={event.description} />

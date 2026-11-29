@@ -116,8 +116,24 @@ To update: `git pull`, then the same `up` command again. Logs: `docker compose -
 | `compose.prod.yml` | the production containers |
 | `.env.example` | the settings a host fills in (copy to `.env`) |
 | `Dockerfile` | builds the Go server image and the Caddy image with the web app |
-| `Caddyfile` | routes `/api` to the Go server, `/_matrix` to Synapse, the rest to the web app |
+| `caddy/site.caddy` | routes `/api` to the Go server, `/_matrix` to Synapse, the rest to the web app (`caddy/Caddyfile` wraps it in the domain) |
 | `synapse/prod.yaml` | Synapse's production-only settings, on top of `synapse/homeserver.yaml`; `synapse/start-prod.sh` adds the server name and address from `.env` |
+
+### On NixOS
+
+`flake.nix` also has a NixOS module that runs the same instance without containers: the Go server and Synapse as systemd services on the host's PostgreSQL, and the site for Caddy. It uses `synapse/homeserver.yaml`, `synapse/prod.yaml` and `caddy/site.caddy` as they are, so changes there reach it on their own.
+
+```nix
+# flake.nix inputs:  hyggr.url = "github:Hyggr/Hyggr";
+imports = [ inputs.hyggr.nixosModules.default ];
+services.hyggr = {
+  enable = true;
+  domain = "hyggr.example.org";
+  sharedSecretFile = "/run/agenix/hyggr-shared-secret";   # openssl rand -hex 32
+};
+```
+
+**You don't need Nix to work on Hyggr.** CI (`.github/workflows/nix.yml`) updates the dependency hashes in `nix/hashes.json` after a merge and tests the module in a VM. The one thing to keep in mind: a new server setting without a default in `server/internal/config/config.go` must also be set in `nix/module.nix` (CI's VM test fails until it is). Settings for one instance only can go in its `systemd.services.hyggr.environment`.
 
 ## Server settings
 
