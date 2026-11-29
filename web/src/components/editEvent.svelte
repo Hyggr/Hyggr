@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
 	import type { DetailsChanges } from '../lib/eventRoom.svelte.ts';
+	import { toDateField, toTimeField } from '../lib/format.ts';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import Button from './button.svelte';
 	import ErrorMessage from './errorMessage.svelte';
@@ -28,11 +29,7 @@
 	function toFields(date: string | null) {
 		const d = date ? new Date(date) : null;
 		if (!d || Number.isNaN(d.getTime())) return { date: '', time: '' };
-		const pad = (n: number, length = 2) => String(n).padStart(length, '0');
-		return {
-			date: `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
-			time: `${pad(d.getHours())}:${pad(d.getMinutes())}`
-		};
+		return { date: toDateField(d), time: toTimeField(d) };
 	}
 
 	const initial = untrack(() => ({
