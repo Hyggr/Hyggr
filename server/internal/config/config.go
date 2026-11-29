@@ -13,8 +13,8 @@ type Event struct {
 }
 
 type Config struct {
-	// Addr is where the HTTP server listens. Loopback only: the public origin is
-	// Vite's dev proxy or Caddy in production.
+	// Addr is where the HTTP server listens, loopback by default: the public
+	// origin is Vite's dev proxy or Caddy in production.
 	Addr string
 	// ServerName is the Matrix server name of this instance, e.g. "localhost".
 	ServerName string

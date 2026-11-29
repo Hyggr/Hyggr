@@ -10,10 +10,19 @@ set -eu
 : "${HYGGR_SHARED_SECRET:?is not set}"
 
 # The values are pasted into YAML, so keep them to characters that need no quoting.
-for value in "$SYNAPSE_SERVER_NAME" "$PUBLIC_URL" "$POSTGRES_PASSWORD" "$HYGGR_SHARED_SECRET"; do
+for value in "$SYNAPSE_SERVER_NAME" "$PUBLIC_URL"; do
 	case "$value" in
 	*[!A-Za-z0-9._:/-]*)
-		echo "start-prod.sh: settings may only use letters, digits and . _ : / - (make secrets with 'openssl rand -hex 32')" >&2
+		echo "start-prod.sh: HYGGR_DOMAIN and HYGGR_SERVER_NAME may only use letters, digits and . _ : / -" >&2
+		exit 1
+		;;
+	esac
+done
+# The secrets also go into the Go server's database URL, where / : @ would break it.
+for value in "$POSTGRES_PASSWORD" "$HYGGR_SHARED_SECRET"; do
+	case "$value" in
+	*[!A-Za-z0-9]*)
+		echo "start-prod.sh: secrets may only use letters and digits (make them with 'openssl rand -hex 32')" >&2
 		exit 1
 		;;
 	esac

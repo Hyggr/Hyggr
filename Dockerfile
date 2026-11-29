@@ -1,6 +1,7 @@
 # Production images for Hyggr, used by compose.prod.yml. Two targets:
 #   hyggr  the Go server (API under /api)
 #   caddy  Caddy with the built web app, in front of the server and Synapse
+# The Node, pnpm and Go versions match mise.toml; update both together.
 
 # The web app's static build (web/dist).
 FROM docker.io/library/node:26-alpine AS web
