@@ -8,10 +8,10 @@
 
 <div
 	class={'flex flex-row justify-items-center' +
-		(border ? ' rounded-xl border-2 border-default bg-surface' : '')}
+		(border ? ' rounded-md border-2 border-default bg-surface' : '')}
 >
 	{#if symbol}
 		<img src={'../static/' + symbol} alt="" class="h-7" />
 	{/if}
-	<h1 class="pr-2 pl-2 text-xl">{text}</h1>
+	<span class="px-2 text-h3">{text}</span>
 </div>

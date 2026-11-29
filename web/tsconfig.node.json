@@ -1,0 +1,16 @@
+// The code that runs in Node, not in the browser: the Vite and Playwright
+// configs and the browser tests. `pnpm check` checks it along with the app.
+{
+	"compilerOptions": {
+		"target": "ES2022",
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"allowImportingTsExtensions": true,
+		"noEmit": true,
+		"strict": true,
+		"noUnusedLocals": true,
+		"skipLibCheck": true,
+		"types": ["node"]
+	},
+	"include": ["vite.config.ts", "playwright*.config.ts", "e2e/**/*.ts", "tests/**/*.ts"]
+}

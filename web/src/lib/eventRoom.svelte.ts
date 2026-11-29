@@ -6,6 +6,8 @@ import {
 	Direction,
 	EventStatus,
 	EventType,
+	MatrixError,
+	MatrixEventEvent,
 	MsgType,
 	RoomEvent,
 	RoomStateEvent,
@@ -14,6 +16,9 @@ import {
 	type Room
 } from 'matrix-js-sdk';
 import type { RSVPStatus } from '../components/RSVPBadge.svelte';
+import { api, type Participant } from './api.ts';
+import { isPollStart, toPoll, watchPolls, type PollInfo } from './polls.ts';
+import { watchRelated, type RelatedEvent } from './relations.ts';
 import {
 	eventDetails,
 	getClient,
@@ -49,9 +54,31 @@ export interface ChatMessage {
 	senderName: string;
 	body: string;
 	ts: number;
+	/**
+	 * When it was sent by this device's clock, worked out from its age on the
+	 * server, so it can be compared with Date.now() whatever the clocks say.
+	 */
+	localTs: number;
 	own: boolean;
 	/** sending: not on the server yet. failed: tap to retry. */
 	state: 'sent' | 'sending' | 'failed';
+	/** Pinned to the top of the chat by an organiser. */
+	pinned: boolean;
+	/** Set when the message is a poll (m.poll.start); body is then its question. */
+	poll?: PollInfo;
+	/**
+	 * Set for Hyggr's own kinds of messages (msgtype "hyggr.*"), which plugins
+	 * show (web/src/plugins). body is then the plain-text fallback.
+	 */
+	custom?: {
+		msgtype: string;
+		content: Record<string, unknown>;
+		/**
+		 * Its follow-ups (events of type "<msgtype>.*" referring to it), oldest
+		 * first. Empty until it's on the server. See lib/relations.ts.
+		 */
+		related: RelatedEvent[];
+	};
 }
 
 export interface Rsvp {
@@ -62,11 +89,8 @@ export interface Rsvp {
 	outdated: boolean;
 }
 
-export interface PinnedMessage {
-	id: string;
-	senderName: string;
-	body: string;
-}
+/** Runs an action and reports its error, if it throws, on the event page. Passed down to its parts. */
+export type ReportErrors = (action: () => Promise<void>) => Promise<void>;
 
 export interface EventRoom {
 	/** loading: waiting for the first sync. missing: not in this room or it isn't an event. */
@@ -74,7 +98,12 @@ export interface EventRoom {
 	membership: 'join' | 'invite' | null;
 	details: EventDetails | null;
 	messages: ChatMessage[];
-	pinned: PinnedMessage[];
+	/**
+	 * The pinned messages, newest pin first: whole messages, so a pinned poll or
+	 * plugin message (e.g. a bring-list) works the same as in the chat. Also
+	 * ones older than the loaded chat, fetched from the server.
+	 */
+	pinned: ChatMessage[];
 	rsvps: Rsvp[];
 	myRsvp: Rsvp | null;
 	/** Older messages can still be fetched from the server. */
@@ -86,15 +115,36 @@ export interface EventRoom {
 	picture: string | null;
 	/** Whether you may change the picture. */
 	canChangePicture: boolean;
+	/** Whether you may pin and unpin messages. */
+	canPin: boolean;
 	/** Your name in this event. */
 	myName: string;
+	/** Your user ID. */
+	myUserId: string;
+	/**
+	 * The link others can join the event with, from the Hyggr server. Null until
+	 * you've joined and it has loaded, or if the event has none.
+	 */
+	inviteLink: string | null;
+	/**
+	 * The names the organisers put on the participant list, oldest first, from
+	 * the Hyggr server. Empty until you've joined and it has loaded.
+	 */
+	guests: Participant[];
+	/** The organiser who created the event: always a participant, though never on the list. */
+	organizer: Participant | null;
 }
 
 /**
  * Follows the room with this ID. Returns the reactive state and a function
  * that stops following it. Call it again after the client (re)starts.
+ * `followUpMsgtypes`: the msgtypes of plugin messages that can have follow-ups;
+ * only theirs are fetched from the server.
  */
-export function openEventRoom(roomId: string): { room: EventRoom; close: () => void } {
+export function openEventRoom(
+	roomId: string,
+	followUpMsgtypes: string[] = []
+): { room: EventRoom; close: () => void } {
 	const state = $state<EventRoom>({
 		status: 'loading',
 		membership: null,
@@ -108,7 +158,12 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		canEdit: false,
 		picture: null,
 		canChangePicture: false,
-		myName: ''
+		canPin: false,
+		myName: '',
+		myUserId: '',
+		inviteLink: null,
+		guests: [],
+		organizer: null
 	});
 
 	let client: MatrixClient;
@@ -118,8 +173,41 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		return { room: state, close: () => {} };
 	}
 
-	// Pinned events not in the loaded timeline, fetched once each.
-	const fetchedPins = new Map<string, PinnedMessage | null>();
+	// The invite link and the participant list are asked for once, after
+	// you've joined: the server only gives them to people in the room.
+	let serverRequested = false;
+	let closed = false;
+	function fetchFromServer() {
+		serverRequested = true;
+		const token = client.getAccessToken();
+		if (!token) return;
+		api
+			.roomInvite(roomId, token)
+			.then((res) => {
+				if (!closed) state.inviteLink = res.inviteLink;
+			})
+			.catch(() => {
+				// No link for this event, or the server couldn't be reached: the
+				// page just doesn't show one.
+			});
+		api
+			.listGuests(roomId, token)
+			.then((res) => {
+				if (closed) return;
+				// Keep names added on this page while the list was loading.
+				const added = state.guests.filter((g) => !res.guests.some((r) => r.userId === g.userId));
+				state.guests = [...res.guests, ...added];
+			})
+			.catch(() => {
+				// The server couldn't be reached: only people who answered are shown.
+			});
+	}
+
+	// Pinned events not in the loaded timeline, fetched once each. Null while fetching.
+	const fetchedPins = new Map<string, MatrixEvent | null>();
+
+	const polls = watchPolls(() => update());
+	const related = watchRelated(() => update());
 
 	const update = () => {
 		const room = client.getRoom(roomId);
@@ -136,48 +224,85 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 		const me = client.getSafeUserId();
 		state.canEdit = room.currentState.maySendStateEvent('hyggr.event', me);
 		state.canChangePicture = room.currentState.maySendStateEvent(EventType.RoomAvatar, me);
+		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
 		state.picture = room.getMxcAvatarUrl();
 		state.myName = room.getMember(me)?.name ?? matrix.displayName;
+		state.myUserId = me;
+		state.organizer = details.organizer
+			? {
+					userId: details.organizer,
+					name: room.getMember(details.organizer)?.name ?? details.organizer
+				}
+			: null;
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
-		state.messages = room
-			.getLiveTimeline()
-			.getEvents()
+		if (!serverRequested) fetchFromServer();
+		polls.watch(room);
+		const ids = pinnedIds(room);
+		const events = room.getLiveTimeline().getEvents();
+		// Where each event is in the chat, for ordering plugin follow-ups.
+		const order = new Map(events.map((ev, i) => [ev.getId() ?? '', i]));
+		// Adds what only the room knows: pinned, a poll's votes, a plugin's follow-ups.
+		const withRoom = (m: ChatMessage): ChatMessage => ({
+			...m,
+			pinned: ids.includes(m.id),
+			poll: m.poll && polls.withVotes(room, m.id, m.poll, m.own),
+			custom: m.custom && {
+				...m.custom,
+				// Only messages on the server can have follow-ups.
+				related:
+					m.state === 'sent' && followUpMsgtypes.includes(m.custom.msgtype)
+						? related.get(room, m.id, m.custom.msgtype, order)
+						: []
+			}
+		});
+		const messages = events
 			.map((ev) => toMessage(client, ev))
-			.filter((m) => m !== null);
+			.filter((m) => m !== null)
+			.map(withRoom);
+		state.messages = messages;
 		state.hasOlder = room.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
-		state.pinned = pinned(room);
+		state.pinned = pinned(room, ids, messages, withRoom);
 	};
 
-	function pinned(room: Room): PinnedMessage[] {
-		const ids: unknown = room.currentState
-			.getStateEvents(EventType.RoomPinnedEvents, '')
-			?.getContent().pinned;
-		if (!Array.isArray(ids)) return [];
-		const out: PinnedMessage[] = [];
+	function pinned(
+		room: Room,
+		ids: string[],
+		messages: ChatMessage[],
+		withRoom: (m: ChatMessage) => ChatMessage
+	): ChatMessage[] {
+		const out: ChatMessage[] = [];
 		// Newest pin first, like Element.
-		for (const id of ids.filter((x) => typeof x === 'string').reverse()) {
-			const ev = room.findEventById(id);
-			const msg = ev ? toMessage(client, ev) : fetchedPins.get(id);
-			if (msg) out.push({ id, senderName: msg.senderName, body: msg.body });
-			else if (!fetchedPins.has(id)) fetchPin(room, id);
+		for (const id of [...ids].reverse()) {
+			const inChat = messages.find((m) => m.id === id);
+			if (inChat) {
+				out.push(inChat);
+				continue;
+			}
+			const ev = room.findEventById(id) ?? fetchedPins.get(id);
+			const msg = ev && toMessage(client, ev);
+			if (msg) {
+				// A fetched event has no member attached, so look up the sender's name.
+				const senderName = room.getMember(msg.senderId)?.name ?? msg.senderName;
+				out.push(withRoom({ ...msg, senderName }));
+			} else if (!fetchedPins.has(id)) fetchPin(id);
 		}
 		return out;
 	}
 
-	function fetchPin(room: Room, id: string) {
+	function fetchPin(id: string) {
 		fetchedPins.set(id, null);
 		client
 			.fetchRoomEvent(roomId, id)
 			.then((raw) => {
-				const content = raw.content as { body?: unknown } | undefined;
-				if (typeof content?.body !== 'string' || !raw.sender) return;
-				fetchedPins.set(id, {
-					id,
-					senderName: room.getMember(raw.sender)?.name ?? raw.sender,
-					body: content.body
-				});
+				if (closed) return;
+				// The mapper decrypts an encrypted one; onDecrypted updates the page then.
+				const ev = client.getEventMapper()(raw);
+				fetchedPins.set(id, ev);
+				// A poll outside the loaded chat isn't in room.polls: add it, so its
+				// votes are fetched and counted (PollEvent.New updates the page).
+				void client.getRoom(roomId)?.processPollEvents([ev]);
 				update();
 			})
 			.catch(() => {
@@ -194,6 +319,10 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 	const onState = (ev: MatrixEvent) => {
 		if (ev.getRoomId() === roomId) update();
 	};
+	// Encrypted messages are decrypted a moment after they arrive.
+	const onDecrypted = (ev: MatrixEvent) => {
+		if (ev.getRoomId() === roomId) update();
+	};
 
 	client.on(RoomEvent.Timeline, onTimeline);
 	client.on(RoomEvent.LocalEchoUpdated, onTimeline);
@@ -202,11 +331,13 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 	client.on(RoomStateEvent.Events, onState);
 	client.on(ClientEvent.Room, update);
 	client.on(ClientEvent.Sync, update);
+	client.on(MatrixEventEvent.Decrypted, onDecrypted);
 	update();
 
 	return {
 		room: state,
 		close: () => {
+			closed = true;
 			client.off(RoomEvent.Timeline, onTimeline);
 			client.off(RoomEvent.LocalEchoUpdated, onTimeline);
 			client.off(RoomEvent.Redaction, onTimeline);
@@ -214,6 +345,9 @@ export function openEventRoom(roomId: string): { room: EventRoom; close: () => v
 			client.off(RoomStateEvent.Events, onState);
 			client.off(ClientEvent.Room, update);
 			client.off(ClientEvent.Sync, update);
+			client.off(MatrixEventEvent.Decrypted, onDecrypted);
+			polls.close();
+			related.close();
 		}
 	};
 }
@@ -222,13 +356,23 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 	if (ev.isRedacted()) return null;
 	const type = ev.getType();
 	let body: string;
-	if (type === EventType.RoomMessage) {
+	let poll: PollInfo | undefined;
+	let custom: ChatMessage['custom'];
+	if (isPollStart(type)) {
+		poll = toPoll(type, ev.getContent());
+		if (!poll) return null;
+		body = poll.question;
+	} else if (type === EventType.RoomMessage) {
 		const content = ev.getContent();
 		if (typeof content.body !== 'string') return null;
 		body = content.msgtype === MsgType.Emote ? `* ${content.body}` : content.body;
+		if (typeof content.msgtype === 'string' && content.msgtype.startsWith('hyggr.')) {
+			custom = { msgtype: content.msgtype, content, related: [] };
+		}
 	} else if (type === EventType.RoomMessageEncrypted || ev.isDecryptionFailure()) {
-		// The web app doesn't set up end-to-end encryption yet.
-		body = '🔒 Encrypted message';
+		// Not decrypted (yet). A failure usually means this device never got the
+		// key, e.g. the message is older than this device.
+		body = ev.isDecryptionFailure() ? '🔒 Unable to decrypt this message' : '🔒 Decrypting...';
 	} else {
 		return null;
 	}
@@ -239,7 +383,11 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 		senderName: ev.sender?.name ?? senderId,
 		body,
 		ts: ev.getTs(),
+		localTs: ev.localTimestamp,
 		own: senderId === client.getUserId(),
+		pinned: false,
+		poll,
+		custom,
 		state:
 			ev.status === EventStatus.NOT_SENT
 				? 'failed'
@@ -247,6 +395,18 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 					? 'sending'
 					: 'sent'
 	};
+}
+
+/** The IDs of the room's pinned events, oldest pin first. */
+function pinnedIds(room: Room): string[] {
+	const ids: unknown = room.currentState
+		.getStateEvents(EventType.RoomPinnedEvents, '')
+		?.getContent().pinned;
+	return toIds(ids);
+}
+
+function toIds(ids: unknown): string[] {
+	return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
 }
 
 function rsvps(room: Room, details: EventDetails): Rsvp[] {
@@ -292,6 +452,26 @@ export async function answer(roomId: string, status: Answer, version: number): P
 	await client.sendStateEvent(roomId, HYGGR_RSVP, { status, version }, client.getSafeUserId());
 }
 
+/**
+ * Pins or unpins a message. Only organisers may: the room's power levels
+ * reject it from anyone else.
+ */
+export async function setPinned(roomId: string, eventId: string, pin: boolean): Promise<void> {
+	const client = getClient();
+	// Read from the server so a pin made just now elsewhere isn't overwritten.
+	let current: string[] = [];
+	try {
+		const content = await client.getStateEvent(roomId, EventType.RoomPinnedEvents, '');
+		current = toIds(content.pinned);
+	} catch (e) {
+		// Nothing has been pinned in this room yet.
+		if (!(e instanceof MatrixError && e.errcode === 'M_NOT_FOUND')) throw e;
+	}
+	if (current.includes(eventId) === pin) return;
+	const pinned = pin ? [...current, eventId] : current.filter((id) => id !== eventId);
+	await client.sendStateEvent(roomId, EventType.RoomPinnedEvents, { pinned }, '');
+}
+
 /** Loads a page of older messages. */
 export async function loadOlder(room: EventRoom, roomId: string): Promise<void> {
 	const client = getClient();
@@ -324,6 +504,25 @@ export async function setMyName(name: string): Promise<void> {
 	if (trimmed.length > 80) throw new Error('Your name is too long.');
 	await getClient().setDisplayName(trimmed);
 	matrix.displayName = trimmed;
+}
+
+/**
+ * Puts a name on the event's participant list. The Hyggr server makes its
+ * account, so whoever picks the name from the invite link can sign in as it on
+ * any device. The name is added to room.guests. Only organisers may: the server
+ * refuses anyone else.
+ */
+export async function createGuest(room: EventRoom, roomId: string, name: string): Promise<void> {
+	const trimmed = name.trim();
+	if (!trimmed) throw new Error("A participant's name can't be empty.");
+	if (trimmed.length > 80) throw new Error("That participant's name is too long.");
+	if (room.guests.some((g) => g.name.toLowerCase() === trimmed.toLowerCase())) {
+		throw new Error(`${trimmed} is already on the list.`);
+	}
+	const token = getClient().getAccessToken();
+	if (!token) throw new Error('Sign in to add participants.');
+	const added = await api.addGuest(roomId, trimmed, token);
+	room.guests = [...room.guests, added];
 }
 
 // Synapse only serves media to signed-in users, which an <img> can't be, so
@@ -361,7 +560,8 @@ export type DetailsChanges = Partial<
 
 /**
  * Changes the event's details. Moving an already set date or place raises the
- * version, so earlier answers show as given before the plan changed.
+ * version, so earlier answers show as given before the plan changed. A new title
+ * also becomes the room's name, which other Matrix apps show.
  */
 export async function updateDetails(roomId: string, changes: DetailsChanges): Promise<void> {
 	const client = getClient();
@@ -375,4 +575,8 @@ export async function updateDetails(roomId: string, changes: DetailsChanges): Pr
 		...changes,
 		version: (current.version ?? 0) + (moved ? 1 : 0)
 	});
+	// Sent even if the title is already saved, so trying again after this failed works.
+	if (changes.title !== undefined) {
+		await client.sendStateEvent(roomId, EventType.RoomName, { name: changes.title }, '');
+	}
 }

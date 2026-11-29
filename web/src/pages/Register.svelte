@@ -36,28 +36,28 @@
 	}
 </script>
 
-<div class="justify-items-center">
+<div class="flex flex-col items-center">
 	<div class="flex w-100 flex-col gap-5">
-		<div class="justify-items-center">
+		<div class="flex flex-col items-center">
 			<Title title="Register account Screen" size="ExtraLarge" />
 		</div>
 
 		<TextField text="Username: " />
-		<SearchField bind:value={username} />
+		<SearchField label="Username" bind:value={username} />
 
 		<TextField text="Display name: " />
-		<SearchField bind:value={displayname} />
+		<SearchField label="Display name" bind:value={displayname} />
 
 		<TextField text="Password: " />
-		<SearchField type="password" bind:value={password} />
+		<SearchField type="password" label="Password" bind:value={password} />
 
 		{#if error}
-			<p class="color-crimson">{error}</p>
+			<p class="text-cant-go">{error}</p>
 		{/if}
 
 		<div class="flex flex-col items-center">
 			<Button name="Register" onClick={register} disabled={registering} />
-			<button onclick={() => navigate('/')}>Have an account?</button>
+			<Button variant="link" name="Have an account?" onClick={() => navigate('/')} class="mt-3" />
 		</div>
 	</div>
 </div>

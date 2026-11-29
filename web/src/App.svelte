@@ -5,15 +5,22 @@
 	import { session } from './lib/session.svelte.ts';
 	import Header from './components/header.svelte';
 	import Invitation from './pages/Invitation.svelte';
+	import JoinEvent from './pages/JoinEvent.svelte';
 	import Login from './pages/Login.svelte';
 	import Register from './pages/Register.svelte';
 	import Home from './pages/Home.svelte';
 	import EventPage from './pages/EventPage.svelte';
+	import Account from './pages/Account.svelte';
 
-	// /home is only for logged-in users: send everyone else to the login page.
-	// Also runs when someone logs out while on /home.
+	// /home and /account are only for logged-in users: send everyone else to the
+	// login page. Also runs when someone logs out while on one of them.
+	const signedInOnly = ['/', '/account', '/create-event'];
+	// Only accounts with a password may organise: guests on a participant list go home.
+	const passwordOnly = ['/create-event'];
 	$effect(() => {
-		if (route.path === '/home' && !session.matrix) navigate('/', { replace: true });
+		if (signedInOnly.includes(route.path) && !session.matrix) navigate('/login', { replace: true });
+		else if (passwordOnly.includes(route.path) && !session.matrix?.hasPassword)
+			navigate('/', { replace: true });
 	});
 </script>
 
@@ -22,11 +29,19 @@
 	{#if route.path === '/create-event'}
 		<CreateEvent />
 	{:else if route.path === '/invitation'}
-		<Invitation />
+		<!-- Invite links look like /invitation?token=…; the server turns the token into the event's room -->
+		{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
+		<Invitation {token} />
+	{:else if route.path === '/join'}
+		<!-- Picking who you are from the event's participant list: /join?token=… -->
+		{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
+		<JoinEvent {token} />
 	{:else if route.path === '/register'}
 		<Register />
-	{:else if route.path === '/home'}
-		<Home />
+	{:else if route.path === '/login'}
+		<Login />
+	{:else if route.path === '/account'}
+		<Account />
 	{:else if route.path.startsWith('/event/')}
 		{@const roomId = decodeURIComponent(route.path.slice('/event/'.length))}
 		<!-- Keyed so opening another event starts from a fresh page -->
@@ -34,6 +49,6 @@
 			<EventPage {roomId} />
 		{/key}
 	{:else}
-		<Login />
+		<Home />
 	{/if}
 </main>
