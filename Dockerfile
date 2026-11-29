@@ -8,7 +8,7 @@ FROM docker.io/library/node:26-alpine AS web
 RUN npm install --global pnpm@12.17.0
 WORKDIR /src/web
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 COPY web/ ./
 RUN pnpm build
 
@@ -16,9 +16,10 @@ RUN pnpm build
 FROM docker.io/library/golang:1.27-alpine AS build-server
 WORKDIR /src/server
 COPY server/go.* ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY server/ ./
-RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /hyggr ./cmd/hyggr
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+	CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /hyggr ./cmd/hyggr
 
 FROM gcr.io/distroless/static-debian12:nonroot AS hyggr
 COPY --from=build-server /hyggr /hyggr

@@ -5,6 +5,11 @@
 # Works with Docker and Podman. Only Caddy's ports are published.
 name: hyggr
 
+# Where this instance lives, shared by Synapse and the Go server.
+x-instance: &instance
+  HYGGR_SERVER_NAME: ${HYGGR_SERVER_NAME:-${HYGGR_DOMAIN}}
+  HYGGR_PUBLIC_URL: https://${HYGGR_DOMAIN:?set HYGGR_DOMAIN in .env}
+
 services:
   # One PostgreSQL server with two databases: "hyggr" for our Go server and
   # "synapse" for the Matrix homeserver (made by postgres/init.sql).
@@ -32,9 +37,8 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      SYNAPSE_SERVER_NAME: ${HYGGR_SERVER_NAME:-${HYGGR_DOMAIN}}
-      PUBLIC_URL: https://${HYGGR_DOMAIN:?set HYGGR_DOMAIN in .env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      <<: *instance
+      PGPASSWORD: ${POSTGRES_PASSWORD}
       HYGGR_SHARED_SECRET: ${HYGGR_SHARED_SECRET:?set HYGGR_SHARED_SECRET in .env}
     entrypoint: ["sh", "/config/start-prod.sh"]
     volumes:
@@ -55,10 +59,10 @@ services:
       synapse:
         condition: service_healthy
     environment:
-      HYGGR_SERVER_NAME: ${HYGGR_SERVER_NAME:-${HYGGR_DOMAIN}}
-      HYGGR_PUBLIC_URL: https://${HYGGR_DOMAIN}
+      <<: *instance
       HYGGR_HOMESERVER_URL: http://synapse:8008
-      HYGGR_DATABASE_URL: postgres://hyggr:${POSTGRES_PASSWORD}@postgres:5432/hyggr?sslmode=disable
+      HYGGR_DATABASE_URL: postgres://hyggr@postgres:5432/hyggr?sslmode=disable
+      PGPASSWORD: ${POSTGRES_PASSWORD}
       HYGGR_SHARED_SECRET: ${HYGGR_SHARED_SECRET}
       HYGGR_BOT_USERNAME: ${HYGGR_BOT_USERNAME:-hyggrbot}
 

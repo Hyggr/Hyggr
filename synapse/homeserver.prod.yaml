@@ -28,7 +28,6 @@ database:
   args:
     host: postgres
     user: hyggr
-    password: "__POSTGRES_PASSWORD__"
     database: synapse
     cp_min: 5
     cp_max: 10
