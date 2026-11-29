@@ -11,6 +11,10 @@
 #     fails without it). Settings for one host can go in its
 #     systemd.services.<name>.environment.
 #
+# With autoDeploy, the services run from a Nix profile that a timer moves to each
+# new commit whose CI passed (nix/deploy.sh); the host only rebuilds for changes
+# to this module.
+#
 # Use it as nixosModules.default, or lib.mkModule { name = "…"; } for an instance
 # with other names (services.<name>, its units, users and databases), e.g. next
 # to another Hyggr on the same host.
@@ -27,10 +31,13 @@ self:
 let
   inherit (lib) mkEnableOption mkIf mkOption types;
   cfg = config.services.${name};
+  dcfg = cfg.autoDeploy;
   synapseName = "${name}-synapse";
+  # Where the services run from: the deploy profile, or the package itself.
+  app = if dcfg.enable then dcfg.profile else "${cfg.package}";
 
   site = ''
-    import ${../caddy/site.caddy} 127.0.0.1:${toString cfg.port} 127.0.0.1:${toString cfg.synapsePort} ${cfg.package}/share/hyggr/web
+    import ${../caddy/site.caddy} 127.0.0.1:${toString cfg.port} 127.0.0.1:${toString cfg.synapsePort} ${app}/share/hyggr/web
   '';
 
   # What Synapse needs differently from the compose setup. A later config file
@@ -74,12 +81,26 @@ let
   synapse = lib.escapeShellArgs [
     "${pkgs.matrix-synapse}/bin/synapse_homeserver"
     "-c"
-    "${cfg.package}/share/hyggr/synapse/homeserver.yaml"
+    "${app}/share/hyggr/synapse/homeserver.yaml"
     "-c"
-    "${cfg.package}/share/hyggr/synapse/prod.yaml"
+    "${app}/share/hyggr/synapse/prod.yaml"
     "-c"
     "${synapseConfig}"
   ];
+
+  deploy = pkgs.writeShellApplication {
+    name = "${name}-deploy";
+    runtimeInputs = [
+      config.nix.package
+      pkgs.coreutils
+      pkgs.curl
+      pkgs.diffutils
+      pkgs.gnused
+      pkgs.jq
+      pkgs.systemd
+    ];
+    text = builtins.readFile ./deploy.sh;
+  };
 
   # For both services. DynamicUser already brings ProtectSystem=strict,
   # PrivateTmp and NoNewPrivileges.
@@ -110,7 +131,7 @@ in
       type = types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.hyggr;
       defaultText = lib.literalExpression "hyggr.packages.\${system}.hyggr";
-      description = "The Hyggr package.";
+      description = "The Hyggr package (with autoDeploy, the version it starts from).";
     };
 
     domain = mkOption {
@@ -166,6 +187,42 @@ in
       type = types.bool;
       default = true;
       description = "Serve the site with services.caddy, as a virtual host for `domain`.";
+    };
+
+    autoDeploy = {
+      enable = mkEnableOption "deploying each new commit on `branch` whose CI passed, without a system rebuild";
+      repository = mkOption {
+        type = types.str;
+        default = "Hyggr/Hyggr";
+        description = "The GitHub repository (owner/name) to deploy from.";
+      };
+      branch = mkOption {
+        type = types.str;
+        default = "main";
+        description = "The branch whose newest green commit is deployed.";
+      };
+      interval = mkOption {
+        type = types.str;
+        default = "5min";
+        description = "How often to look for a new commit (a systemd time span).";
+      };
+      tokenFile = mkOption {
+        type = types.nullOr types.path;
+        default = null;
+        description = ''
+          File with a GitHub token for a private repository: the bare token, or
+          a nix.conf line `access-tokens = github.com=…`. A fine-grained token
+          needs read access to the repository's Contents and Actions (CI).
+        '';
+      };
+      profile = mkOption {
+        type = types.str;
+        default = "/nix/var/nix/profiles/${name}";
+        description = ''
+          The Nix profile the services run from. `nix-env --list-generations
+          --profile <profile>` lists deploys; `--rollback` undoes the last one.
+        '';
+      };
     };
   };
 
@@ -246,7 +303,7 @@ in
       script = ''
         HYGGR_SHARED_SECRET="$(< "$CREDENTIALS_DIRECTORY/shared-secret")"
         export HYGGR_SHARED_SECRET
-        exec ${cfg.package}/bin/hyggr
+        exec ${app}/bin/hyggr
       '';
       serviceConfig = serviceDefaults // {
         LoadCredential = [ "shared-secret:${cfg.sharedSecretFile}" ];
@@ -256,6 +313,61 @@ in
     services.caddy = mkIf cfg.configureCaddy {
       enable = true;
       virtualHosts.${cfg.domain}.extraConfig = site;
+    };
+
+    # --- autoDeploy ------------------------------------------------------------
+
+    # On the first start the profile is the package; deploys move it on from there.
+    systemd.services."${name}-profile" = mkIf dcfg.enable {
+      description = "The profile ${name} runs from";
+      requiredBy = [
+        "${synapseName}.service"
+        "${name}.service"
+      ];
+      before = [
+        "${synapseName}.service"
+        "${name}.service"
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        [ -e ${dcfg.profile} ] || ${config.nix.package}/bin/nix-env --profile ${dcfg.profile} --set ${cfg.package}
+      '';
+    };
+
+    systemd.services."${name}-deploy" = mkIf dcfg.enable {
+      description = "Deploy ${name} from ${dcfg.repository}";
+      after = [
+        "network-online.target"
+        "${name}-profile.service"
+      ];
+      wants = [ "network-online.target" ];
+      environment = {
+        REPO = dcfg.repository;
+        BRANCH = dcfg.branch;
+        PROFILE = dcfg.profile;
+        SERVER_UNIT = "${name}.service";
+        SYNAPSE_UNIT = "${synapseName}.service";
+        SERVER_URL = "http://127.0.0.1:${toString cfg.port}";
+        SYNAPSE_URL = "http://127.0.0.1:${toString cfg.synapsePort}";
+        HOME = "/var/lib/${name}-deploy";
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.getExe deploy;
+        StateDirectory = "${name}-deploy";
+        LoadCredential = lib.optional (dcfg.tokenFile != null) "token:${dcfg.tokenFile}";
+      };
+    };
+
+    systemd.timers."${name}-deploy" = mkIf dcfg.enable {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "2min";
+        OnUnitActiveSec = dcfg.interval;
+      };
     };
   };
 }
