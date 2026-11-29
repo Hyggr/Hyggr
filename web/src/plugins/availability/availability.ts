@@ -15,7 +15,7 @@
 // An empty list means none work for them, which is still an answer.
 
 import type { RelatedEvent } from '../../lib/relations.ts';
-import { toDateField } from '../../lib/format.ts';
+import { formatClock, formatDay, toDateField } from '../../lib/format.ts';
 import { getClient } from '../../lib/matrix.svelte.ts';
 
 export const AVAILABILITY_MSGTYPE = 'hyggr.availability';
@@ -34,6 +34,9 @@ export type Availability =
 	| { kind: 'times'; title: string; starts: string[]; slotMinutes: number; slotsPerDay: number };
 
 export const slotId = (day: number, slot: number) => `${day}:${slot}`;
+
+/** A slot id back as [day, slot]. */
+export const parseSlotId = (id: string) => id.split(':').map(Number) as [number, number];
 
 export const dayCount = (av: Availability) =>
 	av.kind === 'days' ? av.dates.length : av.starts.length;
@@ -157,15 +160,6 @@ export function buildAvailability(input: {
 	return { kind: 'times', title, starts, slotMinutes, slotsPerDay: minutes / slotMinutes };
 }
 
-const dayFormat = new Intl.DateTimeFormat(undefined, {
-	weekday: 'short',
-	day: 'numeric',
-	month: 'short'
-});
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
-export const formatDay = (d: Date) => dayFormat.format(d);
-export const formatClock = (d: Date) => timeFormat.format(d);
-
 /** "Fri 5 Dec" or "Fri 5 Dec, 18:00–20:00" for slots `from` up to (not including) `to`. */
 export function formatSlots(av: Availability, day: number, from: number, to: number): string {
 	const start = slotStart(av, day, from);
@@ -234,20 +228,18 @@ export function summarize(av: Availability, all: Answer[]): Summary {
 			let current: Range | null = null;
 			for (let s = 0; s < slotsPerDay(av); s++) {
 				const people = free.get(slotId(d, s)) ?? [];
-				const isBest = people.length === best;
-				if (current && isBest && samePeople(current.people, people)) current.to = s + 1;
-				else {
-					current = isBest ? { day: d, from: s, to: s + 1, people } : null;
-					if (current) bestRanges.push(current);
-				}
+				if (people.length !== best) current = null;
+				else if (current && samePeople(current.people, people)) current.to = s + 1;
+				else bestRanges.push((current = { day: d, from: s, to: s + 1, people }));
 			}
 		}
 	}
 	return { answered: all.length, free, best, bestRanges };
 }
 
+// Every slot's list is filled in the order of `all`, so comparing in order is enough.
 const samePeople = (a: Answer[], b: Answer[]) =>
-	a.length === b.length && a.every((p) => b.includes(p));
+	a.length === b.length && a.every((p, i) => p === b[i]);
 
 /**
  * The event date for a range: its start and end for times. For a whole day,

@@ -3,11 +3,11 @@
 	import ChevronRight from '@iconify-svelte/akar-icons/chevron-right';
 	import type { SvelteSet } from 'svelte/reactivity';
 	import Button from '../../components/button.svelte';
+	import { formatClock, formatDay } from '../../lib/format.ts';
 	import {
 		dayCount,
-		formatClock,
-		formatDay,
 		formatSlots,
+		parseSlotId,
 		slotId,
 		slotsPerDay,
 		slotStart,
@@ -106,7 +106,7 @@
 	 * swipe skips over slots between two pointer events.
 	 */
 	function paint(id: string) {
-		const [d, s] = id.split(':').map(Number);
+		const [d, s] = parseSlotId(id);
 		const [ld, ls] = last ?? [d, s];
 		const steps = Math.max(Math.abs(d - ld), Math.abs(s - ls));
 		for (let i = 0; i <= steps; i++) {

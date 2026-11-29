@@ -1,20 +1,19 @@
 <script lang="ts">
-	import Cross from '@iconify-svelte/akar-icons/cross';
 	import Button from '../../components/button.svelte';
 	import ErrorMessage from '../../components/errorMessage.svelte';
 	import InputField from '../../components/inputField.svelte';
+	import Sheet from '../../components/sheet.svelte';
 	import Tabs from '../../components/tabs.svelte';
 	import type { CreateProps } from '../types.ts';
 	import {
 		buildAvailability,
 		datesBetween,
 		DEFAULT_TITLE,
-		formatDay,
 		localDate,
 		MAX_DAYS,
 		postAvailability
 	} from './availability.ts';
-	import { toDateField } from '../../lib/format.ts';
+	import { formatDay, toDateField } from '../../lib/format.ts';
 
 	/**
 	 * The sheet for asking when people are free: whole days, or times on some
@@ -22,14 +21,13 @@
 	 */
 	let { roomId, onSend }: CreateProps = $props();
 
-	// A modal <dialog> styled as a sheet from the bottom, like the wheel's.
-	let sheet = $state<HTMLDialogElement>();
+	// Each field is set by open(), each time the sheet opens.
+	let sheet = $state<Sheet>();
 	let title = $state('');
 	let kind = $state<'days' | 'times'>('days');
 	let from = $state('');
 	let to = $state('');
 	let skipped = $state<string[]>([]);
-	// The rest are set by open(), each time the sheet opens.
 	let fromTime = $state('');
 	let toTime = $state('');
 	let error = $state('');
@@ -52,16 +50,7 @@
 		fromTime = '17:00';
 		toTime = '22:00';
 		error = '';
-		sheet?.showModal();
-	}
-
-	function close() {
-		sheet?.close();
-	}
-
-	// Tapping the dimmed backdrop: the click lands on the <dialog> itself.
-	function onSheetClick(e: MouseEvent) {
-		if (e.target === sheet) close();
+		sheet?.open();
 	}
 
 	/** A new first or last day: start again with every day in between. */
@@ -92,7 +81,7 @@
 		try {
 			onSend();
 			await postAvailability(roomId, av);
-			close();
+			sheet?.close();
 		} catch (err) {
 			error = err instanceof Error ? err.message : String(err);
 		} finally {
@@ -101,22 +90,11 @@
 	}
 </script>
 
-<dialog
-	bind:this={sheet}
-	onclick={onSheetClick}
-	aria-labelledby="create-availability-title"
-	class="mx-auto mt-auto mb-0 max-h-[90dvh] w-full max-w-lg rounded-t-md border border-b-0 border-default bg-surface p-0 text-primary shadow-lg transition-transform duration-200 backdrop:bg-scrim/40 open:flex open:flex-col starting:open:translate-y-full"
->
-	<header class="flex items-center gap-3 border-b border-default px-4 py-3">
-		<h2 id="create-availability-title" class="flex-1 text-h3">When are you free?</h2>
-		<Button variant="icon" ariaLabel="Close" onClick={close}>
-			<Cross class="h-5 w-5" aria-hidden="true" />
-		</Button>
-	</header>
+<Sheet bind:this={sheet} title="When are you free?" busy={sending}>
 	<form
 		onsubmit={submit}
 		novalidate
-		class="flex flex-col gap-4 overflow-y-auto px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+		class="flex flex-col gap-4 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
 	>
 		<InputField
 			label="Title (optional)"
@@ -212,8 +190,8 @@
 
 		<ErrorMessage message={error} />
 		<div class="flex justify-end gap-2">
-			<Button variant="secondary" name="Cancel" onClick={close} />
+			<Button variant="secondary" name="Cancel" onClick={() => sheet?.close()} disabled={sending} />
 			<Button type="submit" name="Ask" disabled={sending} />
 		</div>
 	</form>
-</dialog>
+</Sheet>

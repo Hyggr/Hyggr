@@ -46,9 +46,13 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let start = { x: 0, y: 0 };
 
+	// A plugin's sheet (a modal <dialog>) sits inside its message in the page,
+	// but a press in it isn't a press on the message.
+	const inSheet = (e: Event) => !!(e.target as Element | null)?.closest?.('dialog');
+
 	function onPointerDown(e: PointerEvent) {
 		// Mouse users open the menu with a right click (contextmenu below).
-		if (e.pointerType === 'mouse') return;
+		if (e.pointerType === 'mouse' || inSheet(e)) return;
 		start = { x: e.clientX, y: e.clientY };
 		clearTimeout(timer);
 		timer = setTimeout(openMenu, LONG_PRESS);
@@ -66,6 +70,7 @@
 
 	// Right click, the keyboard menu key, and long press on Android.
 	function onContextMenu(e: MouseEvent) {
+		if (inSheet(e)) return;
 		e.preventDefault();
 		openMenu();
 	}
@@ -168,16 +173,13 @@
 			onpointercancel={cancelPress}
 			onpointerleave={cancelPress}
 			oncontextmenu={onContextMenu}
-			class={'w-full max-w-[85%] rounded-md select-none [-webkit-touch-callout:none]' +
+			class={'w-full rounded-md select-none [-webkit-touch-callout:none]' +
 				(menuOpen || highlighted ? ' outline-2 outline-accent-primary' : '')}
 		>
 			{@render content()}
 		</div>
 	{:else if message.poll}
-		<div
-			class={'w-full max-w-[85%] rounded-md' +
-				(highlighted ? ' outline-2 outline-accent-primary' : '')}
-		>
+		<div class={'w-full rounded-md' + (highlighted ? ' outline-2 outline-accent-primary' : '')}>
 			<ChatPoll poll={message.poll} {onVote} {onEndPoll} />
 		</div>
 	{:else}

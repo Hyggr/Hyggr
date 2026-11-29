@@ -13,10 +13,23 @@ export function formatDate(date: string | null): string {
 	});
 }
 
+const clockFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const dayFormat = new Intl.DateTimeFormat(undefined, {
+	weekday: 'short',
+	day: 'numeric',
+	month: 'short'
+});
+
+/** "19:00" (or "07:00 PM", as your locale writes it). */
+export const formatClock = (d: Date) => clockFormat.format(d);
+
+/** "Sat 5 Dec". */
+export const formatDay = (d: Date) => dayFormat.format(d);
+
 /** "14:05" today, otherwise "6 Nov, 14:05". */
 export function formatTime(ts: number): string {
 	const d = new Date(ts);
-	const time = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+	const time = formatClock(d);
 	if (d.toDateString() === new Date().toDateString()) return time;
 	return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`;
 }

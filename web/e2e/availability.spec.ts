@@ -19,6 +19,12 @@ async function askWhenFree(
 
 const card = (page: Page) => page.getByRole('group', { name: 'Message from Olivia Organiser' });
 
+/** Opens the sheet for marking your own times, from the card. */
+async function markWhenFree(page: Page, button = "Mark when you're free") {
+	await card(page).getByRole('button', { name: button }).click();
+	return page.getByRole('dialog', { name: "Mark when you're free" });
+}
+
 test('people mark the days they can make, and the organiser picks one', async ({
 	page,
 	newPage
@@ -44,20 +50,21 @@ test('people mark the days they can make, and the organiser picks one', async ({
 	await expect(mine.getByText('0 have answered · Waiting for you, Gus Guest')).toBeVisible();
 	await expect(mine.getByRole('button', { name: 'Sat 22 Jun' })).toHaveCount(0);
 
-	await mine.getByRole('button', { name: "Mark when you're free" }).click();
-	await mine.getByRole('button', { name: 'Thu 20 Jun' }).click();
-	await mine.getByRole('button', { name: 'Fri 21 Jun' }).click();
-	await mine.getByRole('button', { name: 'Save' }).click();
+	const myAnswer = await markWhenFree(page);
+	await myAnswer.getByRole('button', { name: 'Thu 20 Jun' }).click();
+	await myAnswer.getByRole('button', { name: 'Fri 21 Jun' }).click();
+	await myAnswer.getByRole('button', { name: 'Save' }).click();
+	await expect(myAnswer).toBeHidden();
 	await expect(mine.getByText('Best time so far')).toBeVisible();
 	await expect(mine.getByText('1 has answered · Waiting for Gus Guest')).toBeVisible();
 
 	// The guest can make Friday and Sunday: Friday works for everyone.
 	const guest = await acceptInvite(newPage, link, 'Gus Guest');
 	const theirs = card(guest);
-	await theirs.getByRole('button', { name: "Mark when you're free" }).click();
-	await theirs.getByRole('button', { name: 'Fri 21 Jun' }).click();
-	await theirs.getByRole('button', { name: 'Sun 23 Jun' }).click();
-	await theirs.getByRole('button', { name: 'Save' }).click();
+	const theirAnswer = await markWhenFree(guest);
+	await theirAnswer.getByRole('button', { name: 'Fri 21 Jun' }).click();
+	await theirAnswer.getByRole('button', { name: 'Sun 23 Jun' }).click();
+	await theirAnswer.getByRole('button', { name: 'Save' }).click();
 	await expect(theirs.getByText('Everyone (2) can make')).toBeVisible();
 	await expect(
 		theirs.getByRole('listitem').filter({ hasText: 'Olivia Organiser, You' })
@@ -66,8 +73,10 @@ test('people mark the days they can make, and the organiser picks one', async ({
 	// Only organisers can set the date.
 	await expect(theirs.getByRole('button', { name: 'Use this time' })).toHaveCount(0);
 
-	// Who can make a day.
+	// Who can make a day, in the heat map that opens on request.
 	await expect(mine.getByText('2 have answered')).toBeVisible();
+	await expect(mine.getByRole('button', { name: 'Thu 20 Jun: 1 of 2 free' })).toHaveCount(0);
+	await mine.getByRole('button', { name: 'See all days' }).click();
 	await mine.getByRole('button', { name: 'Thu 20 Jun: 1 of 2 free' }).click();
 	await expect(mine.getByText("Can't: Gus Guest")).toBeVisible();
 
@@ -93,29 +102,32 @@ test('people paint the times they can make', async ({ page, newPage }) => {
 
 	// The organiser drags down Thursday from 18:00 to 20:00.
 	const mine = card(page);
-	await mine.getByRole('button', { name: "Mark when you're free" }).click();
-	await mine.getByRole('button', { name: 'Thu 20 Jun, 18:00–18:30' }).hover();
+	const myAnswer = await markWhenFree(page);
+	await myAnswer.getByRole('button', { name: 'Thu 20 Jun, 18:00–18:30' }).hover();
 	await page.mouse.down();
-	await mine.getByRole('button', { name: 'Thu 20 Jun, 19:30–20:00' }).hover();
+	await myAnswer.getByRole('button', { name: 'Thu 20 Jun, 19:30–20:00' }).hover();
 	await page.mouse.up();
 	for (const slot of ['18:00–18:30', '18:30–19:00', '19:00–19:30', '19:30–20:00']) {
-		await expect(mine.getByRole('button', { name: `Thu 20 Jun, ${slot}` })).toHaveAttribute(
+		await expect(myAnswer.getByRole('button', { name: `Thu 20 Jun, ${slot}` })).toHaveAttribute(
 			'aria-pressed',
 			'true'
 		);
 	}
-	await mine.getByRole('button', { name: 'Save' }).click();
+	await myAnswer.getByRole('button', { name: 'Save' }).click();
+	await expect(myAnswer).toBeHidden();
 
 	// The guest can only make 19:00 to 20:00.
 	const guest = await acceptInvite(newPage, link, 'Gus Guest');
 	const theirs = card(guest);
-	await theirs.getByRole('button', { name: "Mark when you're free" }).click();
-	await theirs.getByRole('button', { name: 'Thu 20 Jun, 19:00–19:30' }).click();
-	await theirs.getByRole('button', { name: 'Thu 20 Jun, 19:30–20:00' }).click();
-	await theirs.getByRole('button', { name: 'Save' }).click();
+	const theirAnswer = await markWhenFree(guest);
+	await theirAnswer.getByRole('button', { name: 'Thu 20 Jun, 19:00–19:30' }).click();
+	await theirAnswer.getByRole('button', { name: 'Thu 20 Jun, 19:30–20:00' }).click();
+	await theirAnswer.getByRole('button', { name: 'Save' }).click();
 	await expect(theirs.getByText('Everyone (2) can make')).toBeVisible();
 	await expect(theirs.getByText('Thu 20 Jun, 19:00–20:00')).toBeVisible();
 
+	// Wait for the guest's answer to reach the organiser, or they'd pick their own best time.
+	await expect(mine.getByText('Everyone (2) can make')).toBeVisible();
 	await mine.getByRole('button', { name: 'Use this time' }).click();
 	await mine.getByRole('button', { name: 'Set the date' }).click();
 	await expect(mine.getByText("The event's date")).toBeVisible();

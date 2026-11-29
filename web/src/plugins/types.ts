@@ -10,6 +10,7 @@
 
 import type Plus from '@iconify-svelte/akar-icons/plus';
 import type { Component } from 'svelte';
+import type { Participant } from '../lib/api.ts';
 import type {
 	ChatMessage,
 	DetailsChanges,
@@ -27,10 +28,15 @@ export interface CreateProps {
 /** The sheet a plugin opens from the + menu. It must export open(). */
 export type CreateSheet = Component<CreateProps, { open: () => void }>;
 
-/** What the chat gives a plugin's message. */
 /** What a plugin's message may read about its event. */
-export type PluginEvent = Readonly<Pick<EventRoom, 'details' | 'participants' | 'myUserId'>>;
+export type PluginEvent = Readonly<
+	Pick<EventRoom, 'details' | 'myUserId'> & {
+		/** Everyone taking part (see participants() in lib/eventRoom.svelte.ts). */
+		participants: Participant[];
+	}
+>;
 
+/** What the chat gives a plugin's message. */
 export interface MessageProps {
 	roomId: string;
 	message: ChatMessage;

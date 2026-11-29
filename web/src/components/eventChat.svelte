@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import {
 		loadOlder,
+		participants,
 		resendMessage,
 		setPinned,
 		updateDetails,
@@ -28,6 +29,13 @@
 		room,
 		reportErrors
 	}: { roomId: string; room: EventRoom; reportErrors: ReportErrors } = $props();
+
+	// What a plugin's message may read about the event.
+	const pluginEvent = $derived({
+		details: room.details,
+		myUserId: room.myUserId,
+		participants: participants(room)
+	});
 
 	// When the chat opened this event, by this device's clock: messages sent
 	// after it arrived while it was open (see MessageProps.live).
@@ -211,7 +219,7 @@
 		<plugin.Message
 			{roomId}
 			{message}
-			event={room}
+			event={pluginEvent}
 			setDetails={room.canEdit
 				? (changes) => reported(() => updateDetails(roomId, changes))
 				: undefined}
