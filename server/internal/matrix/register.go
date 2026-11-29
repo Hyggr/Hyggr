@@ -96,14 +96,18 @@ func (c *Client) RegisterGuest(ctx context.Context, displayName string) (userID 
 // LoginGuest logs in to an account RegisterGuest made, on a new device each
 // time, so every phone or laptop that picks the name has its own login and
 // encryption keys.
-func (c *Client) LoginGuest(ctx context.Context, userID string) (Session, error) {
+//
+// clientIP is the guest's own address, passed on as X-Forwarded-For. Synapse
+// limits logins per address, and without it every guest would count as this
+// server's. "" sends none.
+func (c *Client) LoginGuest(ctx context.Context, userID, clientIP string) (Session, error) {
 	username, _, _ := strings.Cut(strings.TrimPrefix(userID, "@"), ":")
 	var res struct {
 		UserID      string `json:"user_id"`
 		AccessToken string `json:"access_token"`
 		DeviceID    string `json:"device_id"`
 	}
-	err := c.do(ctx, "POST", "/_matrix/client/v3/login", "", map[string]any{
+	err := c.send(ctx, "POST", "/_matrix/client/v3/login", "", clientIP, map[string]any{
 		"type":                        "m.login.password",
 		"identifier":                  map[string]string{"type": "m.id.user", "user": username},
 		"password":                    guestPassword(c.sharedSecret, username),

@@ -1,0 +1,93 @@
+# Hyggr in production: Caddy (HTTPS, the web app) in front of the Go server and
+# Synapse, with PostgreSQL behind them. Settings come from .env (copy
+# .env.example). Start or update with:
+#   docker compose -f compose.prod.yml up -d --build
+# Works with Docker and Podman. Only Caddy's ports are published.
+# Not "hyggr": compose.yml in a checkout named hyggr/ is that project already,
+# so the two would share volumes (and `mise run reset` would delete these).
+name: hyggr-prod
+
+# Where this instance lives, shared by Synapse and the Go server.
+x-instance: &instance
+  HYGGR_SERVER_NAME: ${HYGGR_SERVER_NAME:-${HYGGR_DOMAIN}}
+  HYGGR_PUBLIC_URL: https://${HYGGR_DOMAIN:?set HYGGR_DOMAIN in .env}
+
+services:
+  # One PostgreSQL server with two databases: "hyggr" for our Go server and
+  # "synapse" for the Matrix homeserver (made by postgres/init.sql).
+  postgres:
+    image: docker.io/library/postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hyggr
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: hyggr
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro,z
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "hyggr"]
+      interval: 5s
+      retries: 20
+
+  # The Matrix homeserver. Accounts, rooms and messages live here, and its
+  # volume holds the signing key and uploaded media: back it up.
+  synapse:
+    image: docker.io/matrixdotorg/synapse:v1.162.0
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *instance
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      HYGGR_SHARED_SECRET: ${HYGGR_SHARED_SECRET:?set HYGGR_SHARED_SECRET in .env}
+    entrypoint: ["sh", "/config/start-prod.sh"]
+    volumes:
+      - ./synapse:/config:ro,z
+      - synapse-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8008/health"]
+      interval: 10s
+      retries: 30
+
+  # Our Go server (API under /api).
+  hyggr:
+    build:
+      context: .
+      target: hyggr
+    restart: unless-stopped
+    depends_on:
+      synapse:
+        condition: service_healthy
+    environment:
+      <<: *instance
+      HYGGR_HOMESERVER_URL: http://synapse:8008
+      HYGGR_DATABASE_URL: postgres://hyggr@postgres:5432/hyggr?sslmode=disable
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      HYGGR_SHARED_SECRET: ${HYGGR_SHARED_SECRET}
+      HYGGR_BOT_USERNAME: ${HYGGR_BOT_USERNAME:-hyggrbot}
+
+  # HTTPS and the web app; forwards /api to the Go server and /_matrix to Synapse.
+  caddy:
+    build:
+      context: .
+      target: caddy
+    restart: unless-stopped
+    depends_on:
+      - hyggr
+    environment:
+      HYGGR_DOMAIN: ${HYGGR_DOMAIN}
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp" # HTTP/3
+    volumes:
+      - caddy-data:/data # certificates
+      - caddy-config:/config
+
+volumes:
+  postgres-data:
+  synapse-data:
+  caddy-data:
+  caddy-config:

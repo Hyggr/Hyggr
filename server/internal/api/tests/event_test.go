@@ -168,7 +168,7 @@ func TestCreateEventNeedsAccount(t *testing.T) {
 	movie := newEvent(t, s, "Movie night", "alex")
 	rooms++
 	anna := addGuest(t, s, movie, "Anna")
-	login := pickName(t, s, movie, anna.UserID)
+	login := pickName(t, s, movie, anna.UserID, "")
 	if rec := postAs(s, login.AccessToken, "/api/events", `{"title": "Anna's party"}`); rec.Code != http.StatusForbidden {
 		t.Errorf("guest: status = %d, want 403", rec.Code)
 	}

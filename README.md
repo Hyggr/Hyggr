@@ -15,7 +15,7 @@ Browser ──▶ Vite :5173 ──┬── /api      ──▶ Go server :3000
                          └── /_matrix  ──▶ Synapse :8008   ──▶ PostgreSQL (synapse)
 ```
 
-In development, Vite serves the web app and forwards `/api` and `/_matrix`, so the browser only talks to one address. In production, Caddy will do the same job.
+In development, Vite serves the web app and forwards `/api` and `/_matrix`, so the browser only talks to one address. In production, Caddy does the same job (see [Hosting](#hosting)).
 
 ## Getting started
 
@@ -69,7 +69,8 @@ Screenshots end up in `.playwright-mcp/` (ignored by git).
 ```
 compose.yml               containers for development
 postgres/init.sql         makes the "synapse" database next to "hyggr"
-synapse/homeserver.yaml   Synapse's settings (development only)
+synapse/homeserver.yaml   Synapse's settings, shared by development and production
+synapse/dev.yaml          Synapse's development-only settings
 mise.toml                 tool versions and commands
 
 server/
@@ -92,6 +93,32 @@ web/
 2. Add a matching function to `web/src/lib/api.ts`.
 3. Call it from a page.
 
+## Hosting
+
+`compose.prod.yml` runs a real instance: Caddy (HTTPS and the built web app) in front of the Go server and Synapse, with PostgreSQL behind them. Only Caddy's ports 80 and 443 are open.
+
+You need a server with Docker or Podman, a domain whose DNS record points at it, and ports 80 and 443 reachable from the internet (Caddy uses them to get the HTTPS certificate).
+
+```sh
+cp .env.example .env    # then fill it in: the domain and two secrets (openssl rand -hex 32)
+docker compose -f compose.prod.yml up -d --build
+```
+
+To update: `git pull`, then the same `up` command again. Logs: `docker compose -f compose.prod.yml logs -f`.
+
+- **Choose the Matrix server name carefully.** It is part of every user and room ID, and changing it later means deleting all of Synapse's data. It defaults to the domain; set `HYGGR_SERVER_NAME` in `.env` for another one (that domain must then serve `/.well-known/matrix/*` pointing here).
+- **Back up** the `postgres-data` volume (or `pg_dump` both databases, `hyggr` and `synapse`) and the `synapse-data` volume, which holds Synapse's signing key and uploaded media.
+- **Federation** with other Matrix servers works over port 443: Synapse serves `/.well-known/matrix/server`.
+- Synapse's admin API (`/_synapse`) isn't reachable from outside; only the Go server uses it.
+
+| File | What |
+|---|---|
+| `compose.prod.yml` | the production containers |
+| `.env.example` | the settings a host fills in (copy to `.env`) |
+| `Dockerfile` | builds the Go server image and the Caddy image with the web app |
+| `Caddyfile` | routes `/api` to the Go server, `/_matrix` to Synapse, the rest to the web app |
+| `synapse/prod.yaml` | Synapse's production-only settings, on top of `synapse/homeserver.yaml`; `synapse/start-prod.sh` adds the server name and address from `.env` |
+
 ## Server settings
 
 The server reads these environment variables. The defaults work with `compose.yml`.
@@ -103,5 +130,5 @@ The server reads these environment variables. The defaults work with `compose.ym
 | `HYGGR_PUBLIC_URL` | `http://localhost:5173` |
 | `HYGGR_HOMESERVER_URL` | `http://127.0.0.1:8008` |
 | `HYGGR_DATABASE_URL` | `postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable` |
-| `HYGGR_SHARED_SECRET` | `hyggr-dev-secret` (must match `registration_shared_secret` in `synapse/homeserver.yaml`) |
+| `HYGGR_SHARED_SECRET` | `hyggr-dev-secret` (must match `registration_shared_secret` in `synapse/dev.yaml`) |
 | `HYGGR_BOT_USERNAME` | `hyggrbot` |

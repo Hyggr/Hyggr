@@ -1,6 +1,6 @@
-# Synapse settings for development only. Not safe for production.
-server_name: "localhost"
-public_baseurl: "http://localhost:5173/"
+# Synapse settings shared by development and production. Synapse is started
+# with this file and then dev.yaml or prod.yaml, whose top-level keys replace
+# the ones here whole, so each key belongs in only one of the files.
 report_stats: false
 
 pid_file: /data/homeserver.pid
@@ -16,44 +16,23 @@ listeners:
     resources:
       - names: [client, federation]
 
+# The password comes from PGPASSWORD in the container's environment.
 database:
   name: psycopg2
   args:
     host: postgres
     user: hyggr
-    password: hyggr
     database: synapse
 
 # Nobody can sign up directly. The Go server creates accounts through the
-# admin API, proving it knows this secret (HYGGR_SHARED_SECRET on its side).
+# admin API, proving it knows the registration shared secret
+# (HYGGR_SHARED_SECRET on its side).
 enable_registration: false
-registration_shared_secret: "hyggr-dev-secret"
 suppress_key_server_warning: true
+
 # Invites carry a little of the room's state, so you can see what you're invited
 # to before joining. Include the Hyggr event details, which is how the web app
 # tells an event invite from any other room.
-# Synapse allows only a few logins per address every few minutes. In
-# development everyone (the Go server's bot, the web app, tests) logs in from
-# 127.0.0.1, so that runs out quickly. Development only.
-rc_login:
-  address:
-    per_second: 10
-    burst_count: 100
-  account:
-    per_second: 10
-    burst_count: 100
-  failed_attempts:
-    per_second: 10
-    burst_count: 100
 room_prejoin_state:
   additional_event_types:
     - hyggr.event
-# Synapse sends email through Mailpit (see compose.yml): the confirmation link
-# when someone adds an email address to their account. Read them at
-# http://localhost:8025. Mailpit has no TLS, so don't try it.
-email:
-  smtp_host: mailpit
-  smtp_port: 1025
-  enable_tls: false
-  notif_from: "%(app)s <noreply@localhost>"
-  app_name: Hyggr
