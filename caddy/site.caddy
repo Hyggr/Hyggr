@@ -1,0 +1,39 @@
+# The site: the web app, and the routes to the Go server and Synapse. Imported
+# by Caddyfile (compose.prod.yml) and the NixOS module (nix/module.nix) with
+# three arguments: the Go server's address, Synapse's, and the web app's folder.
+encode
+root * {args[2]}
+
+# Our Go server.
+handle /api/* {
+	reverse_proxy {args[0]}
+}
+
+# The Matrix homeserver: the client and federation APIs, and the
+# .well-known files that tell clients and other servers where it is.
+# Synapse's admin API (/_synapse) is deliberately not routed.
+@synapse path /_matrix/* /.well-known/matrix/*
+handle @synapse {
+	reverse_proxy {args[1]}
+}
+
+# The web app's built files have a hash in their name, so they never change and
+# can be kept forever. A missing one is a 404, not index.html: a browser still on
+# an older version would otherwise keep that page as the script for good.
+handle /assets/* {
+	@found file
+	header @found Cache-Control "public, max-age=31536000, immutable"
+	file_server
+}
+
+# The web app. Unknown paths get index.html, since the app does its own routing.
+# Browsers check for a new index.html on every visit, so an update reaches them.
+# No ETag or Last-Modified: in the Nix store every file has the same date, so
+# those would only change with the file's size and a new version could get a 304.
+handle {
+	header Cache-Control "no-cache"
+	header -ETag
+	header -Last-Modified
+	try_files {path} /index.html
+	file_server
+}

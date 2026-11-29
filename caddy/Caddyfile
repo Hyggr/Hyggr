@@ -1,0 +1,6 @@
+# Production web server: does what Vite's dev proxy does in development, so the
+# browser only talks to one address. Caddy gets the HTTPS certificate itself.
+# HYGGR_DOMAIN comes from .env (see compose.prod.yml).
+{$HYGGR_DOMAIN} {
+	import /etc/caddy/site.caddy hyggr:3000 synapse:8008 /srv
+}

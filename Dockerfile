@@ -29,5 +29,5 @@ EXPOSE 3000
 ENTRYPOINT ["/hyggr"]
 
 FROM docker.io/library/caddy:2-alpine AS caddy
-COPY Caddyfile /etc/caddy/Caddyfile
+COPY caddy/ /etc/caddy/
 COPY --from=web /src/web/dist /srv
