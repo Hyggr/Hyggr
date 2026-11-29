@@ -43,9 +43,11 @@ api() {
 # CI's verdict on a commit: green, red or pending. A commit that only changes
 # nix/hashes.json (CI's own commit after a merge, which runs no CI) gets its
 # parent's verdict.
+# CI is GitHub Actions, so its workflow runs for the commit are the verdict (a
+# fine-grained token can read those, but not check runs).
 verdict() {
 	local sha=$1 runs commit
-	runs=$(api "commits/$sha/check-runs?per_page=100")
+	runs=$(api "actions/runs?head_sha=$sha&per_page=100")
 	if [ "$(jq '.total_count' <<<"$runs")" = 0 ]; then
 		commit=$(api "commits/$sha")
 		if [ "$(jq -r '[.files[].filename] | join(" ")' <<<"$commit")" = nix/hashes.json ]; then
@@ -56,8 +58,8 @@ verdict() {
 		return
 	fi
 	jq -r '
-		if any(.check_runs[]; .status != "completed") then "pending"
-		elif all(.check_runs[]; .conclusion | IN("success", "skipped", "neutral")) then "green"
+		if any(.workflow_runs[]; .status != "completed") then "pending"
+		elif all(.workflow_runs[]; .conclusion | IN("success", "skipped", "neutral")) then "green"
 		else "red" end' <<<"$runs"
 }
 
