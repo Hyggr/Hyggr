@@ -1,8 +1,8 @@
 #!/bin/sh
-# Starts Synapse in production (compose.prod.yml): writes prod.yaml and the
-# shared secret from the environment into /data, readable only by Synapse,
-# makes the signing key on the first start, then starts Synapse normally.
-# The database password reaches Synapse as PGPASSWORD, not through the file.
+# Starts Synapse in production (compose.prod.yml): writes this instance's
+# address and the shared secret from the environment into /data, readable only
+# by Synapse, then starts it with them on top of homeserver.yaml and prod.yaml.
+# The database password reaches Synapse as PGPASSWORD, not through a file.
 set -eu
 
 # The values are pasted into YAML, so keep them to characters that need no quoting.
@@ -15,17 +15,9 @@ for value in "$HYGGR_SERVER_NAME" "$HYGGR_PUBLIC_URL"; do
 	esac
 done
 
-# A new volume belongs to root; Synapse runs as 991.
-[ "$(stat -c %u /data)" = 991 ] || chown -R 991:991 /data
-
 umask 077
-sed \
-	-e "s|__SERVER_NAME__|$HYGGR_SERVER_NAME|" \
-	-e "s|__PUBLIC_URL__|$HYGGR_PUBLIC_URL|" \
-	/config/prod.yaml >/data/prod.yaml
+printf 'server_name: "%s"\npublic_baseurl: "%s/"\n' "$HYGGR_SERVER_NAME" "$HYGGR_PUBLIC_URL" >/data/instance.yaml
 printf '%s' "$HYGGR_SHARED_SECRET" >/data/shared_secret
-chown 991:991 /data/prod.yaml /data/shared_secret
+chown 991:991 /data/instance.yaml /data/shared_secret
 
-set -- -c /config/homeserver.yaml -c /data/prod.yaml
-[ -f /data/signing.key ] || gosu 991:991 python -m synapse.app.homeserver "$@" --generate-keys
-exec /start.py run "$@"
+exec sh /config/start.sh /config/homeserver.yaml /config/prod.yaml /data/instance.yaml

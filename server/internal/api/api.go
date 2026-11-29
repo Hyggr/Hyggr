@@ -97,14 +97,12 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
 }
 
-// clientIP is the address a request came from. Behind Caddy that's the last
-// X-Forwarded-For entry, which Caddy sets itself, replacing any the client sent.
+// clientIP is the address a request came from. Behind Caddy that's
+// X-Forwarded-For, which Caddy sets to the client's address, replacing any the
+// client sent.
 func clientIP(r *http.Request) string {
-	if xff := r.Header.Values("X-Forwarded-For"); len(xff) > 0 {
-		entries := strings.Split(xff[len(xff)-1], ",")
-		if ip := strings.TrimSpace(entries[len(entries)-1]); net.ParseIP(ip) != nil {
-			return ip
-		}
+	if ip := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); net.ParseIP(ip) != nil {
+		return ip
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

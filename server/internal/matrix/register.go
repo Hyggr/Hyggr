@@ -7,7 +7,6 @@ import (
 	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/hex"
-	"net/http"
 	"strings"
 )
 
@@ -108,11 +107,7 @@ func (c *Client) LoginGuest(ctx context.Context, userID, clientIP string) (Sessi
 		AccessToken string `json:"access_token"`
 		DeviceID    string `json:"device_id"`
 	}
-	var header http.Header
-	if clientIP != "" {
-		header = http.Header{"X-Forwarded-For": {clientIP}}
-	}
-	err := c.send(ctx, "POST", "/_matrix/client/v3/login", "", header, map[string]any{
+	err := c.send(ctx, "POST", "/_matrix/client/v3/login", "", clientIP, map[string]any{
 		"type":                        "m.login.password",
 		"identifier":                  map[string]string{"type": "m.id.user", "user": username},
 		"password":                    guestPassword(c.sharedSecret, username),

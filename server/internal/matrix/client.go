@@ -58,11 +58,12 @@ func HasCode(err error, code string) bool {
 // successful response is decoded into out if not nil. token is an access token,
 // or "" for requests that need none.
 func (c *Client) do(ctx context.Context, method, path, token string, in, out any) error {
-	return c.send(ctx, method, path, token, nil, in, out)
+	return c.send(ctx, method, path, token, "", in, out)
 }
 
-// send is do with extra request headers.
-func (c *Client) send(ctx context.Context, method, path, token string, header http.Header, in, out any) error {
+// send is do on behalf of a client at the address forwardedFor, which Synapse
+// then sees instead of ours; "" sends none.
+func (c *Client) send(ctx context.Context, method, path, token, forwardedFor string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -75,8 +76,8 @@ func (c *Client) send(ctx context.Context, method, path, token string, header ht
 	if err != nil {
 		return err
 	}
-	for k, v := range header {
-		req.Header[k] = v
+	if forwardedFor != "" {
+		req.Header.Set("X-Forwarded-For", forwardedFor)
 	}
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")

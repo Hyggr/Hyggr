@@ -117,7 +117,7 @@ To update: `git pull`, then the same `up` command again. Logs: `docker compose -
 | `.env.example` | the settings a host fills in (copy to `.env`) |
 | `Dockerfile` | builds the Go server image and the Caddy image with the web app |
 | `Caddyfile` | routes `/api` to the Go server, `/_matrix` to Synapse, the rest to the web app |
-| `synapse/prod.yaml` | Synapse's production-only settings (on top of `synapse/homeserver.yaml`), filled in from `.env` by `synapse/start-prod.sh` |
+| `synapse/prod.yaml` | Synapse's production-only settings, on top of `synapse/homeserver.yaml`; `synapse/start-prod.sh` adds the server name and address from `.env` |
 
 ## Server settings
 

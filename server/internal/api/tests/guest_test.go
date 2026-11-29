@@ -41,9 +41,17 @@ func inviteToken(t *testing.T, e event) string {
 }
 
 // pickName picks a name from the participant list through the invite link.
-func pickName(t *testing.T, s *api.Server, e event, userID string) api.GuestLogin {
+// forwardedFor is the X-Forwarded-For Caddy would add, or "" for none.
+func pickName(t *testing.T, s *api.Server, e event, userID, forwardedFor string) api.GuestLogin {
 	t.Helper()
-	rec := post(s, "/api/invites/"+inviteToken(t, e)+"/guests/join", fmt.Sprintf(`{"userId": %q}`, userID))
+	req := httptest.NewRequest(http.MethodPost, "/api/invites/"+inviteToken(t, e)+"/guests/join",
+		strings.NewReader(fmt.Sprintf(`{"userId": %q}`, userID)))
+	req.Header.Set("Content-Type", "application/json")
+	if forwardedFor != "" {
+		req.Header.Set("X-Forwarded-For", forwardedFor)
+	}
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("picking %s: status = %d, body %s", userID, rec.Code, rec.Body)
 	}
@@ -189,7 +197,7 @@ func TestJoinAsGuest(t *testing.T) {
 	}
 
 	// Picking Anna gives a working login for her, and she's invited to the room.
-	login := pickName(t, s, movie, anna.UserID)
+	login := pickName(t, s, movie, anna.UserID, "")
 	if login.RoomID != movie.RoomID || login.UserID != anna.UserID || syn.TokenOwner(login.AccessToken) != anna.UserID {
 		t.Errorf("login = %+v", login)
 	}
@@ -204,16 +212,7 @@ func TestJoinAsGuest(t *testing.T) {
 	// Another device picking her, once she's in the room, gets a login of its own.
 	// This one comes through Caddy, which names the client in X-Forwarded-For.
 	syn.Join(anna.UserID, movie.RoomID)
-	req := httptest.NewRequest(http.MethodPost, "/api/invites/"+inviteToken(t, movie)+"/guests/join",
-		strings.NewReader(fmt.Sprintf(`{"userId": %q}`, anna.UserID)))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Forwarded-For", "203.0.113.7")
-	rec = httptest.NewRecorder()
-	s.ServeHTTP(rec, req)
-	var second api.GuestLogin
-	if err := json.NewDecoder(rec.Body).Decode(&second); err != nil || rec.Code != http.StatusOK {
-		t.Fatalf("second pick: status = %d, err %v", rec.Code, err)
-	}
+	second := pickName(t, s, movie, anna.UserID, "203.0.113.7")
 	if got := syn.LoginAddresses[len(syn.LoginAddresses)-1]; got != "203.0.113.7" {
 		t.Errorf("login address through Caddy = %q, want 203.0.113.7", got)
 	}

@@ -1,8 +1,6 @@
 # Synapse settings for production (compose.prod.yml), on top of
-# homeserver.yaml. A template: start-prod.sh fills in the __PLACEHOLDERS__
-# from .env and writes the result to /data/prod.yaml in the container.
-server_name: "__SERVER_NAME__"
-public_baseurl: "__PUBLIC_URL__/"
+# homeserver.yaml. start-prod.sh adds the server name and public address
+# from .env.
 
 # Serve /.well-known/matrix/server, so other homeservers find this one on port
 # 443 (through Caddy) instead of 8448.
