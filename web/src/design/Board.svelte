@@ -36,6 +36,7 @@
 	import AlignLeft from '@iconify-svelte/akar-icons/align-left';
 	import RSVPBadge, { type RSVPStatus } from '../components/RSVPBadge.svelte';
 	import RsvpPicker from '../components/rsvpPicker.svelte';
+	import clock from '../../static/clock-1.svg';
 	import SearchField from '../components/searchField.svelte';
 	import SpinWheel from '../components/spinWheel.svelte';
 	import TextField from '../components/textField.svelte';
@@ -459,7 +460,10 @@
 		{@render component('searchField', '', search)}
 
 		{#snippet textFields()}
-			<div class="flex gap-3"><TextField text="Plain" /><TextField text="3" border /></div>
+			<div class="flex gap-3">
+				<TextField text="Plain" /><TextField text="3" border />
+				<TextField text="Sat 6 Dec, 19:00" symbol={clock} />
+			</div>
 		{/snippet}
 		{@render component('textField', '', textFields)}
 
