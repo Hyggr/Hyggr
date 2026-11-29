@@ -27,7 +27,8 @@ handle /assets/* {
 }
 
 # The web app. Unknown paths get index.html, since the app does its own routing.
-# Browsers check for a new index.html on every visit, so an update reaches them.
+# Browsers check for a new index.html and service worker (sw.js) on every visit,
+# so an update reaches them; the service worker switches to it on the next start.
 # No ETag or Last-Modified: in the Nix store every file has the same date, so
 # those would only change with the file's size and a new version could get a 304.
 handle {
