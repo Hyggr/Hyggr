@@ -25,3 +25,10 @@ The design tokens (colors, type, radius) are in `web/src/app.css`, which mirrors
 ## Testing
 - Don't make overly specific e2e tests. Reserve it for critical paths.
 - Run tests with `mise run check` before opening a PR
+
+## Decisions
+Put important decisions a group member made in docs/decisions.md.
+These are decisions that are useful to have in the report.
+Ask the user if you are unsure if the decision should be recorded or not.
+If you (the agent) made a decision on behalf of the user. Don't record it without asking the user.
+Don't guess or invent reasons.
