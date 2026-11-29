@@ -44,11 +44,16 @@
 	function dismiss() {
 		if (!busy) close();
 	}
+
+	// A tap on the backdrop must start there too: a drag from inside the
+	// sheet that ends outside it also clicks the dialog itself.
+	let pressedBackdrop = false;
 </script>
 
 <dialog
 	bind:this={dialog}
-	onclick={(e) => e.target === dialog && dismiss()}
+	onpointerdown={(e) => (pressedBackdrop = e.target === dialog)}
+	onclick={(e) => e.target === dialog && pressedBackdrop && dismiss()}
 	oncancel={(e) => busy && e.preventDefault()}
 	onclose={() => (isOpen = false)}
 	aria-labelledby="{id}-title"

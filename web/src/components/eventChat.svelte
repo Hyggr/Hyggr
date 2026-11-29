@@ -46,16 +46,10 @@
 	 * then rejecting, so the plugin knows too.
 	 */
 	async function reported(action: () => Promise<void>) {
-		let failed: unknown = null;
-		await reportErrors(async () => {
-			try {
-				await action();
-			} catch (err) {
-				failed = err;
-				throw err;
-			}
-		});
-		if (failed) throw failed;
+		const run = action();
+		await reportErrors(() => run);
+		// Awaiting it again rethrows whatever it was rejected with.
+		await run;
 	}
 
 	let chat = $state<HTMLElement>();

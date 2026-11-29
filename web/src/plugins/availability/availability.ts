@@ -7,8 +7,9 @@
 // Two kinds:
 // - days: whole days, as calendar dates ("2026-12-05"), the same date for
 //   everyone wherever they are.
-// - times: each day's first slot as an absolute time (ISO, UTC), so people in
-//   another timezone see the slots in their own time.
+// - times: each day split into one-hour slots, with its first slot as an
+//   absolute time (ISO, UTC), so people in another timezone see the slots in
+//   their own time.
 //
 // A slot is named "<day index>:<slot index>"; a whole day is slot 0. Each
 // answer lists all the slots someone can make, and their latest one counts.
@@ -26,12 +27,13 @@ export const MAX_DAYS = 14;
 /** How far apart the first and last day offered may be. */
 const MAX_RANGE_DAYS = 31;
 const MAX_SLOTS_PER_DAY = 24;
-const SLOT_LENGTHS = [30, 60];
+/** Times are always split into whole hours. */
+export const SLOT_MINUTES = 60;
 export const DEFAULT_TITLE = 'When are you free?';
 
 export type Availability =
 	| { kind: 'days'; title: string; dates: string[] }
-	| { kind: 'times'; title: string; starts: string[]; slotMinutes: number; slotsPerDay: number };
+	| { kind: 'times'; title: string; starts: string[]; slotsPerDay: number };
 
 export const slotId = (day: number, slot: number) => `${day}:${slot}`;
 
@@ -61,7 +63,7 @@ export function localDate(date: string): Date {
 /** When a slot starts: midnight for a whole day, in your timezone. */
 export function slotStart(av: Availability, day: number, slot: number): Date {
 	if (av.kind === 'days') return localDate(av.dates[day]);
-	return new Date(new Date(av.starts[day]).getTime() + slot * av.slotMinutes * 60_000);
+	return new Date(new Date(av.starts[day]).getTime() + slot * SLOT_MINUTES * 60_000);
 }
 
 // Read back to catch dates that don't exist, e.g. "2026-02-31", which Date rolls over.
@@ -82,10 +84,9 @@ export function toAvailability(content: Record<string, unknown> | undefined): Av
 		return { kind: 'days', title, dates };
 	}
 	if (content.kind === 'times') {
-		const { starts, slotMinutes, slotsPerDay } = content;
+		const { starts, slotsPerDay } = content;
 		if (!Array.isArray(starts) || !starts.length || starts.length > MAX_DAYS) return null;
 		if (!starts.every(isTime)) return null;
-		if (typeof slotMinutes !== 'number' || !SLOT_LENGTHS.includes(slotMinutes)) return null;
 		if (
 			typeof slotsPerDay !== 'number' ||
 			!Number.isInteger(slotsPerDay) ||
@@ -93,7 +94,7 @@ export function toAvailability(content: Record<string, unknown> | undefined): Av
 			slotsPerDay > MAX_SLOTS_PER_DAY
 		)
 			return null;
-		return { kind: 'times', title, starts, slotMinutes, slotsPerDay };
+		return { kind: 'times', title, starts, slotsPerDay };
 	}
 	return null;
 }
@@ -149,15 +150,9 @@ export function buildAvailability(input: {
 	if (start === null || end === null) return 'Pick a start and an end time.';
 	const minutes = end - start;
 	if (minutes <= 0) return 'The end time must be after the start time.';
-	// Half hours, unless that makes too many slots.
-	const slotMinutes = minutes <= 8 * 60 ? 30 : 60;
-	if (minutes % slotMinutes) {
-		return slotMinutes === 30
-			? 'Use times on the hour or half hour.'
-			: 'For more than 8 hours, use whole hours between the times.';
-	}
+	if (minutes % SLOT_MINUTES) return 'Use whole hours between the times, e.g. 17:00 to 22:00.';
 	const starts = dates.map((date) => atClock(localDate(date), start).toISOString());
-	return { kind: 'times', title, starts, slotMinutes, slotsPerDay: minutes / slotMinutes };
+	return { kind: 'times', title, starts, slotsPerDay: minutes / SLOT_MINUTES };
 }
 
 /** "Fri 5 Dec" or "Fri 5 Dec, 18:00–20:00" for slots `from` up to (not including) `to`. */

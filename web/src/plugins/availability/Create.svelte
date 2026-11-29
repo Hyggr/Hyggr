@@ -171,7 +171,7 @@
 					<InputField
 						label="From"
 						type="time"
-						step={1800}
+						step={3600}
 						bind:value={fromTime}
 						oninput={() => (error = '')}
 						class="min-w-28 flex-1"
@@ -179,7 +179,7 @@
 					<InputField
 						label="To"
 						type="time"
-						step={1800}
+						step={3600}
 						bind:value={toTime}
 						oninput={() => (error = '')}
 						class="min-w-28 flex-1"

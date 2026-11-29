@@ -73,12 +73,13 @@ test('people mark the days they can make, and the organiser picks one', async ({
 	// Only organisers can set the date.
 	await expect(theirs.getByRole('button', { name: 'Use this time' })).toHaveCount(0);
 
-	// Who can make a day, in the heat map that opens on request.
+	// Who can make a day, in the heat map on the All days tab.
 	await expect(mine.getByText('2 have answered')).toBeVisible();
 	await expect(mine.getByRole('button', { name: 'Thu 20 Jun: 1 of 2 free' })).toHaveCount(0);
-	await mine.getByRole('button', { name: 'See all days' }).click();
+	await mine.getByRole('tab', { name: 'All days' }).click();
 	await mine.getByRole('button', { name: 'Thu 20 Jun: 1 of 2 free' }).click();
 	await expect(mine.getByText("Can't: Gus Guest")).toBeVisible();
+	await mine.getByRole('tab', { name: 'Best days' }).click();
 
 	// The organiser makes Friday the event's date.
 	await mine.getByRole('button', { name: 'Use this time' }).click();
@@ -103,11 +104,11 @@ test('people paint the times they can make', async ({ page, newPage }) => {
 	// The organiser drags down Thursday from 18:00 to 20:00.
 	const mine = card(page);
 	const myAnswer = await markWhenFree(page);
-	await myAnswer.getByRole('button', { name: 'Thu 20 Jun, 18:00–18:30' }).hover();
+	await myAnswer.getByRole('button', { name: 'Thu 20 Jun, 18:00–19:00' }).hover();
 	await page.mouse.down();
-	await myAnswer.getByRole('button', { name: 'Thu 20 Jun, 19:30–20:00' }).hover();
+	await myAnswer.getByRole('button', { name: 'Thu 20 Jun, 19:00–20:00' }).hover();
 	await page.mouse.up();
-	for (const slot of ['18:00–18:30', '18:30–19:00', '19:00–19:30', '19:30–20:00']) {
+	for (const slot of ['18:00–19:00', '19:00–20:00']) {
 		await expect(myAnswer.getByRole('button', { name: `Thu 20 Jun, ${slot}` })).toHaveAttribute(
 			'aria-pressed',
 			'true'
@@ -120,8 +121,7 @@ test('people paint the times they can make', async ({ page, newPage }) => {
 	const guest = await acceptInvite(newPage, link, 'Gus Guest');
 	const theirs = card(guest);
 	const theirAnswer = await markWhenFree(guest);
-	await theirAnswer.getByRole('button', { name: 'Thu 20 Jun, 19:00–19:30' }).click();
-	await theirAnswer.getByRole('button', { name: 'Thu 20 Jun, 19:30–20:00' }).click();
+	await theirAnswer.getByRole('button', { name: 'Thu 20 Jun, 19:00–20:00' }).click();
 	await theirAnswer.getByRole('button', { name: 'Save' }).click();
 	await expect(theirs.getByText('Everyone (2) can make')).toBeVisible();
 	await expect(theirs.getByText('Thu 20 Jun, 19:00–20:00')).toBeVisible();
@@ -132,4 +132,39 @@ test('people paint the times they can make', async ({ page, newPage }) => {
 	await mine.getByRole('button', { name: 'Set the date' }).click();
 	await expect(mine.getByText("The event's date")).toBeVisible();
 	await expect(guest.getByText(/Thu,? 20 June.*19:00/)).toBeVisible();
+});
+
+test('times line up for someone in another timezone across a clock change', async ({
+	page,
+	newPage
+}) => {
+	await register(page, 'Olivia Organiser');
+	const title = unique('Drinks ');
+	await createEvent(page, { title });
+	const link = await inviteParticipant(page, title, 'Gus Guest');
+
+	// 17:00 to 19:00 in Copenhagen. The clocks there change on Sun 31 Mar 2030,
+	// New York's three weeks earlier: there it's 12:00 before and 11:00 after.
+	const sheet = await askWhenFree(page, { kind: 'Times', from: '2030-03-29', to: '2030-04-01' });
+	await sheet.getByLabel('From').fill('17:00');
+	await sheet.getByLabel('To').fill('19:00');
+	await sheet.getByRole('button', { name: 'Ask' }).click();
+	await expect(sheet).toBeHidden();
+
+	const guest = await acceptInvite(
+		() => newPage({ timezoneId: 'America/New_York' }),
+		link,
+		'Gus Guest'
+	);
+	const answer = await markWhenFree(guest);
+	await expect(answer.getByRole('button', { name: 'Mon 1 Apr, 11:00–12:00' })).toBeVisible();
+	await expect(answer.getByRole('button', { name: 'Fri 29 Mar, 11:00–12:00' })).toHaveCount(0);
+	// The same time of day is on the same row. Both are measured in one go, as
+	// the sheet may still be sliding up.
+	const rowGap = await answer.evaluate((sheet) => {
+		const top = (name: string) =>
+			sheet.querySelector(`[aria-label="${name}"]`)?.getBoundingClientRect().top;
+		return Number(top('Mon 1 Apr, 12:00–13:00')) - Number(top('Fri 29 Mar, 12:00–13:00'));
+	});
+	expect(rowGap).toBe(0);
 });

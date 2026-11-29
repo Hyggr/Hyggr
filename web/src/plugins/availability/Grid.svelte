@@ -8,6 +8,7 @@
 		dayCount,
 		formatSlots,
 		parseSlotId,
+		SLOT_MINUTES,
 		slotId,
 		slotsPerDay,
 		slotStart,
@@ -51,6 +52,43 @@
 	const days = $derived(allDays.slice(page * PAGE, page * PAGE + PAGE));
 	const rows = $derived(Array.from({ length: slotsPerDay(av) }, (_, s) => s));
 
+	/**
+	 * The grid's rows, one per time of day in your timezone, with each day's
+	 * slot at that time. Usually every day starts at the same time. But across
+	 * a daylight-saving change, when you're in another timezone than the
+	 * organiser, some days start an hour earlier or later; those are drawn an
+	 * hour higher or lower, with a gap where they have no slot.
+	 */
+	const timeRows = $derived.by(() => {
+		if (av.kind !== 'times') return [];
+		const byMinute = new Map<number, Map<number, number>>();
+		let ref: number | undefined;
+		for (const d of days) {
+			const first = slotStart(av, d, 0);
+			let start = first.getHours() * 60 + first.getMinutes();
+			// Measured from the first day's start, so a day starting at 23:00 is an
+			// hour before one starting at 00:00, not 23 hours after.
+			ref ??= start;
+			if (start - ref > 12 * 60) start -= 24 * 60;
+			else if (ref - start > 12 * 60) start += 24 * 60;
+			for (const s of rows) {
+				const minute = start + s * SLOT_MINUTES;
+				const slots = byMinute.get(minute) ?? new Map<number, number>();
+				byMinute.set(minute, slots.set(d, s));
+			}
+		}
+		return [...byMinute].sort(([a], [b]) => a - b).map(([minute, slots]) => ({ minute, slots }));
+	});
+	/** Each slot's row in timeRows. */
+	const rowOf = $derived(
+		new Map(timeRows.flatMap((row, i) => [...row.slots].map(([d, s]) => [slotId(d, s), i])))
+	);
+	/**
+	 * A row's time, e.g. "17:30". Minutes run on into the next day, or back
+	 * into the day before when negative.
+	 */
+	const rowLabel = (minute: number) => formatClock(new Date(2000, 0, 1, 0, minute));
+
 	const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 	const dayOfMonth = new Intl.DateTimeFormat(undefined, { day: 'numeric' });
 
@@ -93,7 +131,7 @@
 	// Painting: the first slot pressed decides whether the drag marks or clears.
 	let painting = false;
 	let paintValue = true;
-	/** The slot painted last, as [day, slot]. */
+	/** Where the slot painted last is drawn, as [day, row]. */
 	let last: [number, number] | null = null;
 
 	function mark(id: string, on: boolean) {
@@ -103,18 +141,22 @@
 
 	/**
 	 * Paints the slot and those on a line back to the one painted last: a fast
-	 * swipe skips over slots between two pointer events.
+	 * swipe skips over slots between two pointer events. The line is drawn
+	 * through the rows as they're shown, which can differ from the slot numbers.
 	 */
 	function paint(id: string) {
-		const [d, s] = parseSlotId(id);
-		const [ld, ls] = last ?? [d, s];
-		const steps = Math.max(Math.abs(d - ld), Math.abs(s - ls));
+		const [d] = parseSlotId(id);
+		const r = rowOf.get(id);
+		if (r === undefined) return;
+		const [ld, lr] = last ?? [d, r];
+		const steps = Math.max(Math.abs(d - ld), Math.abs(r - lr));
 		for (let i = 0; i <= steps; i++) {
 			const t = steps ? i / steps : 1;
-			const between = slotId(Math.round(ld + (d - ld) * t), Math.round(ls + (s - ls) * t));
-			mark(between, paintValue);
+			const day = Math.round(ld + (d - ld) * t);
+			const slot = timeRows[Math.round(lr + (r - lr) * t)]?.slots.get(day);
+			if (slot !== undefined) mark(slotId(day, slot), paintValue);
 		}
-		last = [d, s];
+		last = [d, r];
 	}
 
 	/** The slot under the pointer, if it's one of this grid's (not another message's). */
@@ -250,20 +292,25 @@
 					</span>
 				{/if}
 			{/each}
-			{#each rows as s (s)}
+			{#each timeRows as row (row.minute)}
 				<span class="-mt-2 pr-1 text-right text-caption text-secondary">
-					{formatClock(slotStart(av, days[0], s))}
+					{rowLabel(row.minute)}
 				</span>
 				{#each days as d (d)}
-					{@const id = slotId(d, s)}
-					<button
-						type="button"
-						data-slot={id}
-						aria-pressed={mode === 'edit' ? !!selected?.has(id) : focused === id}
-						aria-label={label(d, s)}
-						onclick={(e) => onSlotClick(e, id)}
-						class={'h-7 rounded-sm ' + cellClass(id) + (mode === 'edit' ? ' touch-none' : '')}
-					></button>
+					{@const s = row.slots.get(d)}
+					{#if s === undefined}
+						<span></span>
+					{:else}
+						{@const id = slotId(d, s)}
+						<button
+							type="button"
+							data-slot={id}
+							aria-pressed={mode === 'edit' ? !!selected?.has(id) : focused === id}
+							aria-label={label(d, s)}
+							onclick={(e) => onSlotClick(e, id)}
+							class={'h-7 rounded-sm ' + cellClass(id) + (mode === 'edit' ? ' touch-none' : '')}
+						></button>
+					{/if}
 				{/each}
 			{/each}
 		</div>
