@@ -19,6 +19,13 @@ export const theme = $state({ current: initialTheme() });
 
 function apply(value: Theme) {
 	document.documentElement.dataset.theme = value;
+	// The browser's and phone's bars take the canvas color. Read once the importing
+	// modules have run: in development, app.css only arrives with them.
+	queueMicrotask(() => {
+		document
+			.querySelector('meta[name="theme-color"]')
+			?.setAttribute('content', getComputedStyle(document.body).backgroundColor);
+	});
 }
 
 apply(theme.current);

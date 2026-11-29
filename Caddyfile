@@ -28,7 +28,8 @@
 	}
 
 	# The web app. Unknown paths get index.html, since the app does its own routing.
-	# Browsers check for a new index.html on every visit, so an update reaches them.
+	# Browsers check for a new index.html and service worker (sw.js) on every visit,
+	# so an update reaches them; the service worker switches to it on the next start.
 	handle {
 		header Cache-Control "no-cache"
 		try_files {path} /index.html
