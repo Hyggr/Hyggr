@@ -6,6 +6,7 @@
 	import Title from '../components/title.svelte';
 	import { matrix } from '../lib/matrix.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
+	import plus from '../../static/Vector.svg';
 
 	// An event is past once its date has gone by. Without a date it's upcoming.
 	const isPast = (date: string | null) => !!date && new Date(date).getTime() < Date.now();
@@ -31,7 +32,7 @@
 			<!--add color to button-->
 			<Button
 				name="Create event"
-				symbol="../static/Vector.svg"
+				symbol={plus}
 				ariaLabel="Create event"
 				onClick={() => navigate('/create-event')}
 			/>
