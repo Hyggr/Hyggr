@@ -1,8 +1,38 @@
-# A VM with the module (services.hyggr) and Caddy serving its site: an account,
-# an event and the web app work through Caddy. Also fails when the Go server
-# needs a setting the module doesn't give it.
+# Two VMs with the module (services.hyggr):
+#   machine    Caddy serving its site: an account, an event and the web app work
+#              through Caddy. Also fails when the Go server needs a setting the
+#              module doesn't give it.
+#   deploying  with autoDeploy: the services run from the profile, and the deploy
+#              script decides right on a fake GitHub API (there's no network).
 self:
-{ pkgs, ... }:
+{ pkgs, lib, ... }:
+let
+  hyggr = {
+    enable = true;
+    domain = "hyggr.test";
+    sharedSecretFile = pkgs.writeText "shared-secret" "test-secret";
+    configureCaddy = false;
+  };
+
+  # Answers the deploy script's GitHub API calls from /tmp/github.json, a map from
+  # path (without the query) to the JSON to return.
+  fakeGithub = pkgs.writers.writePython3 "fake-github" { } ''
+    import http.server
+    import json
+
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            with open("/tmp/github.json") as f:
+                body = json.load(f).get(self.path.split("?")[0])
+            self.send_response(200 if body is not None else 404)
+            self.end_headers()
+            self.wfile.write(json.dumps(body).encode())
+
+
+    http.server.HTTPServer(("127.0.0.1", 9000), Handler).serve_forever()
+  '';
+in
 {
   name = "hyggr";
 
@@ -11,13 +41,7 @@ self:
     {
       imports = [ self.nixosModules.default ];
       virtualisation.memorySize = 2048;
-
-      services.hyggr = {
-        enable = true;
-        domain = "hyggr.test";
-        sharedSecretFile = pkgs.writeText "shared-secret" "test-secret";
-        configureCaddy = false;
-      };
+      services.hyggr = hyggr;
       # Plain HTTP on localhost, with the module's site.
       services.caddy = {
         enable = true;
@@ -26,9 +50,26 @@ self:
       environment.systemPackages = [ pkgs.curl ];
     };
 
+  nodes.deploying = {
+    imports = [ self.nixosModules.default ];
+    virtualisation.memorySize = 2048;
+    services.hyggr = hyggr // {
+      autoDeploy.enable = true;
+    };
+    # The test runs deploys itself, against the fake API.
+    systemd.timers.hyggr-deploy.wantedBy = lib.mkForce [ ];
+    systemd.services.hyggr-deploy.environment.GITHUB_API = "http://127.0.0.1:9000";
+    systemd.services.fake-github = {
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig.ExecStart = fakeGithub;
+    };
+    environment.systemPackages = [ pkgs.curl ];
+  };
+
   testScript = ''
     import json
 
+    start_all()
     machine.wait_for_open_port(3000, timeout=120)
     machine.wait_for_unit("caddy.service")
 
@@ -54,5 +95,51 @@ self:
         machine.succeed("curl -sf http://localhost/some/route | grep -q '<div'")
         status = machine.succeed("curl -s -o /dev/null -w '%{http_code}' http://localhost/assets/missing.js")
         assert status == "404", status
+
+    with subtest("autoDeploy: the services run from the profile"):
+        deploying.wait_for_open_port(3000, timeout=120)
+        deploying.succeed("test -e /nix/var/nix/profiles/hyggr/bin/hyggr")
+        deploying.succeed("curl -sf http://127.0.0.1:3000/api/health")
+        deploying.wait_for_unit("fake-github.service")
+
+    repo = "/repos/Hyggr/Hyggr"
+    a, b, c = "a" * 40, "b" * 40, "c" * 40
+
+    def github(routes):
+        deploying.succeed(f"cat > /tmp/github.json <<'EOF'\n{json.dumps(routes)}\nEOF")
+
+    def deploy():
+        deploying.execute("systemctl start hyggr-deploy.service")
+        return deploying.succeed("journalctl -u hyggr-deploy.service -o cat")
+
+    def failed():
+        return deploying.execute("cat /var/lib/hyggr-deploy/failed")[1].strip()
+
+    def runs(*conclusions):
+        return {"total_count": len(conclusions), "check_runs": [
+            {"status": "completed" if c else "in_progress", "conclusion": c} for c in conclusions]}
+
+    with subtest("autoDeploy waits while CI runs"):
+        github({f"{repo}/commits/main": {"sha": a}, f"{repo}/commits/{a}/check-runs": runs("success", None)})
+        assert f"{a}: waiting for CI" in deploy()
+        assert failed() == ""
+
+    with subtest("autoDeploy skips a commit whose CI failed"):
+        github({f"{repo}/commits/main": {"sha": a}, f"{repo}/commits/{a}/check-runs": runs("success", "failure")})
+        assert f"{a}: CI failed" in deploy()
+        assert failed() == a
+
+    with subtest("a hashes-only commit counts as its parent, then gets built"):
+        github({
+            f"{repo}/commits/main": {"sha": b},
+            f"{repo}/commits/{b}/check-runs": runs(),
+            f"{repo}/commits/{b}": {"files": [{"filename": "nix/hashes.json"}], "parents": [{"sha": c}]},
+            f"{repo}/commits/{c}/check-runs": runs("success", "skipped"),
+        })
+        log = deploy()
+        assert f"Deploying {b}" in log, log
+        # No network here, so the build fails; the services keep running.
+        assert failed() == b
+        deploying.succeed("curl -sf http://127.0.0.1:3000/api/health")
   '';
 }
