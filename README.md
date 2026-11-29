@@ -133,7 +133,7 @@ services.hyggr = {
 };
 ```
 
-With `autoDeploy.enable = true` (and `autoDeploy.tokenFile` while the repository is private), the instance deploys every commit on `main` whose CI passed, a few minutes after it lands: it builds it into a Nix profile, restarts the server, and rolls back if it doesn't come up. No system rebuild; see `nix/deploy.sh`.
+With `autoDeploy.enable = true` (and, while the repository is private, `autoDeploy.tokenFile`: a token that can read its Contents and Actions), the instance deploys every commit on `main` whose CI passed, a few minutes after it lands: it builds it into a Nix profile, restarts the server, and rolls back if it doesn't come up. No system rebuild; see `nix/deploy.sh`.
 
 **You don't need Nix to work on Hyggr.** CI (`.github/workflows/nix.yml`) updates the dependency hashes in `nix/hashes.json` after a merge and tests the module in a VM. The one thing to keep in mind: a new server setting without a default in `server/internal/config/config.go` must also be set in `nix/module.nix` (CI's VM test fails until it is). Settings for one instance only can go in its `systemd.services.hyggr.environment`.
 

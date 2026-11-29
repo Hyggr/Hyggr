@@ -15,16 +15,20 @@ let
   };
 
   # Answers the deploy script's GitHub API calls from /tmp/github.json, a map from
-  # path (without the query) to the JSON to return.
+  # path to the JSON to return. Of the query, only head_sha counts.
   fakeGithub = pkgs.writers.writePython3 "fake-github" { } ''
     import http.server
     import json
+    from urllib.parse import parse_qs, urlsplit
 
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
+            url = urlsplit(self.path)
+            sha = parse_qs(url.query).get("head_sha", [""])[0]
+            key = url.path + (f"?head_sha={sha}" if sha else "")
             with open("/tmp/github.json") as f:
-                body = json.load(f).get(self.path.split("?")[0])
+                body = json.load(f).get(key)
             self.send_response(200 if body is not None else 404)
             self.end_headers()
             self.wfile.write(json.dumps(body).encode())
@@ -116,25 +120,29 @@ in
         return deploying.execute("cat /var/lib/hyggr-deploy/failed")[1].strip()
 
     def runs(*conclusions):
-        return {"total_count": len(conclusions), "check_runs": [
+        return {"total_count": len(conclusions), "workflow_runs": [
             {"status": "completed" if c else "in_progress", "conclusion": c} for c in conclusions]}
 
+    with subtest("autoDeploy says which GitHub call failed"):
+        github({})
+        assert "GitHub answered 404 to commits/main" in deploy()
+
     with subtest("autoDeploy waits while CI runs"):
-        github({f"{repo}/commits/main": {"sha": a}, f"{repo}/commits/{a}/check-runs": runs("success", None)})
+        github({f"{repo}/commits/main": {"sha": a}, f"{repo}/actions/runs?head_sha={a}": runs("success", None)})
         assert f"{a}: waiting for CI" in deploy()
         assert failed() == ""
 
     with subtest("autoDeploy skips a commit whose CI failed"):
-        github({f"{repo}/commits/main": {"sha": a}, f"{repo}/commits/{a}/check-runs": runs("success", "failure")})
+        github({f"{repo}/commits/main": {"sha": a}, f"{repo}/actions/runs?head_sha={a}": runs("success", "failure")})
         assert f"{a}: CI failed" in deploy()
         assert failed() == a
 
     with subtest("a hashes-only commit counts as its parent, then gets built"):
         github({
             f"{repo}/commits/main": {"sha": b},
-            f"{repo}/commits/{b}/check-runs": runs(),
+            f"{repo}/actions/runs?head_sha={b}": runs(),
             f"{repo}/commits/{b}": {"files": [{"filename": "nix/hashes.json"}], "parents": [{"sha": c}]},
-            f"{repo}/commits/{c}/check-runs": runs("success", "skipped"),
+            f"{repo}/actions/runs?head_sha={c}": runs("success", "skipped"),
         })
         log = deploy()
         assert f"Deploying {b}" in log, log

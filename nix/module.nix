@@ -210,8 +210,9 @@ in
         type = types.nullOr types.path;
         default = null;
         description = ''
-          File with a GitHub token that can read the repository, for a private
-          one: the bare token, or a nix.conf line `access-tokens = github.com=…`.
+          File with a GitHub token for a private repository: the bare token, or
+          a nix.conf line `access-tokens = github.com=…`. A fine-grained token
+          needs read access to the repository's Contents and Actions (CI).
         '';
       };
       profile = mkOption {
