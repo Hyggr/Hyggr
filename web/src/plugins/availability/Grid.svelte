@@ -79,7 +79,6 @@
 		}
 		return [...byMinute].sort(([a], [b]) => a - b).map(([minute, slots]) => ({ minute, slots }));
 	});
-	/** Each slot's row in timeRows. */
 	const rowOf = $derived(
 		new Map(timeRows.flatMap((row, i) => [...row.slots].map(([d, s]) => [slotId(d, s), i])))
 	);
@@ -103,7 +102,6 @@
 		'bg-going/80',
 		'bg-going'
 	];
-	/** Which step of HEAT a slot gets. */
 	function heatLevel(id: string): number {
 		const n = count(id);
 		if (!n || !answered) return 0;

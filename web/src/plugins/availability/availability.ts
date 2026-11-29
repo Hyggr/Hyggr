@@ -1,7 +1,7 @@
 // "When are you free?": one chat message (m.room.message with msgtype
 // "hyggr.availability") offering some days, or some days split into time
 // slots. Everyone marks the ones they can make with a follow-up
-// (hyggr.availability.answer, see lib/relations.ts), and the message shows
+// (hyggr.availability.answer), and the message shows
 // when the most people, ideally everyone, are free.
 //
 // Two kinds:
@@ -46,7 +46,6 @@ export const dayCount = (av: Availability) =>
 /** Slots per day: 1 for whole days. */
 export const slotsPerDay = (av: Availability) => (av.kind === 'days' ? 1 : av.slotsPerDay);
 
-/** All slot ids, day by day. */
 function allSlots(av: Availability): string[] {
 	const out: string[] = [];
 	for (let d = 0; d < dayCount(av); d++)
@@ -201,7 +200,6 @@ export interface Range {
 }
 
 interface Summary {
-	/** How many have answered. */
 	answered: number;
 	/** Who can make each slot. */
 	free: Map<string, Answer[]>;
@@ -258,7 +256,6 @@ export function rangeDate(
 
 export const answerContent = (slots: Iterable<string>) => ({ slots: [...slots].sort() });
 
-/** Posts the message in the chat. */
 export async function postAvailability(roomId: string, av: Availability): Promise<void> {
 	const days = dayCount(av);
 	const first = formatDay(slotStart(av, 0, 0));

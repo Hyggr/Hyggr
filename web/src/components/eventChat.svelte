@@ -30,7 +30,6 @@
 		reportErrors
 	}: { roomId: string; room: EventRoom; reportErrors: ReportErrors } = $props();
 
-	// What a plugin's message may read about the event.
 	const pluginEvent = $derived({
 		details: room.details,
 		myUserId: room.myUserId,

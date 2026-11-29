@@ -31,7 +31,7 @@ export type CreateSheet = Component<CreateProps, { open: () => void }>;
 /** What a plugin's message may read about its event. */
 export type PluginEvent = Readonly<
 	Pick<EventRoom, 'details' | 'myUserId'> & {
-		/** Everyone taking part (see participants() in lib/eventRoom.svelte.ts). */
+		/** Everyone taking part. */
 		participants: Participant[];
 	}
 >;

@@ -62,9 +62,8 @@
 
 	const SHOWN_RANGES = 3;
 	let allRanges = $state(false);
-	// Tabs switch between the best times and the heat map of all of them.
 	let view = $state<string>('best');
-	// The same message can be in the page twice (in the chat and on the Pinned tab).
+	// The same message can be in the page more than once.
 	const uid = $props.id();
 	const SHOWN_WAITING = 4;
 	const unit = $derived(av?.kind === 'days' ? 'day' : 'time');
@@ -163,7 +162,6 @@
 		}
 	}
 
-	/** Whether the event's date is already this range's start. */
 	function isEventDate(range: Range): boolean {
 		if (!av || !event.details?.date) return false;
 		const set = new Date(event.details.date);

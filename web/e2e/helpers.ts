@@ -8,10 +8,7 @@ import { test as base, expect, type BrowserContext, type Page } from '@playwrigh
  * test's own page (the phone, language and timezone in the config), which
  * `browser.newContext()` alone wouldn't give it, and is closed after the test.
  */
-export const test = base.extend<{
-	/** `timezoneId` gives this person another timezone than the config's. */
-	newPage: (options?: { timezoneId?: string }) => Promise<Page>;
-}>({
+export const test = base.extend<{ newPage: () => Promise<Page> }>({
 	newPage: async ({ browser }, use, testInfo) => {
 		const {
 			baseURL,
@@ -24,11 +21,11 @@ export const test = base.extend<{
 			hasTouch
 		} = testInfo.project.use;
 		const contexts: BrowserContext[] = [];
-		await use(async (options = {}) => {
+		await use(async () => {
 			const context = await browser.newContext({
 				baseURL,
 				locale,
-				timezoneId: options.timezoneId ?? timezoneId,
+				timezoneId,
 				viewport,
 				userAgent,
 				deviceScaleFactor,

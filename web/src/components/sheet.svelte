@@ -4,11 +4,11 @@
 	import Button from './button.svelte';
 
 	/**
-	 * A modal sheet that slides up from the bottom of the screen, e.g. to ask
-	 * when people are free. Open and close it with open() and close(). Its
-	 * content is only in the page while it's open, so it starts afresh each time.
-	 * Escape, the close button and a tap on the dimmed backdrop close it too,
-	 * but not while `busy`, so a failed save can still show its error.
+	 * A modal sheet that slides up from the bottom of the screen. Open and
+	 * close it with open() and close(). Its content is only in the page while
+	 * it's open, so it starts afresh each time. Escape, the close button and a
+	 * tap on the dimmed backdrop close it too, but not while `busy`, so a
+	 * failed save can still show its error.
 	 */
 	let {
 		title,
@@ -18,7 +18,6 @@
 		footer
 	}: {
 		title: string;
-		/** A smaller line under the title. */
 		subtitle?: string;
 		/** While saving or sending: only close() closes it then. */
 		busy?: boolean;
