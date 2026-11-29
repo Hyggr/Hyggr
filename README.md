@@ -69,7 +69,8 @@ Screenshots end up in `.playwright-mcp/` (ignored by git).
 ```
 compose.yml               containers for development
 postgres/init.sql         makes the "synapse" database next to "hyggr"
-synapse/homeserver.yaml   Synapse's settings (development only)
+synapse/homeserver.yaml   Synapse's settings, shared by development and production
+synapse/dev.yaml          Synapse's development-only settings
 mise.toml                 tool versions and commands
 
 server/
@@ -116,7 +117,7 @@ To update: `git pull`, then the same `up` command again. Logs: `docker compose -
 | `.env.example` | the settings a host fills in (copy to `.env`) |
 | `Dockerfile` | builds the Go server image and the Caddy image with the web app |
 | `Caddyfile` | routes `/api` to the Go server, `/_matrix` to Synapse, the rest to the web app |
-| `synapse/homeserver.prod.yaml` | Synapse's production settings, filled in from `.env` by `synapse/start-prod.sh` |
+| `synapse/prod.yaml` | Synapse's production-only settings (on top of `synapse/homeserver.yaml`), filled in from `.env` by `synapse/start-prod.sh` |
 
 ## Server settings
 
@@ -129,5 +130,5 @@ The server reads these environment variables. The defaults work with `compose.ym
 | `HYGGR_PUBLIC_URL` | `http://localhost:5173` |
 | `HYGGR_HOMESERVER_URL` | `http://127.0.0.1:8008` |
 | `HYGGR_DATABASE_URL` | `postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable` |
-| `HYGGR_SHARED_SECRET` | `hyggr-dev-secret` (must match `registration_shared_secret` in `synapse/homeserver.yaml`) |
+| `HYGGR_SHARED_SECRET` | `hyggr-dev-secret` (must match `registration_shared_secret` in `synapse/dev.yaml`) |
 | `HYGGR_BOT_USERNAME` | `hyggrbot` |

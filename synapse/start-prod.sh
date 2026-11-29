@@ -1,6 +1,6 @@
 #!/bin/sh
-# Starts Synapse in production (compose.prod.yml): writes homeserver.yaml and
-# the shared secret from the environment into /data, readable only by Synapse,
+# Starts Synapse in production (compose.prod.yml): writes prod.yaml and the
+# shared secret from the environment into /data, readable only by Synapse,
 # makes the signing key on the first start, then starts Synapse normally.
 # The database password reaches Synapse as PGPASSWORD, not through the file.
 set -eu
@@ -22,10 +22,10 @@ umask 077
 sed \
 	-e "s|__SERVER_NAME__|$HYGGR_SERVER_NAME|" \
 	-e "s|__PUBLIC_URL__|$HYGGR_PUBLIC_URL|" \
-	/config/homeserver.prod.yaml >/data/homeserver.yaml
+	/config/prod.yaml >/data/prod.yaml
 printf '%s' "$HYGGR_SHARED_SECRET" >/data/shared_secret
-chown 991:991 /data/homeserver.yaml /data/shared_secret
+chown 991:991 /data/prod.yaml /data/shared_secret
 
-export SYNAPSE_CONFIG_PATH=/data/homeserver.yaml
-[ -f /data/signing.key ] || gosu 991:991 python -m synapse.app.homeserver -c "$SYNAPSE_CONFIG_PATH" --generate-keys
-exec /start.py
+set -- -c /config/homeserver.yaml -c /data/prod.yaml
+[ -f /data/signing.key ] || gosu 991:991 python -m synapse.app.homeserver "$@" --generate-keys
+exec /start.py run "$@"

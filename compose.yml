@@ -27,15 +27,15 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      SYNAPSE_CONFIG_PATH: /config/homeserver.yaml
+      PGPASSWORD: hyggr
     # Make Synapse's signing key on the first start, then start normally.
     entrypoint:
       - sh
       - -c
       - >-
         chown -R 991:991 /data &&
-        gosu 991:991 python -m synapse.app.homeserver -c /config/homeserver.yaml --generate-keys &&
-        exec /start.py
+        gosu 991:991 python -m synapse.app.homeserver -c /config/homeserver.yaml -c /config/dev.yaml --generate-keys &&
+        exec /start.py run -c /config/homeserver.yaml -c /config/dev.yaml
     volumes:
       - ./synapse:/config:ro,z
       - synapse-data:/data
