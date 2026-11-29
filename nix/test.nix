@@ -119,6 +119,10 @@ in
         return {"total_count": len(conclusions), "check_runs": [
             {"status": "completed" if c else "in_progress", "conclusion": c} for c in conclusions]}
 
+    with subtest("autoDeploy says which GitHub call failed"):
+        github({})
+        assert "GitHub answered 404 to commits/main" in deploy()
+
     with subtest("autoDeploy waits while CI runs"):
         github({f"{repo}/commits/main": {"sha": a}, f"{repo}/commits/{a}/check-runs": runs("success", None)})
         assert f"{a}: waiting for CI" in deploy()

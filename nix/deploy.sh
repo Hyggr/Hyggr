@@ -25,9 +25,19 @@ if [ -n "$token" ]; then
 	export NIX_CONFIG="access-tokens = github.com=$token"
 fi
 
+# A GitHub API call. On an error, says which call and GitHub's own message
+# (e.g. that the token lacks a permission).
 api() {
-	curl -fsS --retry 2 -H "Accept: application/vnd.github+json" "${auth[@]}" \
-		"${GITHUB_API:-https://api.github.com}/repos/$REPO/$1"
+	local out code
+	out=$(curl -sS --retry 2 -w '\n%{http_code}' -H "Accept: application/vnd.github+json" \
+		"${auth[@]}" "${GITHUB_API:-https://api.github.com}/repos/$REPO/$1")
+	code=${out##*$'\n'}
+	out=${out%$'\n'*}
+	if [ "$code" != 200 ]; then
+		echo "GitHub answered $code to $1: $(jq -r '.message? // empty' <<<"$out" 2>/dev/null || true)" >&2
+		return 1
+	fi
+	printf '%s\n' "$out"
 }
 
 # CI's verdict on a commit: green, red or pending. A commit that only changes
