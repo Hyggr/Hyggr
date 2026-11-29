@@ -409,6 +409,21 @@ function toIds(ids: unknown): string[] {
 	return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
 }
 
+/**
+ * Everyone taking part: the organiser, the names on the list, then anyone
+ * else who has answered, each once.
+ */
+export function participants(room: EventRoom): Participant[] {
+	const byId = new Map<string, Participant>();
+	for (const p of [
+		...(room.organizer ? [room.organizer] : []),
+		...room.guests,
+		...room.rsvps.map(({ userId, name }) => ({ userId, name }))
+	])
+		if (!byId.has(p.userId)) byId.set(p.userId, p);
+	return [...byId.values()];
+}
+
 function rsvps(room: Room, details: EventDetails): Rsvp[] {
 	const out: Rsvp[] = [];
 	for (const ev of room.currentState.getStateEvents(HYGGR_RSVP)) {
@@ -559,6 +574,20 @@ export type DetailsChanges = Partial<
 >;
 
 /**
+ * The end time once the start moves without a new end: moved along with it,
+ * so the event lasts as long as before. Null when the start is cleared or
+ * there was no start to measure from.
+ */
+function movedEnd(current: EventDetails, changes: DetailsChanges): string | null {
+	if (!('date' in changes) || 'endDate' in changes) return current.endDate ?? null;
+	const start = Date.parse(current.date ?? '');
+	const end = Date.parse(current.endDate ?? '');
+	const next = Date.parse(changes.date ?? '');
+	if ([start, end, next].some(Number.isNaN)) return null;
+	return new Date(next + (end - start)).toISOString();
+}
+
+/**
  * Changes the event's details. Moving an already set date or place raises the
  * version, so earlier answers show as given before the plan changed. A new title
  * also becomes the room's name, which other Matrix apps show.
@@ -572,6 +601,7 @@ export async function updateDetails(roomId: string, changes: DetailsChanges): Pr
 	);
 	await client.sendStateEvent(roomId, HYGGR_EVENT, {
 		...current,
+		endDate: movedEnd(current, changes),
 		...changes,
 		version: (current.version ?? 0) + (moved ? 1 : 0)
 	});

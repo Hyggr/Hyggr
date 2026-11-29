@@ -2,8 +2,10 @@
 	import { tick } from 'svelte';
 	import {
 		loadOlder,
+		participants,
 		resendMessage,
 		setPinned,
+		updateDetails,
 		type ChatMessage as Message,
 		type EventRoom,
 		type ReportErrors
@@ -28,27 +30,25 @@
 		reportErrors
 	}: { roomId: string; room: EventRoom; reportErrors: ReportErrors } = $props();
 
+	const pluginEvent = $derived({
+		details: room.details,
+		myUserId: room.myUserId,
+		participants: participants(room)
+	});
+
 	// When the chat opened this event, by this device's clock: messages sent
 	// after it arrived while it was open (see MessageProps.live).
 	const openedAt = $derived.by(() => (void roomId, Date.now()));
 
-	/** Sends a plugin's follow-up, showing an error on the page if it fails. */
-	async function sendFollowUp(
-		parentId: string,
-		msgtype: string,
-		type: string,
-		content: Record<string, unknown>
-	) {
-		let failed: unknown = null;
-		await reportErrors(async () => {
-			try {
-				await sendRelated(roomId, parentId, msgtype, type, content);
-			} catch (err) {
-				failed = err;
-				throw err;
-			}
-		});
-		if (failed) throw failed;
+	/**
+	 * Runs a plugin's action, showing an error on the page if it fails and
+	 * then rejecting, so the plugin knows too.
+	 */
+	async function reported(action: () => Promise<void>) {
+		const run = action();
+		await reportErrors(() => run);
+		// Awaiting it again rethrows whatever it was rejected with.
+		await run;
 	}
 
 	let chat = $state<HTMLElement>();
@@ -212,9 +212,14 @@
 		<plugin.Message
 			{roomId}
 			{message}
+			event={pluginEvent}
+			setDetails={room.canEdit
+				? (changes) => reported(() => updateDetails(roomId, changes))
+				: undefined}
 			{reportErrors}
 			send={message.state === 'sent'
-				? (type, content) => sendFollowUp(message.id, plugin.msgtype, type, content)
+				? (type, content) =>
+						reported(() => sendRelated(roomId, message.id, plugin.msgtype, type, content))
 				: undefined}
 			{live}
 		/>

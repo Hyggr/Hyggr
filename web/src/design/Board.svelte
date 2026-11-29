@@ -31,6 +31,7 @@
 	import Tabs from '../components/tabs.svelte';
 	import Poll from '../components/poll.svelte';
 	import CreatePoll from '../components/createPoll.svelte';
+	import Sheet from '../components/sheet.svelte';
 	import ChatActions from '../components/chatActions.svelte';
 	import AlignLeft from '@iconify-svelte/akar-icons/align-left';
 	import RSVPBadge, { type RSVPStatus } from '../components/RSVPBadge.svelte';
@@ -76,6 +77,7 @@
 		'RSVPBadge',
 		'rsvpPicker',
 		'searchField',
+		'sheet',
 		'spinWheel',
 		'tabs',
 		'textField',
@@ -155,6 +157,8 @@
 		if (m?.poll) m.poll = { ...m.poll, ended: true, canEnd: false };
 	};
 	let createPoll = $state<CreatePoll>();
+	let sampleSheet = $state<Sheet>();
+	let busySheet = $state<Sheet>();
 	const togglePin = (id: string) => {
 		const m = messages.find((m) => m.id === id);
 		if (m) m.pinned = !m.pinned;
@@ -762,6 +766,33 @@
 			'createPoll',
 			'The sheet behind the + in the chat. Only one copy opens, from either theme.',
 			pollSheet
+		)}
+
+		{#snippet sheets()}
+			<div class="flex flex-wrap gap-3">
+				<Button name="Open a sheet" onClick={() => sampleSheet?.open()} />
+				<Button variant="secondary" name="Open a busy sheet" onClick={() => busySheet?.open()} />
+			</div>
+			<Sheet bind:this={sampleSheet} title="Mark when you're free" subtitle="Game night">
+				<p class="p-4 text-body">The content scrolls when it doesn't fit; the footer stays.</p>
+				{#snippet footer()}
+					<Button variant="secondary" name="Cancel" onClick={() => sampleSheet?.close()} />
+					<Button name="Save" onClick={() => sampleSheet?.close()} />
+				{/snippet}
+			</Sheet>
+			<Sheet bind:this={busySheet} title="Saving" busy>
+				<p class="p-4 text-body">
+					While busy, Escape, the backdrop and the close button don't close it.
+				</p>
+				{#snippet footer()}
+					<Button name="Done" onClick={() => busySheet?.close()} />
+				{/snippet}
+			</Sheet>
+		{/snippet}
+		{@render component(
+			'sheet',
+			'A modal sheet from the bottom, with an optional subtitle and a footer that stays put. Only one copy opens, from either theme.',
+			sheets
 		)}
 
 		{#snippet wheel()}
