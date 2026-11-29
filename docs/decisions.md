@@ -9,7 +9,7 @@ Each entry: **what was decided**, **why** (only the reason that was actually giv
 - **Three parts: a Svelte 5 + Vite web app, a Go server, and Synapse as the Matrix homeserver.** In development Vite forwards `/api` to Go and `/_matrix` to Synapse so the browser talks to one address; in production Caddy will do the same. Reason not recorded. *2026-10-20, initial scaffolding.*
 - **The Go server uses only the standard library** (later adding pgx and goose). Reason not recorded. *2026-10-20, README.*
 - **One PostgreSQL server with two databases: `hyggr` (ours) and `synapse`.** Reason not recorded. *2026-10-20, compose.yml.*
-- **The Go server only does the Matrix steps the browser can't; the browser talks to Synapse directly for everything else.** The server registers accounts through Synapse's shared-secret admin API and runs a bot user (`@hyggrbot`) that creates event rooms and invites people. Why: follows the architecture in the report (§7). The server's in-memory event endpoints were removed because the client edits room state through Matrix. *2026-11-16, PR #75, issue #74.*
+- **The Go server only does the Matrix steps the browser can't; the browser talks to Synapse directly for everything else.** The server registers accounts through Synapse's shared-secret admin API and runs a bot user (`@hyggrbot`) that creates event rooms and invites people. Why: follows the architecture the group designed. The server's in-memory event endpoints were removed because the client edits room state through Matrix. *2026-11-16, PR #75, issue #74.*
 - **Open sign-up on Synapse is disabled; only the Go server creates accounts.** *2026-11-16, PR #75.*
 - **The web app is a Matrix client (matrix-js-sdk).** It only lists rooms that have a `hyggr.event` state event, and Synapse includes `hyggr.event` in invite pre-join state so event invites can be told apart. *2026-11-17, PR #77.*
 - **Only signed-in users can create events, on their own account.** The organiser is a participant by default, so a signed-in user doesn't get a new account per event. Limitation: only accounts on our own homeserver; other homeservers would need OpenID. *2026-11-17 to 2026-11-26, PRs #77, #122, #140.*
@@ -17,13 +17,13 @@ Each entry: **what was decided**, **why** (only the reason that was actually giv
 
 ## Events as Matrix rooms
 
-- **Each event is a private Matrix room (room version 12, Matrix guest access off).** Event details go in a custom `hyggr.event` state event and RSVPs in `hyggr.rsvp` state keyed by user. Power levels: the creator is 100, organisers 50 (edit details, invite, kick, pin), everyone else 0. The room version is pinned rather than following the homeserver default. Room state is not end-to-end encrypted, so the homeserver can read event details (report §7). *2026-11-16, PR #75.*
+- **Each event is a private Matrix room (room version 12, Matrix guest access off).** Event details go in a custom `hyggr.event` state event and RSVPs in `hyggr.rsvp` state keyed by user. Power levels: the creator is 100, organisers 50 (edit details, invite, kick, pin), everyone else 0. The room version is pinned rather than following the homeserver default. Room state is not end-to-end encrypted, so the homeserver can read event details. *2026-11-16, PR #75.*
 - **End-to-end encryption is optional per event and chosen at creation**, because Matrix can't turn it off later. New members can't read chat from before they joined. *2026-11-16 to 2026-11-24, PRs #75, #125.*
 - **Pinning uses Matrix's own `m.room.pinned_events` and is limited to organisers.** Why: Synapse then rejects pins from guests even if they use another client, and the UI reads the same power levels. *2026-11-18, PR #114.*
 
 ## Our database vs. Synapse
 
-- **The Hyggr database only stores what Matrix can't hold: invite tokens and account recovery by email.** Events, chat, polls, RSVPs and accounts stay in Synapse. Why: the frontend talks to Synapse directly, so there is no need to model the same data again in our database (report §7). *2026-11-10 issue #67; implemented 2026-11-19, PR #76.*
+- **The Hyggr database only stores what Matrix can't hold: invite tokens and account recovery by email.** Events, chat, polls, RSVPs and accounts stay in Synapse. Why: the frontend talks to Synapse directly, so there is no need to model the same data again in our database. *2026-11-10 issue #67; implemented 2026-11-19, PR #76.*
 - **Invite tokens are stored only in the Hyggr database, not also in room state.** Changed after review. *2026-11-24, PR #122.*
 - **Migrations are numbered SQL files run with goose; the server applies pending ones on startup.** Reason for goose not recorded. *2026-11-19, PR #76.*
 
