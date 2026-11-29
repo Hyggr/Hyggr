@@ -18,12 +18,10 @@
         default = hyggr;
       });
 
-      # services.hyggr: the Go server and Synapse on the host's PostgreSQL, and
-      # the site for Caddy. lib.mkModule names another instance (nix/module.nix).
+      # services.hyggr (nix/module.nix).
       nixosModules.default = self.lib.mkModule { };
       lib.mkModule = import ./nix/module.nix self;
 
-      # The package, and on x86_64 a VM test of the module (nix/test.nix).
       checks = forAll (
         pkgs:
         {

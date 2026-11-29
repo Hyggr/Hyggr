@@ -200,9 +200,7 @@ description = "Build the web app (web/dist)"
 dir = "web"
 run = "pnpm build"
 
-# The NixOS package and module (nix/, flake.nix) for hosting on NixOS. CI runs
-# these (.github/workflows/nix.yml) and keeps nix/hashes.json up to date, so
-# you never need them or Nix; they're here for whoever works on nix/.
+# For whoever works on nix/ (the NixOS module); CI runs them, so nobody else needs Nix.
 [tasks."nix:hash"]
 description = "Update nix/hashes.json after the Go or web dependencies changed (needs Nix; CI does it)"
 run = "node scripts/nix-hash.mjs"

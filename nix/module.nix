@@ -5,10 +5,11 @@
 #   - Synapse starts with synapse/homeserver.yaml and synapse/prod.yaml from the
 #     package, plus a file of its own for what differs here (paths, listener,
 #     database, server name), so Synapse settings are only kept in synapse/.
-#   - The Caddy site is caddy/site.caddy with this host's addresses swapped in.
+#   - The Caddy site imports caddy/site.caddy with this host's addresses.
 #   - The Go server gets the same HYGGR_* settings as in compose.prod.yml; a new
 #     one that has no default must be added below (the VM test, nix/test.nix,
-#     fails without it).
+#     fails without it). Settings for one host can go in its
+#     systemd.services.<name>.environment.
 #
 # Use it as nixosModules.default, or lib.mkModule { name = "…"; } for an instance
 # with other names (services.<name>, its units, users and databases), e.g. next
@@ -24,45 +25,13 @@ self:
   ...
 }:
 let
-  inherit (lib)
-    mkEnableOption
-    mkIf
-    mkOption
-    optional
-    types
-    ;
+  inherit (lib) mkEnableOption mkIf mkOption types;
   cfg = config.services.${name};
   synapseName = "${name}-synapse";
 
-  # Where Caddy and the Go server reach the two services.
-  reach =
-    if cfg.listenAddress == "0.0.0.0" then
-      "127.0.0.1"
-    else if cfg.listenAddress == "::" then
-      "::1"
-    else
-      cfg.listenAddress;
-  # "address:port", with an IPv6 address in brackets.
-  hostPort = addr: port: (if lib.hasInfix ":" addr then "[${addr}]" else addr) + ":${toString port}";
-
-  # caddy/site.caddy, with the compose names replaced. A replaced text that's
-  # missing fails the build, so the two setups can't quietly drift apart.
-  site =
-    let
-      text = builtins.readFile ../caddy/site.caddy;
-      swaps = {
-        "hyggr:3000" = hostPort reach cfg.port;
-        "synapse:8008" = hostPort reach cfg.synapsePort;
-        "root * /srv" = "root * ${cfg.package}/share/hyggr/web";
-      };
-      missing = builtins.filter (from: !lib.hasInfix from text) (builtins.attrNames swaps);
-    in
-    if missing != [ ] then
-      throw "services.${name}: caddy/site.caddy no longer contains ${lib.concatStringsSep ", " missing}; update nix/module.nix"
-    else
-      builtins.replaceStrings (builtins.attrNames swaps) (builtins.attrValues swaps) text;
-
-  smtpOn = cfg.smtp.host != null;
+  site = ''
+    import ${../caddy/site.caddy} 127.0.0.1:${toString cfg.port} 127.0.0.1:${toString cfg.synapsePort} ${cfg.package}/share/hyggr/web
+  '';
 
   # What Synapse needs differently from the compose setup. A later config file
   # replaces a top-level key of an earlier one whole.
@@ -76,7 +45,7 @@ let
       listeners = [
         {
           port = cfg.synapsePort;
-          bind_addresses = [ cfg.listenAddress ];
+          bind_addresses = [ "127.0.0.1" ];
           type = "http";
           tls = false;
           x_forwarded = true;
@@ -102,26 +71,21 @@ let
     }
   );
 
-  synapseArgs = lib.escapeShellArgs (
-    [
-      "-c"
-      "${cfg.package}/share/hyggr/synapse/homeserver.yaml"
-      "-c"
-      "${cfg.package}/share/hyggr/synapse/prod.yaml"
-      "-c"
-      "${synapseConfig}"
-    ]
-    ++ optional smtpOn "-c"
-    ++ optional smtpOn "/run/${synapseName}/email.json"
-  );
+  synapse = lib.escapeShellArgs [
+    "${pkgs.matrix-synapse}/bin/synapse_homeserver"
+    "-c"
+    "${cfg.package}/share/hyggr/synapse/homeserver.yaml"
+    "-c"
+    "${cfg.package}/share/hyggr/synapse/prod.yaml"
+    "-c"
+    "${synapseConfig}"
+  ];
 
-  # Hardening shared by both services.
-  hardening = {
+  # For both services. DynamicUser already brings ProtectSystem=strict,
+  # PrivateTmp and NoNewPrivileges.
+  serviceDefaults = {
     DynamicUser = true;
-    NoNewPrivileges = true;
-    ProtectSystem = "strict";
     ProtectHome = true;
-    PrivateTmp = true;
     PrivateDevices = true;
     ProtectKernelTunables = true;
     ProtectKernelModules = true;
@@ -166,22 +130,16 @@ in
       '';
     };
 
-    listenAddress = mkOption {
-      type = types.str;
-      default = "127.0.0.1";
-      description = "Address the Go server and Synapse listen on.";
-    };
-
     port = mkOption {
       type = types.port;
       default = 3000;
-      description = "Port of the Go server.";
+      description = "Loopback port of the Go server.";
     };
 
     synapsePort = mkOption {
       type = types.port;
       default = 8008;
-      description = "Port of Synapse's client and federation listener.";
+      description = "Loopback port of Synapse's client and federation listener.";
     };
 
     sharedSecretFile = mkOption {
@@ -192,47 +150,6 @@ in
         creates accounts with. The bot's and guests' passwords derive from it,
         so it can't change later. Make one with `openssl rand -hex 32`.
       '';
-    };
-
-    botUsername = mkOption {
-      type = types.str;
-      default = "hyggrbot";
-      description = "Localpart of the bot that creates event rooms.";
-    };
-
-    environment = mkOption {
-      type = types.attrsOf types.str;
-      default = { };
-      description = "More environment variables for the Go server (HYGGR_*).";
-    };
-
-    smtp = {
-      host = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-        description = "SMTP server Synapse sends account emails through; null sends none.";
-      };
-      port = mkOption {
-        type = types.port;
-        default = 587;
-        description = "SMTP port (465: TLS from the start, otherwise STARTTLS).";
-      };
-      user = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-        description = "SMTP user name.";
-      };
-      passwordFile = mkOption {
-        type = types.nullOr types.path;
-        default = null;
-        description = "File with the SMTP password.";
-      };
-      from = mkOption {
-        type = types.str;
-        default = "noreply@${cfg.domain}";
-        defaultText = lib.literalExpression ''"noreply@''${domain}"'';
-        description = "Sender address of the emails.";
-      };
     };
 
     caddySite = mkOption {
@@ -253,8 +170,6 @@ in
   };
 
   config = mkIf cfg.enable {
-    # --- PostgreSQL: a database each ------------------------------------------
-
     services.postgresql = {
       enable = true;
       ensureDatabases = [ name ];
@@ -263,15 +178,16 @@ in
           inherit name;
           ensureDBOwnership = true;
         }
+        { name = synapseName; }
       ];
     };
 
-    # Synapse needs C collation, which ensureDatabases can't set.
+    # Synapse's database needs C collation, which ensureDatabases can't set.
     systemd.services."${synapseName}-db" = {
       description = "PostgreSQL database for ${synapseName}";
       requiredBy = [ "${synapseName}.service" ];
       before = [ "${synapseName}.service" ];
-      after = [ "postgresql.service" ];
+      after = [ "postgresql.target" ];
       requires = [ "postgresql.service" ];
       path = [ config.services.postgresql.package ];
       serviceConfig = {
@@ -280,9 +196,6 @@ in
         User = "postgres";
       };
       script = ''
-        if [ "$(psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = '${synapseName}'")" != 1 ]; then
-          createuser ${synapseName}
-        fi
         if [ "$(psql -tAc "SELECT 1 FROM pg_database WHERE datname = '${synapseName}'")" != 1 ]; then
           createdb --owner=${synapseName} --template=template0 --encoding=UTF8 \
             --lc-collate=C --lc-ctype=C ${synapseName}
@@ -290,63 +203,29 @@ in
       '';
     };
 
-    # --- Synapse ----------------------------------------------------------------
-
     systemd.services.${synapseName} = {
       description = "Synapse for ${name}";
       wantedBy = [ "multi-user.target" ];
       after = [
         "network-online.target"
-        "postgresql.service"
+        "postgresql.target"
       ];
       wants = [ "network-online.target" ];
-      path = [ pkgs.jq ];
-      # The email settings, which have to hold the password itself (Synapse
-      # reads no password file), and the signing key on the first start. The
-      # email file comes first: synapseArgs names it, so Synapse needs it to
-      # generate the key.
-      preStart =
-        lib.optionalString smtpOn ''
-          pass=""
-          [ -e "$CREDENTIALS_DIRECTORY/smtp-pass" ] && pass="$(< "$CREDENTIALS_DIRECTORY/smtp-pass")"
-          (umask 077; jq -n --arg pass "$pass" --argjson base ${
-            lib.escapeShellArg (
-              builtins.toJSON {
-                email = {
-                  smtp_host = cfg.smtp.host;
-                  smtp_port = cfg.smtp.port;
-                  force_tls = cfg.smtp.port == 465;
-                  require_transport_security = cfg.smtp.port != 465;
-                  notif_from = "Hyggr <${cfg.smtp.from}>";
-                  app_name = "Hyggr";
-                  client_base_url = "https://${cfg.domain}/";
-                }
-                // lib.optionalAttrs (cfg.smtp.user != null) { smtp_user = cfg.smtp.user; };
-              }
-            )
-          } '$base | .email.smtp_pass = $pass' > /run/${synapseName}/email.json)
-        ''
-        + ''
-          [ -f /var/lib/${synapseName}/signing.key ] ||
-            ${pkgs.matrix-synapse}/bin/synapse_homeserver ${synapseArgs} --generate-keys
-        '';
-      serviceConfig = hardening // {
-        ExecStart = "${pkgs.matrix-synapse}/bin/synapse_homeserver ${synapseArgs}";
+      preStart = ''
+        [ -f /var/lib/${synapseName}/signing.key ] || ${synapse} --generate-keys
+      '';
+      serviceConfig = serviceDefaults // {
+        ExecStart = synapse;
         StateDirectory = synapseName;
         RuntimeDirectory = synapseName;
-        LoadCredential = [
-          "shared-secret:${cfg.sharedSecretFile}"
-        ]
-        ++ optional (cfg.smtp.passwordFile != null) "smtp-pass:${cfg.smtp.passwordFile}";
+        LoadCredential = [ "shared-secret:${cfg.sharedSecretFile}" ];
       };
     };
-
-    # --- The Go server ------------------------------------------------------------
 
     systemd.services.${name} = {
       description = "Hyggr server (${name})";
       wantedBy = [ "multi-user.target" ];
-      # postgresql.target: after ensureDatabases/ensureUsers have run.
+      # postgresql.target: once ensureDatabases/ensureUsers have run.
       after = [
         "network-online.target"
         "postgresql.target"
@@ -357,22 +236,19 @@ in
         "${synapseName}.service"
       ];
       environment = {
-        HYGGR_ADDR = hostPort cfg.listenAddress cfg.port;
+        HYGGR_ADDR = "127.0.0.1:${toString cfg.port}";
         HYGGR_SERVER_NAME = cfg.serverName;
         HYGGR_PUBLIC_URL = "https://${cfg.domain}";
-        HYGGR_HOMESERVER_URL = "http://${hostPort reach cfg.synapsePort}";
+        HYGGR_HOMESERVER_URL = "http://127.0.0.1:${toString cfg.synapsePort}";
         # The user is named: the static binary can't look up its dynamic user.
         HYGGR_DATABASE_URL = "postgres://${name}@/${name}?host=/run/postgresql";
-        HYGGR_BOT_USERNAME = cfg.botUsername;
-      }
-      // cfg.environment;
+      };
       script = ''
         HYGGR_SHARED_SECRET="$(< "$CREDENTIALS_DIRECTORY/shared-secret")"
         export HYGGR_SHARED_SECRET
         exec ${cfg.package}/bin/hyggr
       '';
-      serviceConfig = hardening // {
-        User = name;
+      serviceConfig = serviceDefaults // {
         LoadCredential = [ "shared-secret:${cfg.sharedSecretFile}" ];
       };
     };

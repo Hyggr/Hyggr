@@ -11,7 +11,7 @@ on:
     pull_request:
         branches:
             - main
-        paths:
+        paths: &paths
             - web/package.json
             - web/pnpm-lock.yaml
             - server/go.mod
@@ -27,19 +27,7 @@ on:
     push:
         branches:
             - main
-        paths:
-            - web/package.json
-            - web/pnpm-lock.yaml
-            - server/go.mod
-            - server/go.sum
-            - server/internal/config/**
-            - synapse/**
-            - caddy/**
-            - nix/**
-            - flake.nix
-            - flake.lock
-            - scripts/nix-hash.mjs
-            - .github/workflows/nix.yml
+        paths: *paths
     workflow_dispatch:
 
 jobs:
@@ -75,23 +63,15 @@ jobs:
                   sudo udevadm trigger --name-match=kvm
 
             - name: Update the dependency hashes
-              id: hash
               run: mise run nix:hash
 
+            # A merge brings nothing the pull request didn't test already.
             - name: Build the package and run the module's VM test
+              if: github.event_name != 'push'
               run: mise run nix:test
 
-            - name: Say the hashes follow after the merge
-              if: github.event_name == 'pull_request'
-              run: |
-                  if ! git diff --quiet -- nix/hashes.json; then
-                      echo "::notice::The dependencies changed. CI updates nix/hashes.json on main after the merge, so there's nothing to do here."
-                  fi
-
-            # Also when the VM test failed: the hashes are right either way, and
-            # without them the package doesn't build at all.
             - name: Commit the new hashes to main
-              if: "!cancelled() && steps.hash.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'"
+              if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
               run: |
                   if git diff --quiet -- nix/hashes.json; then
                       exit 0

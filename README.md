@@ -133,7 +133,7 @@ services.hyggr = {
 };
 ```
 
-**You don't need Nix to work on Hyggr.** CI (`.github/workflows/nix.yml`) updates the dependency hashes in `nix/hashes.json` after a merge and tests the module in a VM. The one thing to keep in mind: a new server setting without a default in `server/internal/config/config.go` must also be set in `nix/module.nix` (CI's VM test fails until it is). Settings for one instance only can go in its `services.hyggr.environment`.
+**You don't need Nix to work on Hyggr.** CI (`.github/workflows/nix.yml`) updates the dependency hashes in `nix/hashes.json` after a merge and tests the module in a VM. The one thing to keep in mind: a new server setting without a default in `server/internal/config/config.go` must also be set in `nix/module.nix` (CI's VM test fails until it is). Settings for one instance only can go in its `systemd.services.hyggr.environment`.
 
 ## Server settings
 

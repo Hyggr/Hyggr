@@ -1,7 +1,6 @@
 # A VM with the module (services.hyggr) and Caddy serving its site: an account,
 # an event and the web app work through Caddy. Also fails when the Go server
 # needs a setting the module doesn't give it.
-# Run: nix build .#checks.x86_64-linux.vm
 self:
 { pkgs, ... }:
 {
@@ -24,17 +23,13 @@ self:
         enable = true;
         virtualHosts."http://localhost".extraConfig = config.services.hyggr.caddySite;
       };
-      environment.systemPackages = [
-        pkgs.curl
-        pkgs.jq
-      ];
+      environment.systemPackages = [ pkgs.curl ];
     };
 
   testScript = ''
     import json
 
-    machine.wait_for_unit("hyggr.service")
-    machine.wait_until_succeeds("journalctl -u hyggr.service | grep -q 'hyggr listening'", timeout=120)
+    machine.wait_for_open_port(3000, timeout=120)
     machine.wait_for_unit("caddy.service")
 
     def call(method, path, body=None, token=None):

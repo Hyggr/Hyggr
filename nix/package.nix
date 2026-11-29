@@ -3,8 +3,8 @@
 # (share/hyggr/synapse). One package, so they always update together. Built
 # from the flake, which only sees files git tracks.
 #
-# hashes.json pins the Go modules and the web app's packages. CI keeps it up to
-# date (mise run nix:hash), so changing dependencies needs nothing from you.
+# hashes.json pins the Go modules and the web app's packages; see
+# scripts/nix-hash.mjs.
 {
   lib,
   buildGoModule,

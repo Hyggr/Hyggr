@@ -1,12 +1,12 @@
-# The site: the web app, and the routes to the Go server and Synapse. Used by
-# Caddyfile (compose.prod.yml) and by the NixOS module (nix/module.nix), which
-# swaps in its own addresses for hyggr:3000, synapse:8008 and /srv.
+# The site: the web app, and the routes to the Go server and Synapse. Imported
+# by Caddyfile (compose.prod.yml) and the NixOS module (nix/module.nix) with
+# three arguments: the Go server's address, Synapse's, and the web app's folder.
 encode
-root * /srv
+root * {args[2]}
 
 # Our Go server.
 handle /api/* {
-	reverse_proxy hyggr:3000
+	reverse_proxy {args[0]}
 }
 
 # The Matrix homeserver: the client and federation APIs, and the
@@ -14,7 +14,7 @@ handle /api/* {
 # Synapse's admin API (/_synapse) is deliberately not routed.
 @synapse path /_matrix/* /.well-known/matrix/*
 handle @synapse {
-	reverse_proxy synapse:8008
+	reverse_proxy {args[1]}
 }
 
 # The web app's built files have a hash in their name, so they never change and
