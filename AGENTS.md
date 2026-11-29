@@ -16,3 +16,12 @@ The design tokens (colors, type, radius) are in `web/src/app.css`, which mirrors
 - When you add a component to `web/src/components/`, add a sample of it to `web/src/design/Board.svelte` (and its name to `SHOWN`) in the same change. Show its main states, e.g. disabled, empty, or with and without optional props.
 - When you change a component's props or add a state, update its sample.
 - Use the board to check UI changes in both themes, at phone width too.
+
+
+## Code and Comments
+- Don't make comments that will go stale quickly. Which means don't reference specifics unless necessary.
+- Comments should not restate easily readable code.
+
+## Testing
+- Don't make overly specific e2e tests. Reserve it for critical paths.
+- Run tests with `mise run check` before opening a PR
