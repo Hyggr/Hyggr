@@ -71,6 +71,26 @@ export default [
 			]
 		}
 	},
+	// Files in static/ must be imported. A path to one ("../static/x.svg") works
+	// with Vite's dev server, which serves any file, but a build only includes
+	// what's imported, so in production the path finds nothing.
+	{
+		files: ['src/**/*.{svelte,ts}'],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				...[
+					'Literal[value=/(^|[/])static[/]/]:not(ImportDeclaration > Literal)',
+					'TemplateElement[value.raw=/(^|[/])static[/]/]',
+					'SvelteLiteral[value=/(^|[/])static[/]/]'
+				].map((selector) => ({
+					selector,
+					message:
+						"Import the file instead (import icon from '../../static/icon.svg'): a path to static/ isn't in the production build."
+				}))
+			]
+		}
+	},
 	// The design board shows the raw palette on purpose.
 	{
 		files: ['src/design/**'],
