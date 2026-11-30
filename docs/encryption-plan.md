@@ -32,8 +32,8 @@ show as "unable to decrypt".
 | Step | What | Status |
 |---|---|---|
 | 1 | Turn on key backup for each account | done |
-| 2 | Emoji verification between your own devices | next, below |
-| 3 | QR verification on top of step 2 | later |
+| 2 | Emoji verification between your own devices | done |
+| 3 | QR verification on top of step 2 | next |
 | 4 | Recovery key | later |
 
 Steps 2 and 3 use the same `VerificationRequest`; QR is just another way to
@@ -61,8 +61,9 @@ We don't send it ourselves. matrix-js-sdk's Rust crypto shares secrets between
 your own verified devices: `resetKeyBackup` pushes the key to them
 (`pushSecretToVerifiedDevices`), and a backup key received from another device
 is picked up by `checkSecrets("m.megolm_backup.v1")`
-(`src/rust-crypto/index.ts` in the SDK). **Still to test:** that the old
-messages really decrypt after step 2 without extra code.
+(`src/rust-crypto/index.ts` in the SDK). **Tested with step 2:** after the
+emoji verification the new device gets the backup key by itself, and the old
+messages decrypt after a few seconds. No extra code needed.
 
 ---
 
@@ -280,6 +281,16 @@ Notes:
   `Ready`. Without it the emoji comparison would start twice.
 - **`hasOtherDevice`:** without it, someone with only this device would get a
   "Verify this device" prompt they can never complete. Step 4 covers that case.
+- **Differences in the real file** from the code above (the first two were
+  found while testing):
+  - `runVerifier` also checks `v.getShowSasCallbacks()` right after adding the
+    `ShowSas` listener. The emojis can be ready before the listener exists, and
+    then the event never comes: both devices stayed on "waiting" forever.
+  - `startVerification` gets a `.catch` that logs the error and cancels the
+    request, instead of `void`. If it fails, both devices show "Verification
+    stopped" instead of hanging.
+  - `checkThisDevice` also requires `session.matrix?.hasPassword`, so guests
+    never see the prompt.
 
 ### 2b. Wire it into `web/src/lib/matrix.svelte.ts`
 

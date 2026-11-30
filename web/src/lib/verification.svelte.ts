@@ -142,7 +142,11 @@ function onChange(req: VerificationRequest) {
 			// comparison, once.
 			if (req.initiatedByMe && !starting) {
 				starting = true;
-				void req.startVerification('m.sas.v1');
+				req.startVerification('m.sas.v1').catch((e) => {
+					console.error('Could not start the emoji comparison', e);
+					starting = false;
+					void req.cancel();
+				});
 			}
 			break;
 		case VerificationPhase.Started:
@@ -170,6 +174,13 @@ function runVerifier(v: Verifier) {
 		verification.emoji = callbacks.sas.emoji ?? [];
 		verification.step = 'emoji';
 	});
+	// The emojis may already be known before the listener above was added.
+	const ready = v.getShowSasCallbacks();
+	if (ready) {
+		sas = ready;
+		verification.emoji = ready.sas.emoji ?? [];
+		verification.step = 'emoji';
+	}
 	// Resolves on Done, rejects on cancel: onChange already handles both.
 	v.verify().catch(() => {});
 }
