@@ -19,7 +19,11 @@ import {
 } from 'matrix-js-sdk';
 import { api } from './api.ts';
 import { clearSession, saveSession, session, type MatrixSession } from './session.svelte.ts';
-
+import {
+	checkThisDevice,
+	listenForVerification,
+	resetVerification
+} from './verification.svelte.ts';
 /** The state event that makes a room a Hyggr event. Matches server/internal/matrix/rooms.go. */
 export const HYGGR_EVENT = 'hyggr.event';
 
@@ -157,6 +161,7 @@ export async function start(s: MatrixSession): Promise<void> {
 	// End-to-end encryption. Keys are kept in IndexedDB, per device.
 	await c.initRustCrypto({ cryptoDatabasePrefix: cryptoPrefix(s) });
 	if (client !== c) return; // stop() was called while waiting
+	listenForVerification(c);
 
 	await c.startClient({ filter: syncFilter(s.userId), lazyLoadMembers: true });
 	try {
@@ -174,6 +179,7 @@ export async function start(s: MatrixSession): Promise<void> {
 	// In the background: the app works without it, it's retried on the next start.
 	setUpCrossSigning(c)
 		.then(() => setUpKeyBackup(c))
+		.then(() => checkThisDevice(c))
 		.catch((e) => console.warn('Could not set up encryption keys', e));
 }
 
@@ -236,6 +242,7 @@ export function stop() {
 	matrix.avatarUrl = '';
 	matrix.events = [];
 	matrix.invites = [];
+	resetVerification();
 }
 
 /**

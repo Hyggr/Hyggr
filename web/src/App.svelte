@@ -11,7 +11,21 @@
 	import Home from './pages/Home.svelte';
 	import EventPage from './pages/EventPage.svelte';
 	import Account from './pages/Account.svelte';
+	import VerifyDevice from './components/verifyDevice.svelte';
+	import {
+		verification,
+		requestVerification,
+		acceptVerification,
+		confirmEmoji,
+		rejectEmoji,
+		cancelVerification,
+		close
+	} from './lib/verification.svelte.ts';
 
+	// "Verify this device" when nothing else is going on.
+	const verifyStep = $derived(
+		verification.step === 'idle' && verification.needed ? 'needed' : verification.step
+	);
 	// /home and /account are only for logged-in users: send everyone else to the
 	// login page. Also runs when someone logs out while on one of them.
 	const signedInOnly = ['/', '/account', '/create-event'];
@@ -26,6 +40,18 @@
 
 <Header />
 <main class="bg-canvas">
+	{#if verifyStep !== 'idle'}
+		<VerifyDevice
+			step={verifyStep}
+			emoji={verification.emoji}
+			onStart={requestVerification}
+			onAccept={acceptVerification}
+			onConfirm={confirmEmoji}
+			onReject={rejectEmoji}
+			onCancel={cancelVerification}
+			onClose={close}
+		/>
+	{/if}
 	{#if route.path === '/create-event'}
 		<CreateEvent />
 	{:else if route.path === '/invitation'}
