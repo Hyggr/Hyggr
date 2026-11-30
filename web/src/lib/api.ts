@@ -3,27 +3,29 @@
 import type { EventDetails } from './matrix.svelte.ts';
 
 // accessToken is the caller's Matrix access token, for routes that act as them.
-async function get<T>(path: string, accessToken?: string): Promise<T> {
+async function request<T>(
+	method: string,
+	path: string,
+	{ body, accessToken }: { body?: unknown; accessToken?: string } = {}
+): Promise<T> {
 	const headers: Record<string, string> = {};
-	if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-	const res = await fetch(`/api${path}`, { headers });
-	const body = await res.json();
-	if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
-	return body as T;
-}
-
-async function post<T>(path: string, body: unknown, accessToken?: string): Promise<T> {
-	const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+	if (body !== undefined) headers['Content-Type'] = 'application/json';
 	if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 	const res = await fetch(`/api${path}`, {
-		method: 'POST',
+		method,
 		headers,
-		body: JSON.stringify(body)
+		body: body === undefined ? undefined : JSON.stringify(body)
 	});
-	const resBody = await res.json();
-	if (!res.ok) throw new Error(resBody.error ?? `Request failed (${res.status})`);
+	// Empty for 204, and maybe not JSON when a proxy answers instead of our server.
+	const resBody = res.status === 204 ? undefined : await res.json().catch(() => undefined);
+	if (!res.ok) throw new Error(resBody?.error ?? `Request failed (${res.status})`);
 	return resBody as T;
 }
+
+const get = <T>(path: string, accessToken?: string) => request<T>('GET', path, { accessToken });
+const post = <T>(path: string, body: unknown, accessToken?: string) =>
+	request<T>('POST', path, { body, accessToken });
+const del = (path: string, accessToken: string) => request<void>('DELETE', path, { accessToken });
 
 export interface InstanceConfig {
 	serverName: string;
@@ -96,6 +98,9 @@ export const api = {
 	 */
 	createEvent: (event: Event, accessToken: string) =>
 		post<CreatedEvent>('/events', event, accessToken),
+	/** Deletes an event for everyone. Only the organiser who created it may. */
+	deleteEvent: (roomId: string, accessToken: string) =>
+		del(`/events/${encodeURIComponent(roomId)}`, accessToken),
 	/** Looks up the room an invite link's token leads to. */
 	lookupInvite: (token: string) => get<Invite>(`/invites/${encodeURIComponent(token)}`),
 	/** Gets an event's invite link from the server. Only people in the event's room may. */

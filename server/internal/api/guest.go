@@ -33,12 +33,10 @@ type Participant struct {
 }
 
 // addGuest puts a name on an event's participant list and makes its account.
-// Only organisers may, so the caller sends their Matrix access token
-// ("Authorization: Bearer ...").
+// Only organisers may.
 func (s *Server) addGuest(w http.ResponseWriter, r *http.Request) {
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || token == "" {
-		writeError(w, http.StatusUnauthorized, "sign in to add participants")
+	organizer, ok := s.caller(w, r, "sign in to add participants")
+	if !ok {
 		return
 	}
 	var in struct {
@@ -53,29 +51,12 @@ func (s *Server) addGuest(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 
-	organizer, err := s.bot.WhoAmI(ctx, token)
-	switch {
-	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
-		writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
-		return
-	case err != nil:
-		slog.Error("checking the organiser's access token", "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+	roomID := r.PathValue("roomId")
+	level, ok := s.eventLevel(w, r, roomID, organizer)
+	if !ok {
 		return
 	}
-
-	roomID := r.PathValue("roomId")
-	level, err := s.bot.PowerLevel(ctx, roomID, organizer)
-	switch {
-	// The bot is in every event room, so a room it can't read isn't an event.
-	case matrix.HasCode(err, "M_FORBIDDEN"), matrix.HasCode(err, "M_NOT_FOUND"):
-		writeError(w, http.StatusNotFound, "this event doesn't exist")
-		return
-	case err != nil:
-		slog.Error("reading an event's power levels", "room_id", roomID, "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
-		return
-	case level < matrix.OrganizerLevel:
+	if level < matrix.OrganizerLevel {
 		writeError(w, http.StatusForbidden, "only organisers can add participants")
 		return
 	}

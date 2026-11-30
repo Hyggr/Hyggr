@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"log/slog"
 	"net/http"
@@ -13,10 +14,46 @@ import (
 
 // registerEventRoutes adds the event routes to the server's mux.
 //
-// An event is a Matrix room. The server only creates it: reading and changing
-// the details, chatting and answering go from the web app to Synapse directly.
+// An event is a Matrix room. The server only creates and deletes it: reading
+// and changing the details, chatting and answering go from the web app to
+// Synapse directly.
 func (s *Server) registerEventRoutes() {
 	s.mux.HandleFunc("POST /api/events", s.createEvent)
+	s.mux.HandleFunc("DELETE /api/events/{roomId}", s.deleteEvent)
+}
+
+// deleteEvent deletes an event's room for everyone in it, and revokes its
+// invite links. Only the organiser who created the event may. Deleting a room
+// takes the Synapse admin API, which only the bot may use.
+func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request) {
+	caller, ok := s.caller(w, r, "sign in to delete an event")
+	if !ok {
+		return
+	}
+	roomID := r.PathValue("roomId")
+	level, ok := s.eventLevel(w, r, roomID, caller)
+	if !ok {
+		return
+	}
+	if level < matrix.CreatorLevel {
+		writeError(w, http.StatusForbidden, "only the event's organiser can delete it")
+		return
+	}
+
+	// Once Synapse starts deleting it finishes, even if the caller goes away,
+	// so the invite links are revoked regardless: a retry would find no room.
+	ctx := context.WithoutCancel(r.Context())
+	if err := s.bot.DeleteRoom(ctx, roomID); err != nil {
+		slog.Error("deleting an event room", "room_id", roomID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't delete the event on the homeserver")
+		return
+	}
+	// The room is gone either way, so a failure here isn't the caller's
+	// problem.
+	if err := s.store.RevokeInvites(ctx, roomID); err != nil {
+		slog.Error("revoking a deleted event's invite links", "room_id", roomID, "err", err)
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // CreateEventResponse is the new room and its organiser, and the event's invite
@@ -31,14 +68,12 @@ type CreateEventResponse struct {
 // createEvent creates a room for the event, with the bot as the room's
 // creator and the organiser invited.
 //
-// Only people with an account (with a password) may organise events, so the
-// caller sends their Matrix access token ("Authorization: Bearer ..."). Guests
-// on a participant list have no password: Synapse knows them, but they can't
+// Only people with an account (with a password) may organise events. Guests on
+// a participant list have no password: Synapse knows them, but they can't
 // organise.
 func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || token == "" {
-		writeError(w, http.StatusUnauthorized, "sign in to create an event")
+	organizer, ok := s.caller(w, r, "sign in to create an event")
+	if !ok {
 		return
 	}
 	var in struct {
@@ -62,16 +97,6 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	organizer, err := s.bot.WhoAmI(r.Context(), token)
-	switch {
-	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
-		writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
-		return
-	case err != nil:
-		slog.Error("checking the organiser's access token", "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
-		return
-	}
 	isGuest, err := s.store.IsGuest(r.Context(), organizer)
 	switch {
 	case err != nil:

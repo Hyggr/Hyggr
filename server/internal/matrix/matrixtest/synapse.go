@@ -97,6 +97,7 @@ func New(t *testing.T, secret string) *Synapse {
 	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/state/{type}", s.auth(s.roomState))
 	mux.HandleFunc("POST /_matrix/client/v3/rooms/{roomID}/invite", s.auth(s.invite))
 	mux.HandleFunc("GET /_matrix/client/v1/media/thumbnail/{server}/{mediaID}", s.auth(s.thumbnail))
+	mux.HandleFunc("DELETE /_synapse/admin/v1/rooms/{roomID}", s.auth(s.deleteRoom))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	s.URL = srv.URL
@@ -353,6 +354,23 @@ func (s *Synapse) overrideRatelimit(w http.ResponseWriter, r *http.Request, user
 	}
 	s.RateLimitLifted = append(s.RateLimitLifted, r.PathValue("userID"))
 	write(w, 200, map[string]any{})
+}
+
+// deleteRoom lets server admins delete a room: everyone leaves it and its
+// state is gone.
+func (s *Synapse) deleteRoom(w http.ResponseWriter, r *http.Request, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if u := s.Users[userID]; u == nil || !u.Admin {
+		fail(w, 403, "M_FORBIDDEN", "You are not a server admin")
+		return
+	}
+	roomID := r.PathValue("roomID")
+	for user, rooms := range s.Joined {
+		s.Joined[user] = slices.DeleteFunc(rooms, func(id string) bool { return id == roomID })
+	}
+	delete(s.state, roomID)
+	write(w, 200, map[string]any{"kicked_users": []string{}})
 }
 
 func write(w http.ResponseWriter, status int, body any) {

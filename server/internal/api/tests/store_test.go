@@ -47,6 +47,17 @@ func (m *memStore) LookupInvite(_ context.Context, token string) (string, error)
 	return roomID, nil
 }
 
+func (m *memStore) RevokeInvites(_ context.Context, roomID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for token, room := range m.invites {
+		if room == roomID {
+			delete(m.invites, token)
+		}
+	}
+	return nil
+}
+
 func (m *memStore) SaveGuest(_ context.Context, g store.Guest) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
