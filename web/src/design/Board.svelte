@@ -244,6 +244,7 @@
 		hasOlder: false,
 		loadingOlder: false,
 		canEdit: true,
+		canDelete: true,
 		picture: null,
 		canChangePicture: true,
 		canPin: true,
@@ -620,6 +621,12 @@
 								if (state === 'fails to save') throw new Error("Couldn't save the changes.");
 							}}
 							onClose={() => (editing = null)}
+							onDelete={state === 'empty'
+								? undefined
+								: async () => {
+										await new Promise((r) => setTimeout(r, 1000));
+										if (state === 'fails to save') throw new Error("Couldn't delete the event.");
+									}}
 							picture={state === 'filled' ? editPicture : undefined}
 						/>
 					{/if}
@@ -639,7 +646,7 @@
 		{/snippet}
 		{@render component(
 			'editEvent',
-			'A pop-up: tap to open it. "filled" has the picture at the top.',
+			'A pop-up: tap to open it. "filled" has the picture at the top. "empty" has no delete button, as for organisers who didn\'t create the event.',
 			editEvents
 		)}
 

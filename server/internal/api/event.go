@@ -13,10 +13,63 @@ import (
 
 // registerEventRoutes adds the event routes to the server's mux.
 //
-// An event is a Matrix room. The server only creates it: reading and changing
-// the details, chatting and answering go from the web app to Synapse directly.
+// An event is a Matrix room. The server only creates and deletes it: reading
+// and changing the details, chatting and answering go from the web app to
+// Synapse directly.
 func (s *Server) registerEventRoutes() {
 	s.mux.HandleFunc("POST /api/events", s.createEvent)
+	s.mux.HandleFunc("DELETE /api/events/{roomId}", s.deleteEvent)
+}
+
+// deleteEvent deletes an event's room for everyone in it, and revokes its
+// invite links. Only the organiser who created the event may, so the caller
+// sends their Matrix access token ("Authorization: Bearer ..."). Deleting a
+// room takes the Synapse admin API, which only the bot may use.
+func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request) {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || token == "" {
+		writeError(w, http.StatusUnauthorized, "sign in to delete an event")
+		return
+	}
+	ctx := r.Context()
+	caller, err := s.bot.WhoAmI(ctx, token)
+	switch {
+	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
+		writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
+		return
+	case err != nil:
+		slog.Error("checking the caller's access token", "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		return
+	}
+
+	roomID := r.PathValue("roomId")
+	level, err := s.bot.PowerLevel(ctx, roomID, caller)
+	switch {
+	// The bot is in every event room, so a room it can't read isn't an event.
+	case matrix.HasCode(err, "M_FORBIDDEN"), matrix.HasCode(err, "M_NOT_FOUND"):
+		writeError(w, http.StatusNotFound, "this event doesn't exist")
+		return
+	case err != nil:
+		slog.Error("reading an event's power levels", "room_id", roomID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		return
+	case level < matrix.CreatorLevel:
+		writeError(w, http.StatusForbidden, "only the event's organiser can delete it")
+		return
+	}
+
+	if err := s.bot.DeleteRoom(ctx, roomID); err != nil {
+		slog.Error("deleting an event room", "room_id", roomID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't delete the event on the homeserver")
+		return
+	}
+	// The room is gone either way, and a link to it finds nothing, so a
+	// failure here isn't the caller's problem.
+	if err := s.store.RevokeInvites(ctx, roomID); err != nil {
+		slog.Error("revoking a deleted event's invite links", "room_id", roomID, "err", err)
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // CreateEventResponse is the new room and its organiser, and the event's invite

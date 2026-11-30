@@ -111,6 +111,8 @@ export interface EventRoom {
 	loadingOlder: boolean;
 	/** Whether you may change the event's details. */
 	canEdit: boolean;
+	/** Whether you may delete the event: only the organiser who created it. */
+	canDelete: boolean;
 	/** The event's picture (the room avatar) as an mxc:// URL. */
 	picture: string | null;
 	/** Whether you may change the picture. */
@@ -156,6 +158,7 @@ export function openEventRoom(
 		hasOlder: false,
 		loadingOlder: false,
 		canEdit: false,
+		canDelete: false,
 		picture: null,
 		canChangePicture: false,
 		canPin: false,
@@ -223,6 +226,8 @@ export function openEventRoom(
 		state.details = details;
 		const me = client.getSafeUserId();
 		state.canEdit = room.currentState.maySendStateEvent('hyggr.event', me);
+		// Changing the power levels takes the creator's level, as deleting does.
+		state.canDelete = room.currentState.maySendStateEvent(EventType.RoomPowerLevels, me);
 		state.canChangePicture = room.currentState.maySendStateEvent(EventType.RoomAvatar, me);
 		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
 		state.picture = room.getMxcAvatarUrl();
@@ -538,6 +543,16 @@ export async function createGuest(room: EventRoom, roomId: string, name: string)
 	if (!token) throw new Error('Sign in to add participants.');
 	const added = await api.addGuest(roomId, trimmed, token);
 	room.guests = [...room.guests, added];
+}
+
+/**
+ * Deletes the event for everyone in it, with its chat and invite links. Only
+ * the organiser who created it may: the server refuses anyone else.
+ */
+export async function deleteEvent(roomId: string): Promise<void> {
+	const token = getClient().getAccessToken();
+	if (!token) throw new Error('Sign in to delete the event.');
+	await api.deleteEvent(roomId, token);
 }
 
 // Synapse only serves media to signed-in users, which an <img> can't be, so

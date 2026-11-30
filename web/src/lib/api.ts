@@ -25,6 +25,16 @@ async function post<T>(path: string, body: unknown, accessToken?: string): Promi
 	return resBody as T;
 }
 
+async function del(path: string, accessToken: string): Promise<void> {
+	const res = await fetch(`/api${path}`, {
+		method: 'DELETE',
+		headers: { Authorization: `Bearer ${accessToken}` }
+	});
+	if (res.ok) return;
+	const body = await res.json().catch(() => ({}));
+	throw new Error(body.error ?? `Request failed (${res.status})`);
+}
+
 export interface InstanceConfig {
 	serverName: string;
 	publicUrl: string;
@@ -96,6 +106,9 @@ export const api = {
 	 */
 	createEvent: (event: Event, accessToken: string) =>
 		post<CreatedEvent>('/events', event, accessToken),
+	/** Deletes an event for everyone. Only the organiser who created it may. */
+	deleteEvent: (roomId: string, accessToken: string) =>
+		del(`/events/${encodeURIComponent(roomId)}`, accessToken),
 	/** Looks up the room an invite link's token leads to. */
 	lookupInvite: (token: string) => get<Invite>(`/invites/${encodeURIComponent(token)}`),
 	/** Gets an event's invite link from the server. Only people in the event's room may. */

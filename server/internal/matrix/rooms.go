@@ -12,9 +12,13 @@ import (
 )
 
 // OrganizerLevel is the power level needed to change an event's details,
-// invite and remove people. The organiser who creates an event gets 100, so
-// they can also make others organisers (50).
+// invite and remove people. The organiser who creates an event gets
+// CreatorLevel, so they can also make others organisers.
 const OrganizerLevel = 50
+
+// CreatorLevel is the power level of the organiser who created an event. Only
+// they may delete it.
+const CreatorLevel = 100
 
 // EventDetails is the content of an event room's "hyggr.event" state event:
 // what the event is, and when and where it happens. Room state is not
@@ -60,7 +64,7 @@ func (b *Bot) CreateEventRoom(ctx context.Context, event config.Event, organizer
 		"invite":        []string{organizer},
 		"initial_state": initialState,
 		"power_level_content_override": map[string]any{
-			"users":          map[string]int{organizer: 100},
+			"users":          map[string]int{organizer: CreatorLevel},
 			"users_default":  0,
 			"events_default": 0,
 			"state_default":  OrganizerLevel,
@@ -75,7 +79,7 @@ func (b *Bot) CreateEventRoom(ctx context.Context, event config.Event, organizer
 				"hyggr.rsvp":           0,
 				"m.room.name":          OrganizerLevel,
 				"m.room.avatar":        OrganizerLevel,
-				"m.room.power_levels":  100,
+				"m.room.power_levels":  CreatorLevel,
 				"m.room.pinned_events": OrganizerLevel,
 			},
 		},
@@ -139,6 +143,13 @@ func (b *Bot) PowerLevel(ctx context.Context, roomID, userID string) (int, error
 		return level, nil
 	}
 	return pl.UsersDefault, nil
+}
+
+// DeleteRoom removes everyone from a room and purges it from the homeserver,
+// with Synapse's admin API. It returns once the room is gone.
+func (b *Bot) DeleteRoom(ctx context.Context, roomID string) error {
+	path := "/_synapse/admin/v1/rooms/" + url.PathEscape(roomID)
+	return b.do(ctx, "DELETE", path, b.AccessToken, map[string]bool{"purge": true}, nil)
 }
 
 // RoomPicture is the room's picture (its avatar) as an mxc:// URL, or "" if it
