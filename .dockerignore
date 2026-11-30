@@ -1,0 +1,8 @@
+.git
+.claude
+.env
+.env.*
+**/node_modules
+web/dist
+server/hyggr
+bruno

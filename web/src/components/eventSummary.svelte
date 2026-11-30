@@ -6,9 +6,15 @@
 	import Pencil from '@iconify-svelte/akar-icons/pencil';
 	import type { Snippet } from 'svelte';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
-	import { updateDetails, type EventRoom, type ReportErrors } from '../lib/eventRoom.svelte.ts';
+	import {
+		deleteEvent,
+		updateDetails,
+		type EventRoom,
+		type ReportErrors
+	} from '../lib/eventRoom.svelte.ts';
 	import { formatDate } from '../lib/format.ts';
 	import { joinEvent } from '../lib/matrix.svelte.ts';
+	import { navigate } from '../lib/router.svelte.ts';
 	import Button from './button.svelte';
 	import EditEvent from './editEvent.svelte';
 	import EventPicture from './eventPicture.svelte';
@@ -141,6 +147,13 @@
 		{details}
 		onSave={(changes) => updateDetails(roomId, changes)}
 		onClose={() => (editing = false)}
+		onDelete={room.canDelete
+			? async () => {
+					await deleteEvent(roomId);
+					// Replaced, so Back doesn't lead to the deleted event.
+					navigate('/home', { replace: true });
+				}
+			: undefined}
 		picture={room.canChangePicture ? picture : undefined}
 	/>
 	{#snippet picture()}

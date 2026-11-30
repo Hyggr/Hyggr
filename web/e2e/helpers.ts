@@ -132,3 +132,18 @@ export async function acceptInvite(
 	await expect(page).toHaveURL(/\/event\//);
 	return page;
 }
+
+/** On the event's page: posts a bring list in the chat from the + menu. */
+export async function postBringList(page: Page, items: string[], title?: string) {
+	await page.getByRole('button', { name: 'Add to the chat' }).click();
+	await page.getByRole('menuitem', { name: 'Bring list' }).click();
+	const sheet = page.getByRole('dialog', { name: 'Bring list' });
+	if (title) await sheet.getByLabel('Title (optional)').fill(title);
+	for (const [i, item] of items.entries()) {
+		// The sheet starts with two empty items.
+		if (i >= 2) await sheet.getByRole('button', { name: 'Add an item' }).click();
+		await sheet.getByRole('textbox', { name: `Item ${i + 1}` }).fill(item);
+	}
+	await sheet.getByRole('button', { name: 'Post list' }).click();
+	await expect(sheet).toBeHidden();
+}

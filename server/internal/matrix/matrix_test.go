@@ -65,11 +65,11 @@ func TestRegisterGuest(t *testing.T) {
 	}
 
 	// Each login is a new device, and works.
-	first, err := c.LoginGuest(context.Background(), userID)
+	first, err := c.LoginGuest(context.Background(), userID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := c.LoginGuest(context.Background(), userID)
+	second, err := c.LoginGuest(context.Background(), userID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestRegisterGuest(t *testing.T) {
 
 	// Another instance's secret can't log in.
 	other := matrix.NewClient(syn.URL, "another-secret")
-	if _, err := other.LoginGuest(context.Background(), userID); !matrix.HasCode(err, "M_FORBIDDEN") {
+	if _, err := other.LoginGuest(context.Background(), userID, ""); !matrix.HasCode(err, "M_FORBIDDEN") {
 		t.Errorf("other secret: err = %v, want M_FORBIDDEN", err)
 	}
 }

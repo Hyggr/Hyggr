@@ -15,7 +15,7 @@ Browser ──▶ Vite :5173 ──┬── /api      ──▶ Go server :3000
                          └── /_matrix  ──▶ Synapse :8008   ──▶ PostgreSQL (synapse)
 ```
 
-In development, Vite serves the web app and forwards `/api` and `/_matrix`, so the browser only talks to one address. In production, Caddy will do the same job.
+In development, Vite serves the web app and forwards `/api` and `/_matrix`, so the browser only talks to one address. In production, Caddy does the same job (see [Hosting](#hosting)).
 
 ## Getting started
 
@@ -47,7 +47,7 @@ Run `mise tasks` to see them all.
 | `mise run dev` | Run the Go server and the web app together |
 | `mise run design` | Open the design board (colors, type, radius and every component, light and dark) on :5174. Needs no server. Add a sample to `web/src/design/Board.svelte` when you add a component. |
 | `mise run test` | Run the server's and the web app's tests (`test:server`, `test:web`) |
-| `mise run test:e2e` | Run the end-to-end tests (`web/e2e`): register, create an event, invite someone who joins, edit the event, RSVP. Needs `mise run up`; runs its own server and app, so it works next to `mise run dev`. |
+| `mise run test:e2e` | Run the end-to-end tests (`web/e2e`): register, create an event, invite someone who joins, edit the event, RSVP, use a pinned bring list, find a time everyone is free. Needs `mise run up`; runs its own server and app, so it works next to `mise run dev`. |
 | `mise run test:e2e:ui` | The same tests in Playwright's UI mode: run each one and step through it, with a snapshot of the page at every action |
 | `mise run check` | Check the Go and Svelte code: mistakes, formatting, and Tailwind classes against the design system |
 | `mise run build` | Build `server/hyggr` and `web/dist` |
@@ -69,7 +69,8 @@ Screenshots end up in `.playwright-mcp/` (ignored by git).
 ```
 compose.yml               containers for development
 postgres/init.sql         makes the "synapse" database next to "hyggr"
-synapse/homeserver.yaml   Synapse's settings (development only)
+synapse/homeserver.yaml   Synapse's settings, shared by development and production
+synapse/dev.yaml          Synapse's development-only settings
 mise.toml                 tool versions and commands
 
 server/
@@ -92,6 +93,50 @@ web/
 2. Add a matching function to `web/src/lib/api.ts`.
 3. Call it from a page.
 
+## Hosting
+
+`compose.prod.yml` runs a real instance: Caddy (HTTPS and the built web app) in front of the Go server and Synapse, with PostgreSQL behind them. Only Caddy's ports 80 and 443 are open.
+
+You need a server with Docker or Podman, a domain whose DNS record points at it, and ports 80 and 443 reachable from the internet (Caddy uses them to get the HTTPS certificate).
+
+```sh
+cp .env.example .env    # then fill it in: the domain and two secrets (openssl rand -hex 32)
+docker compose -f compose.prod.yml up -d --build
+```
+
+To update: `git pull`, then the same `up` command again. Logs: `docker compose -f compose.prod.yml logs -f`.
+
+- **Choose the Matrix server name carefully.** It is part of every user and room ID, and changing it later means deleting all of Synapse's data. It defaults to the domain; set `HYGGR_SERVER_NAME` in `.env` for another one (that domain must then serve `/.well-known/matrix/*` pointing here).
+- **Back up** the `postgres-data` volume (or `pg_dump` both databases, `hyggr` and `synapse`) and the `synapse-data` volume, which holds Synapse's signing key and uploaded media.
+- **Federation** with other Matrix servers works over port 443: Synapse serves `/.well-known/matrix/server`.
+- Synapse's admin API (`/_synapse`) isn't reachable from outside; only the Go server uses it.
+
+| File | What |
+|---|---|
+| `compose.prod.yml` | the production containers |
+| `.env.example` | the settings a host fills in (copy to `.env`) |
+| `Dockerfile` | builds the Go server image and the Caddy image with the web app |
+| `caddy/site.caddy` | routes `/api` to the Go server, `/_matrix` to Synapse, the rest to the web app (`caddy/Caddyfile` wraps it in the domain) |
+| `synapse/prod.yaml` | Synapse's production-only settings, on top of `synapse/homeserver.yaml`; `synapse/start-prod.sh` adds the server name and address from `.env` |
+
+### On NixOS
+
+`flake.nix` also has a NixOS module that runs the same instance without containers: the Go server and Synapse as systemd services on the host's PostgreSQL, and the site for Caddy. It uses `synapse/homeserver.yaml`, `synapse/prod.yaml` and `caddy/site.caddy` as they are, so changes there reach it on their own.
+
+```nix
+# flake.nix inputs:  hyggr.url = "github:Hyggr/Hyggr";
+imports = [ inputs.hyggr.nixosModules.default ];
+services.hyggr = {
+  enable = true;
+  domain = "hyggr.example.org";
+  sharedSecretFile = "/run/agenix/hyggr-shared-secret";   # openssl rand -hex 32
+};
+```
+
+With `autoDeploy.enable = true` (and, while the repository is private, `autoDeploy.tokenFile`: a token that can read its Contents and Actions), the instance deploys every commit on `main` whose CI passed, a few minutes after it lands: it builds it into a Nix profile, restarts the server, and rolls back if it doesn't come up. No system rebuild; see `nix/deploy.sh`.
+
+**You don't need Nix to work on Hyggr.** CI (`.github/workflows/nix.yml`) updates the dependency hashes in `nix/hashes.json` after a merge and tests the module in a VM. The one thing to keep in mind: a new server setting without a default in `server/internal/config/config.go` must also be set in `nix/module.nix` (CI's VM test fails until it is). Settings for one instance only can go in its `systemd.services.hyggr.environment`.
+
 ## Server settings
 
 The server reads these environment variables. The defaults work with `compose.yml`.
@@ -103,5 +148,5 @@ The server reads these environment variables. The defaults work with `compose.ym
 | `HYGGR_PUBLIC_URL` | `http://localhost:5173` |
 | `HYGGR_HOMESERVER_URL` | `http://127.0.0.1:8008` |
 | `HYGGR_DATABASE_URL` | `postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable` |
-| `HYGGR_SHARED_SECRET` | `hyggr-dev-secret` (must match `registration_shared_secret` in `synapse/homeserver.yaml`) |
+| `HYGGR_SHARED_SECRET` | `hyggr-dev-secret` (must match `registration_shared_secret` in `synapse/dev.yaml`) |
 | `HYGGR_BOT_USERNAME` | `hyggrbot` |

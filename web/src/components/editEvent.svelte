@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
 	import type { DetailsChanges } from '../lib/eventRoom.svelte.ts';
+	import { toDateField, toTimeField } from '../lib/format.ts';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import Button from './button.svelte';
 	import ErrorMessage from './errorMessage.svelte';
@@ -10,6 +11,7 @@
 		details,
 		onSave,
 		onClose,
+		onDelete,
 		picture
 	}: {
 		/** Shown first in the form, above the title field, e.g. the event's picture with a button to change it. */
@@ -20,6 +22,11 @@
 		onSave: (changes: DetailsChanges) => Promise<void>;
 		/** Called when the pop-up has closed, saved or not. */
 		onClose: () => void;
+		/**
+		 * Deletes the event, once the user confirms. Without it there's no delete
+		 * button. If it throws, the pop-up stays open with the error.
+		 */
+		onDelete?: () => Promise<void>;
 	} = $props();
 
 	const uid = $props.id();
@@ -28,11 +35,7 @@
 	function toFields(date: string | null) {
 		const d = date ? new Date(date) : null;
 		if (!d || Number.isNaN(d.getTime())) return { date: '', time: '' };
-		const pad = (n: number, length = 2) => String(n).padStart(length, '0');
-		return {
-			date: `${pad(d.getFullYear(), 4)}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
-			time: `${pad(d.getHours())}:${pad(d.getMinutes())}`
-		};
+		return { date: toDateField(d), time: toTimeField(d) };
 	}
 
 	const initial = untrack(() => ({
@@ -43,16 +46,34 @@
 	}));
 	let form = $state({ ...initial });
 	let error = $state('');
-	let saving = $state(false);
+	// "confirm" asks whether to delete the event; the fields are locked then.
+	let mode = $state<'edit' | 'saving' | 'confirm' | 'deleting'>('edit');
+	const busy = $derived(mode === 'saving' || mode === 'deleting');
+	const confirming = $derived(mode === 'confirm' || mode === 'deleting');
 
 	// A modal <dialog>: the browser traps focus in it and closes it on Escape.
 	// Tapping outside doesn't close it, so edits aren't lost by accident.
 	let dialog = $state<HTMLDialogElement>();
 	$effect(() => dialog?.showModal());
 
+	// Runs action in the busy mode, then closes the pop-up, or shows the error
+	// and goes back to the mode it started in.
+	async function run(busyMode: 'saving' | 'deleting', action: () => Promise<void>) {
+		const from = mode;
+		error = '';
+		mode = busyMode;
+		try {
+			await action();
+			dialog?.close();
+		} catch (e) {
+			error = e instanceof Error ? e.message : String(e);
+			mode = from;
+		}
+	}
+
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
-		if (saving) return;
+		if (mode !== 'edit') return;
 		const title = form.title.trim();
 		const description = form.description.trim();
 		const location = form.location.trim();
@@ -81,23 +102,16 @@
 			}
 			changes.date = when?.toISOString() ?? null;
 		}
-		error = '';
-		saving = true;
-		try {
+		await run('saving', async () => {
 			if (Object.keys(changes).length) await onSave(changes);
-			dialog?.close();
-		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
-		} finally {
-			saving = false;
-		}
+		});
 	}
 </script>
 
 <dialog
 	bind:this={dialog}
 	onclose={onClose}
-	oncancel={(e) => saving && e.preventDefault()}
+	oncancel={(e) => busy && e.preventDefault()}
 	aria-labelledby="{uid}-title"
 	class="mx-auto mt-auto mb-0 max-h-[90dvh] w-full max-w-lg rounded-t-md border border-b-0 border-default bg-surface p-0 text-primary shadow-lg transition-transform duration-200 backdrop:bg-scrim/40 open:flex open:flex-col sm:mb-auto sm:rounded-b-md sm:border-b starting:open:translate-y-full"
 >
@@ -109,7 +123,7 @@
 				label="What's happening?"
 				bind:value={form.title}
 				oninput={() => (error = '')}
-				disabled={saving}
+				disabled={mode !== 'edit'}
 				maxlength={120}
 				placeholder="Movie night"
 			/>
@@ -119,7 +133,7 @@
 					type="date"
 					bind:value={form.date}
 					oninput={() => (error = '')}
-					disabled={saving}
+					disabled={mode !== 'edit'}
 					class="min-w-40 flex-1"
 				/>
 				<InputField
@@ -127,7 +141,7 @@
 					type="time"
 					bind:value={form.time}
 					oninput={() => (error = '')}
-					disabled={saving}
+					disabled={mode !== 'edit'}
 					class="min-w-32 flex-1"
 				/>
 			</div>
@@ -137,7 +151,7 @@
 			<InputField
 				label="Where?"
 				bind:value={form.location}
-				disabled={saving}
+				disabled={mode !== 'edit'}
 				maxlength={200}
 				autocomplete="street-address"
 				placeholder="A.C. Meyers Vænge 15"
@@ -146,29 +160,56 @@
 				label="Description"
 				multiline
 				bind:value={form.description}
-				disabled={saving}
+				disabled={mode !== 'edit'}
 				maxlength={2000}
 				placeholder="What should people know or bring?"
 			/>
+			{#if onDelete}
+				<Button
+					name="Delete event"
+					variant="danger"
+					onClick={() => {
+						error = '';
+						mode = 'confirm';
+					}}
+					disabled={mode !== 'edit'}
+				/>
+			{/if}
 		</div>
 		<div
 			class="flex flex-col gap-3 border-t border-default px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
 		>
+			{#if confirming}
+				<p role="alert" class="text-body">
+					<span class="font-bold">Are you sure?</span> The event, its chat and its answers are deleted
+					for everyone. This can't be undone.
+				</p>
+			{/if}
 			<ErrorMessage message={error} />
 			<div class="flex gap-3">
 				<Button
-					name="Cancel"
+					name={confirming ? 'Keep event' : 'Cancel'}
 					variant="secondary"
-					onClick={() => dialog?.close()}
-					disabled={saving}
+					onClick={confirming ? () => (mode = 'edit') : () => dialog?.close()}
+					disabled={busy}
 					class="flex-1"
 				/>
-				<Button
-					type="submit"
-					name={saving ? 'Saving…' : 'Save changes'}
-					disabled={saving}
-					class="flex-1"
-				/>
+				{#if confirming && onDelete}
+					<Button
+						name={mode === 'deleting' ? 'Deleting…' : 'Yes, delete'}
+						variant="danger"
+						onClick={() => run('deleting', onDelete)}
+						disabled={busy}
+						class="flex-1"
+					/>
+				{:else}
+					<Button
+						type="submit"
+						name={mode === 'saving' ? 'Saving…' : 'Save changes'}
+						disabled={busy}
+						class="flex-1"
+					/>
+				{/if}
 			</div>
 		</div>
 	</form>

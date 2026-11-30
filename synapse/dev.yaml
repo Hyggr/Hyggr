@@ -1,0 +1,30 @@
+# Synapse settings for development only (compose.yml), on top of
+# homeserver.yaml. Not safe for production.
+server_name: "localhost"
+public_baseurl: "http://localhost:5173/"
+
+registration_shared_secret: "hyggr-dev-secret"
+
+# Synapse allows only a few logins per address every few minutes. In
+# development everyone (the Go server's bot, the web app, tests) logs in from
+# 127.0.0.1, so that runs out quickly.
+rc_login:
+  address:
+    per_second: 10
+    burst_count: 100
+  account:
+    per_second: 10
+    burst_count: 100
+  failed_attempts:
+    per_second: 10
+    burst_count: 100
+
+# Synapse sends email through Mailpit (see compose.yml): the confirmation link
+# when someone adds an email address to their account. Read them at
+# http://localhost:8025. Mailpit has no TLS, so don't try it.
+email:
+  smtp_host: mailpit
+  smtp_port: 1025
+  enable_tls: false
+  notif_from: "%(app)s <noreply@localhost>"
+  app_name: Hyggr

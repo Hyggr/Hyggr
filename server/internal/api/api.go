@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net"
 	"net/http"
+	"strings"
 
 	"github.com/Hyggr/Hyggr/server/internal/config"
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
@@ -18,6 +20,7 @@ type Store interface {
 	CreateInvite(ctx context.Context, roomID, token string) error
 	LookupInvite(ctx context.Context, token string) (string, error)
 	RoomInvite(ctx context.Context, roomID string) (string, error)
+	RevokeInvites(ctx context.Context, roomID string) error
 	SaveGuest(ctx context.Context, g store.Guest) error
 	RoomGuests(ctx context.Context, roomID string) ([]store.Guest, error)
 	IsGuest(ctx context.Context, userID string) (bool, error)
@@ -93,4 +96,18 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// clientIP is the address a request came from. Behind Caddy that's
+// X-Forwarded-For, which Caddy sets to the client's address, replacing any the
+// client sent.
+func clientIP(r *http.Request) string {
+	if ip := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); net.ParseIP(ip) != nil {
+		return ip
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }

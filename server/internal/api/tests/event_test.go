@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -144,14 +145,24 @@ func TestCreateEventValidation(t *testing.T) {
 	}
 }
 
-// postAs is post with a Matrix access token, as a signed-in web app sends it.
-func postAs(s *api.Server, token, path, body string) *httptest.ResponseRecorder {
+// requestAs sends a request with token as the Matrix access token, as a
+// signed-in web app sends it, or none if it's empty. A body is sent as JSON.
+func requestAs(s *api.Server, method, path, token, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	s.ServeHTTP(rec, req)
 	return rec
+}
+
+// postAs is post with a Matrix access token.
+func postAs(s *api.Server, token, path, body string) *httptest.ResponseRecorder {
+	return requestAs(s, http.MethodPost, path, token, body)
 }
 
 func TestCreateEventNeedsAccount(t *testing.T) {
@@ -168,11 +179,59 @@ func TestCreateEventNeedsAccount(t *testing.T) {
 	movie := newEvent(t, s, "Movie night", "alex")
 	rooms++
 	anna := addGuest(t, s, movie, "Anna")
-	login := pickName(t, s, movie, anna.UserID)
+	login := pickName(t, s, movie, anna.UserID, "")
 	if rec := postAs(s, login.AccessToken, "/api/events", `{"title": "Anna's party"}`); rec.Code != http.StatusForbidden {
 		t.Errorf("guest: status = %d, want 403", rec.Code)
 	}
 	if len(syn.Rooms) != rooms {
 		t.Errorf("rooms were created: %+v", syn.Rooms[rooms:])
+	}
+}
+
+// deleteAs asks to delete an event, with token as the Matrix access token.
+func deleteAs(s *api.Server, token, roomID string) *httptest.ResponseRecorder {
+	return requestAs(s, http.MethodDelete, "/api/events/"+url.PathEscape(roomID), token, "")
+}
+
+func TestDeleteEvent(t *testing.T) {
+	s, syn := newTestServer(t)
+	e := newEvent(t, s, "Movie night", "alex")
+	_, token, _ := strings.Cut(e.InviteLink, "token=")
+
+	if rec := deleteAs(s, e.AccessToken, e.RoomID); rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204, body %s", rec.Code, rec.Body)
+	}
+	if syn.State(e.RoomID, "hyggr.event", "") != nil {
+		t.Error("the room still has its details")
+	}
+	if rec := get(s, "/api/invites/"+token); rec.Code != http.StatusNotFound {
+		t.Errorf("invite link after deleting: status = %d, want 404", rec.Code)
+	}
+}
+
+func TestDeleteEventOnlyItsOrganiser(t *testing.T) {
+	s, syn := newTestServer(t)
+	movie := newEvent(t, s, "Movie night", "alex")
+	picnic := newEvent(t, s, "Picnic", "sam")
+	// An organiser the creator made can edit the event, but not delete it.
+	syn.SetState(movie.RoomID, "m.room.power_levels", "", map[string]any{
+		"users": map[string]int{movie.UserID: matrix.CreatorLevel, picnic.UserID: matrix.OrganizerLevel},
+	})
+
+	for name, tc := range map[string]struct {
+		token, roomID string
+		want          int
+	}{
+		"another organiser": {picnic.AccessToken, movie.RoomID, http.StatusForbidden},
+		"not signed in":     {"", movie.RoomID, http.StatusUnauthorized},
+		"unknown token":     {"nope", movie.RoomID, http.StatusUnauthorized},
+		"unknown room":      {movie.AccessToken, "!unknown:test.local", http.StatusNotFound},
+	} {
+		if rec := deleteAs(s, tc.token, tc.roomID); rec.Code != tc.want {
+			t.Errorf("%s: status = %d, want %d", name, rec.Code, tc.want)
+		}
+	}
+	if syn.State(movie.RoomID, "hyggr.event", "") == nil {
+		t.Error("the event was deleted")
 	}
 }

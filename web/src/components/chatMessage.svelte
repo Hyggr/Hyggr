@@ -5,7 +5,7 @@
 	import type { Snippet } from 'svelte';
 	import { formatTime } from '../lib/format.ts';
 	import type { ChatMessage } from '../lib/eventRoom.svelte.ts';
-	import Poll from './poll.svelte';
+	import ChatPoll from './chatPoll.svelte';
 
 	let {
 		message,
@@ -34,8 +34,6 @@
 		content?: Snippet;
 	} = $props();
 
-	const votes = $derived(message.poll?.votes.reduce((sum, n) => sum + n, 0) ?? 0);
-
 	// Only messages on the server have an event ID to pin.
 	const canPin = $derived(!!onTogglePin && message.state === 'sent');
 
@@ -48,9 +46,13 @@
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let start = { x: 0, y: 0 };
 
+	// A plugin's sheet (a modal <dialog>) sits inside its message in the page,
+	// but a press in it isn't a press on the message.
+	const inSheet = (e: Event) => !!(e.target as Element | null)?.closest?.('dialog');
+
 	function onPointerDown(e: PointerEvent) {
 		// Mouse users open the menu with a right click (contextmenu below).
-		if (e.pointerType === 'mouse') return;
+		if (e.pointerType === 'mouse' || inSheet(e)) return;
 		start = { x: e.clientX, y: e.clientY };
 		clearTimeout(timer);
 		timer = setTimeout(openMenu, LONG_PRESS);
@@ -68,6 +70,7 @@
 
 	// Right click, the keyboard menu key, and long press on Android.
 	function onContextMenu(e: MouseEvent) {
+		if (inSheet(e)) return;
 		e.preventDefault();
 		openMenu();
 	}
@@ -170,35 +173,14 @@
 			onpointercancel={cancelPress}
 			onpointerleave={cancelPress}
 			oncontextmenu={onContextMenu}
-			class={'w-full max-w-[85%] rounded-md select-none [-webkit-touch-callout:none]' +
+			class={'w-full rounded-md select-none [-webkit-touch-callout:none]' +
 				(menuOpen || highlighted ? ' outline-2 outline-accent-primary' : '')}
 		>
 			{@render content()}
 		</div>
 	{:else if message.poll}
-		{@const poll = message.poll}
-		<div
-			class={'w-full max-w-[85%] rounded-md' +
-				(highlighted ? ' outline-2 outline-accent-primary' : '')}
-		>
-			<Poll
-				question={poll.question}
-				options={poll.answers.map((a) => a.text)}
-				votes={poll.votes}
-				selected={poll.mine}
-				ended={poll.ended}
-				onVote={(i) => onVote?.(i === null ? null : poll.answers[i].id)}
-			>
-				<span>
-					{votes}
-					{votes === 1 ? 'vote' : 'votes'}{poll.ended ? ' · Final result' : ''}
-				</span>
-				{#if poll.canEnd && onEndPoll}
-					<button type="button" onclick={onEndPoll} class="text-label-sm text-accent-primary">
-						End poll
-					</button>
-				{/if}
-			</Poll>
+		<div class={'w-full rounded-md' + (highlighted ? ' outline-2 outline-accent-primary' : '')}>
+			<ChatPoll poll={message.poll} {onVote} {onEndPoll} />
 		</div>
 	{:else}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
