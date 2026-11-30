@@ -23,52 +23,26 @@ func (s *Server) registerEventRoutes() {
 }
 
 // deleteEvent deletes an event's room for everyone in it, and revokes its
-// invite links. Only the organiser who created the event may, so the caller
-// sends their Matrix access token ("Authorization: Bearer ..."). Deleting a
-// room takes the Synapse admin API, which only the bot may use.
+// invite links. Only the organiser who created the event may. Deleting a room
+// takes the Synapse admin API, which only the bot may use.
 func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request) {
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || token == "" {
-		writeError(w, http.StatusUnauthorized, "sign in to delete an event")
+	caller, ok := s.caller(w, r, "sign in to delete an event")
+	if !ok {
 		return
 	}
-	ctx := r.Context()
-	caller, err := s.bot.WhoAmI(ctx, token)
-	switch {
-	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
-		writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
-		return
-	case err != nil:
-		slog.Error("checking the caller's access token", "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
-		return
-	}
-
 	roomID := r.PathValue("roomId")
-	// The bot can read some rooms that aren't events (world-readable ones), and
-	// the admin API deletes any room, so only a room with event details counts.
-	level := 0
-	_, err = s.bot.EventDetails(ctx, roomID)
-	if err == nil {
-		level, err = s.bot.PowerLevel(ctx, roomID, caller)
+	level, ok := s.eventLevel(w, r, roomID, caller)
+	if !ok {
+		return
 	}
-	switch {
-	// The bot is in every event room, so a room it can't read isn't an event.
-	case matrix.HasCode(err, "M_FORBIDDEN"), matrix.HasCode(err, "M_NOT_FOUND"):
-		writeError(w, http.StatusNotFound, "this event doesn't exist")
-		return
-	case err != nil:
-		slog.Error("reading an event to delete", "room_id", roomID, "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
-		return
-	case level < matrix.CreatorLevel:
+	if level < matrix.CreatorLevel {
 		writeError(w, http.StatusForbidden, "only the event's organiser can delete it")
 		return
 	}
 
 	// Once Synapse starts deleting it finishes, even if the caller goes away,
 	// so the invite links are revoked regardless: a retry would find no room.
-	ctx = context.WithoutCancel(ctx)
+	ctx := context.WithoutCancel(r.Context())
 	if err := s.bot.DeleteRoom(ctx, roomID); err != nil {
 		slog.Error("deleting an event room", "room_id", roomID, "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't delete the event on the homeserver")
@@ -94,14 +68,12 @@ type CreateEventResponse struct {
 // createEvent creates a room for the event, with the bot as the room's
 // creator and the organiser invited.
 //
-// Only people with an account (with a password) may organise events, so the
-// caller sends their Matrix access token ("Authorization: Bearer ..."). Guests
-// on a participant list have no password: Synapse knows them, but they can't
+// Only people with an account (with a password) may organise events. Guests on
+// a participant list have no password: Synapse knows them, but they can't
 // organise.
 func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
-	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok || token == "" {
-		writeError(w, http.StatusUnauthorized, "sign in to create an event")
+	organizer, ok := s.caller(w, r, "sign in to create an event")
+	if !ok {
 		return
 	}
 	var in struct {
@@ -125,16 +97,6 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	organizer, err := s.bot.WhoAmI(r.Context(), token)
-	switch {
-	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
-		writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
-		return
-	case err != nil:
-		slog.Error("checking the organiser's access token", "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
-		return
-	}
 	isGuest, err := s.store.IsGuest(r.Context(), organizer)
 	switch {
 	case err != nil:

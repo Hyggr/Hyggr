@@ -23,8 +23,8 @@
 		/** Called when the pop-up has closed, saved or not. */
 		onClose: () => void;
 		/**
-		 * Deletes the event, after asking "Are you sure?". Without it there's no
-		 * delete button. If it throws, the pop-up stays open with the error.
+		 * Deletes the event, once the user confirms. Without it there's no delete
+		 * button. If it throws, the pop-up stays open with the error.
 		 */
 		onDelete?: () => Promise<void>;
 	} = $props();
@@ -46,33 +46,34 @@
 	}));
 	let form = $state({ ...initial });
 	let error = $state('');
-	let saving = $state(false);
-	let confirmingDelete = $state(false);
-	let deleting = $state(false);
-	const busy = $derived(saving || deleting);
+	// "confirm" asks whether to delete the event; the fields are locked then.
+	let mode = $state<'edit' | 'saving' | 'confirm' | 'deleting'>('edit');
+	const busy = $derived(mode === 'saving' || mode === 'deleting');
+	const confirming = $derived(mode === 'confirm' || mode === 'deleting');
 
 	// A modal <dialog>: the browser traps focus in it and closes it on Escape.
 	// Tapping outside doesn't close it, so edits aren't lost by accident.
 	let dialog = $state<HTMLDialogElement>();
 	$effect(() => dialog?.showModal());
 
-	async function remove() {
-		if (!onDelete || busy) return;
+	// Runs action in the busy mode, then closes the pop-up, or shows the error
+	// and goes back to the mode it started in.
+	async function run(busyMode: 'saving' | 'deleting', action: () => Promise<void>) {
+		const from = mode;
 		error = '';
-		deleting = true;
+		mode = busyMode;
 		try {
-			await onDelete();
+			await action();
 			dialog?.close();
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
-		} finally {
-			deleting = false;
+			mode = from;
 		}
 	}
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
-		if (busy || confirmingDelete) return;
+		if (mode !== 'edit') return;
 		const title = form.title.trim();
 		const description = form.description.trim();
 		const location = form.location.trim();
@@ -101,16 +102,9 @@
 			}
 			changes.date = when?.toISOString() ?? null;
 		}
-		error = '';
-		saving = true;
-		try {
+		await run('saving', async () => {
 			if (Object.keys(changes).length) await onSave(changes);
-			dialog?.close();
-		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
-		} finally {
-			saving = false;
-		}
+		});
 	}
 </script>
 
@@ -129,7 +123,7 @@
 				label="What's happening?"
 				bind:value={form.title}
 				oninput={() => (error = '')}
-				disabled={busy || confirmingDelete}
+				disabled={mode !== 'edit'}
 				maxlength={120}
 				placeholder="Movie night"
 			/>
@@ -139,7 +133,7 @@
 					type="date"
 					bind:value={form.date}
 					oninput={() => (error = '')}
-					disabled={busy || confirmingDelete}
+					disabled={mode !== 'edit'}
 					class="min-w-40 flex-1"
 				/>
 				<InputField
@@ -147,7 +141,7 @@
 					type="time"
 					bind:value={form.time}
 					oninput={() => (error = '')}
-					disabled={busy || confirmingDelete}
+					disabled={mode !== 'edit'}
 					class="min-w-32 flex-1"
 				/>
 			</div>
@@ -157,7 +151,7 @@
 			<InputField
 				label="Where?"
 				bind:value={form.location}
-				disabled={busy || confirmingDelete}
+				disabled={mode !== 'edit'}
 				maxlength={200}
 				autocomplete="street-address"
 				placeholder="A.C. Meyers Vænge 15"
@@ -166,7 +160,7 @@
 				label="Description"
 				multiline
 				bind:value={form.description}
-				disabled={busy || confirmingDelete}
+				disabled={mode !== 'edit'}
 				maxlength={2000}
 				placeholder="What should people know or bring?"
 			/>
@@ -176,56 +170,47 @@
 					variant="danger"
 					onClick={() => {
 						error = '';
-						confirmingDelete = true;
+						mode = 'confirm';
 					}}
-					disabled={busy || confirmingDelete}
+					disabled={mode !== 'edit'}
 				/>
 			{/if}
 		</div>
 		<div
 			class="flex flex-col gap-3 border-t border-default px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
 		>
-			{#if confirmingDelete}
+			{#if confirming}
 				<p role="alert" class="text-body">
 					<span class="font-bold">Are you sure?</span> The event, its chat and its answers are deleted
 					for everyone. This can't be undone.
 				</p>
 			{/if}
 			<ErrorMessage message={error} />
-			{#if confirmingDelete}
-				<div class="flex gap-3">
+			<div class="flex gap-3">
+				<Button
+					name={confirming ? 'Keep event' : 'Cancel'}
+					variant="secondary"
+					onClick={confirming ? () => (mode = 'edit') : () => dialog?.close()}
+					disabled={busy}
+					class="flex-1"
+				/>
+				{#if confirming && onDelete}
 					<Button
-						name="Keep event"
-						variant="secondary"
-						onClick={() => (confirmingDelete = false)}
-						disabled={busy}
-						class="flex-1"
-					/>
-					<Button
-						name={deleting ? 'Deleting…' : 'Yes, delete'}
+						name={mode === 'deleting' ? 'Deleting…' : 'Yes, delete'}
 						variant="danger"
-						onClick={remove}
+						onClick={() => run('deleting', onDelete)}
 						disabled={busy}
 						class="flex-1"
 					/>
-				</div>
-			{:else}
-				<div class="flex gap-3">
-					<Button
-						name="Cancel"
-						variant="secondary"
-						onClick={() => dialog?.close()}
-						disabled={busy}
-						class="flex-1"
-					/>
+				{:else}
 					<Button
 						type="submit"
-						name={saving ? 'Saving…' : 'Save changes'}
+						name={mode === 'saving' ? 'Saving…' : 'Save changes'}
 						disabled={busy}
 						class="flex-1"
 					/>
-				</div>
-			{/if}
+				{/if}
+			</div>
 		</div>
 	</form>
 </dialog>

@@ -30,6 +30,9 @@ import {
 /** The state event holding one person's answer. Its state key is their user ID. */
 export const HYGGR_RSVP = 'hyggr.rsvp';
 
+/** The power level of the organiser who created an event (the server's matrix.CreatorLevel). */
+const CREATOR_LEVEL = 100;
+
 /** Answers someone can give before the event. */
 export type Answer = Extract<RSVPStatus, 'going' | 'maybe' | 'cant-go'>;
 export const ANSWERS: Answer[] = ['going', 'maybe', 'cant-go'];
@@ -226,8 +229,7 @@ export function openEventRoom(
 		state.details = details;
 		const me = client.getSafeUserId();
 		state.canEdit = room.currentState.maySendStateEvent('hyggr.event', me);
-		// Changing the power levels takes the creator's level, as deleting does.
-		state.canDelete = room.currentState.maySendStateEvent(EventType.RoomPowerLevels, me);
+		state.canDelete = (room.getMember(me)?.powerLevel ?? 0) >= CREATOR_LEVEL;
 		state.canChangePicture = room.currentState.maySendStateEvent(EventType.RoomAvatar, me);
 		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
 		state.picture = room.getMxcAvatarUrl();

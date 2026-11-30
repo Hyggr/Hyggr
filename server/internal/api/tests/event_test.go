@@ -145,14 +145,24 @@ func TestCreateEventValidation(t *testing.T) {
 	}
 }
 
-// postAs is post with a Matrix access token, as a signed-in web app sends it.
-func postAs(s *api.Server, token, path, body string) *httptest.ResponseRecorder {
+// requestAs sends a request with token as the Matrix access token, as a
+// signed-in web app sends it, or none if it's empty. A body is sent as JSON.
+func requestAs(s *api.Server, method, path, token, body string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	s.ServeHTTP(rec, req)
 	return rec
+}
+
+// postAs is post with a Matrix access token.
+func postAs(s *api.Server, token, path, body string) *httptest.ResponseRecorder {
+	return requestAs(s, http.MethodPost, path, token, body)
 }
 
 func TestCreateEventNeedsAccount(t *testing.T) {
@@ -180,13 +190,7 @@ func TestCreateEventNeedsAccount(t *testing.T) {
 
 // deleteAs asks to delete an event, with token as the Matrix access token.
 func deleteAs(s *api.Server, token, roomID string) *httptest.ResponseRecorder {
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodDelete, "/api/events/"+url.PathEscape(roomID), nil)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	s.ServeHTTP(rec, req)
-	return rec
+	return requestAs(s, http.MethodDelete, "/api/events/"+url.PathEscape(roomID), token, "")
 }
 
 func TestDeleteEvent(t *testing.T) {

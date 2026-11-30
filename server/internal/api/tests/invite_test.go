@@ -15,13 +15,7 @@ import (
 // getRoomInvite asks for a room's invite link, with token as the Matrix access
 // token, or none if it's empty.
 func getRoomInvite(s *api.Server, token, roomID string) *httptest.ResponseRecorder {
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/events/"+url.PathEscape(roomID)+"/invite", nil)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	s.ServeHTTP(rec, req)
-	return rec
+	return requestAs(s, http.MethodGet, "/api/events/"+url.PathEscape(roomID)+"/invite", token, "")
 }
 
 func TestRoomInvite(t *testing.T) {

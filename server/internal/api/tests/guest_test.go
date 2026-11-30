@@ -132,13 +132,7 @@ func TestAddGuestOnlyOrganisers(t *testing.T) {
 // getGuests asks for an event's participant list, with token as the Matrix
 // access token, or none if it's empty.
 func getGuests(s *api.Server, token, roomID string) *httptest.ResponseRecorder {
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, guestsPath(roomID), nil)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	s.ServeHTTP(rec, req)
-	return rec
+	return requestAs(s, http.MethodGet, guestsPath(roomID), token, "")
 }
 
 func TestListGuests(t *testing.T) {
