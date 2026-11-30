@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/rand"
 	"log/slog"
 	"net/http"
@@ -44,14 +45,20 @@ func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	roomID := r.PathValue("roomId")
-	level, err := s.bot.PowerLevel(ctx, roomID, caller)
+	// The bot can read some rooms that aren't events (world-readable ones), and
+	// the admin API deletes any room, so only a room with event details counts.
+	level := 0
+	_, err = s.bot.EventDetails(ctx, roomID)
+	if err == nil {
+		level, err = s.bot.PowerLevel(ctx, roomID, caller)
+	}
 	switch {
 	// The bot is in every event room, so a room it can't read isn't an event.
 	case matrix.HasCode(err, "M_FORBIDDEN"), matrix.HasCode(err, "M_NOT_FOUND"):
 		writeError(w, http.StatusNotFound, "this event doesn't exist")
 		return
 	case err != nil:
-		slog.Error("reading an event's power levels", "room_id", roomID, "err", err)
+		slog.Error("reading an event to delete", "room_id", roomID, "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
 		return
 	case level < matrix.CreatorLevel:
@@ -59,13 +66,16 @@ func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Once Synapse starts deleting it finishes, even if the caller goes away,
+	// so the invite links are revoked regardless: a retry would find no room.
+	ctx = context.WithoutCancel(ctx)
 	if err := s.bot.DeleteRoom(ctx, roomID); err != nil {
 		slog.Error("deleting an event room", "room_id", roomID, "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't delete the event on the homeserver")
 		return
 	}
-	// The room is gone either way, and a link to it finds nothing, so a
-	// failure here isn't the caller's problem.
+	// The room is gone either way, so a failure here isn't the caller's
+	// problem.
 	if err := s.store.RevokeInvites(ctx, roomID); err != nil {
 		slog.Error("revoking a deleted event's invite links", "room_id", roomID, "err", err)
 	}

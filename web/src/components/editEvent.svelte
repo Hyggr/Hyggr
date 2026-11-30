@@ -129,7 +129,7 @@
 				label="What's happening?"
 				bind:value={form.title}
 				oninput={() => (error = '')}
-				disabled={busy}
+				disabled={busy || confirmingDelete}
 				maxlength={120}
 				placeholder="Movie night"
 			/>
@@ -139,7 +139,7 @@
 					type="date"
 					bind:value={form.date}
 					oninput={() => (error = '')}
-					disabled={busy}
+					disabled={busy || confirmingDelete}
 					class="min-w-40 flex-1"
 				/>
 				<InputField
@@ -147,7 +147,7 @@
 					type="time"
 					bind:value={form.time}
 					oninput={() => (error = '')}
-					disabled={busy}
+					disabled={busy || confirmingDelete}
 					class="min-w-32 flex-1"
 				/>
 			</div>
@@ -157,7 +157,7 @@
 			<InputField
 				label="Where?"
 				bind:value={form.location}
-				disabled={busy}
+				disabled={busy || confirmingDelete}
 				maxlength={200}
 				autocomplete="street-address"
 				placeholder="A.C. Meyers Vænge 15"
@@ -166,7 +166,7 @@
 				label="Description"
 				multiline
 				bind:value={form.description}
-				disabled={busy}
+				disabled={busy || confirmingDelete}
 				maxlength={2000}
 				placeholder="What should people know or bring?"
 			/>

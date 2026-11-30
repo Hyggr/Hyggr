@@ -150,7 +150,8 @@
 		onDelete={room.canDelete
 			? async () => {
 					await deleteEvent(roomId);
-					navigate('/home');
+					// Replaced, so Back doesn't lead to the deleted event.
+					navigate('/home', { replace: true });
 				}
 			: undefined}
 		picture={room.canChangePicture ? picture : undefined}
