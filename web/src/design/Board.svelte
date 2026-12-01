@@ -14,6 +14,7 @@
 	import Button from '../components/button.svelte';
 	import ChatMessage from '../components/chatMessage.svelte';
 	import Checkbox from '../components/checkbox.svelte';
+	import VerifyDevice from '../components/verifyDevice.svelte';
 	import EditEvent from '../components/editEvent.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import EventCard from '../components/eventCard.svelte';
@@ -82,7 +83,8 @@
 		'spinWheel',
 		'tabs',
 		'textField',
-		'title'
+		'title',
+		'verifyDevice'
 	];
 	const NOT_SHOWN: Record<string, string> = {
 		header: 'needs a signed-in session'
@@ -454,7 +456,26 @@
 			<Checkbox label="Disabled" checked disabled />
 		{/snippet}
 		{@render component('checkbox', '', checkboxes)}
-
+		{#snippet verifyDevices()}
+			<VerifyDevice step="needed" />
+			<VerifyDevice step="incoming" />
+			<VerifyDevice step="waiting" />
+			<VerifyDevice
+				step="emoji"
+				emoji={[
+					['🐶', 'Dog'],
+					['🔑', 'Key'],
+					['🌲', 'Tree'],
+					['🎸', 'Guitar'],
+					['🚀', 'Rocket'],
+					['☂️', 'Umbrella'],
+					['🍕', 'Pizza']
+				]}
+			/>
+			<VerifyDevice step="done" />
+			<VerifyDevice step="cancelled" />
+		{/snippet}
+		{@render component('verifyDevice', '', verifyDevices)}
 		{#snippet search()}
 			<SearchField showSearchIcon label="Search" />
 		{/snippet}
