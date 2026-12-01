@@ -64,9 +64,10 @@ test('someone signed in joins with their own account in one press', async ({ pag
 	await friend.getByRole('button', { name: 'Join Event' }).click();
 
 	await expect(friend).toHaveURL(/\/event\//);
+	// On the guest list before answering, for the organiser too.
 	await openDetails(friend, title);
-	await friend.getByRole('button', { name: /^Going/ }).click();
 	await expect(friend.getByText('Sam Signed-in (You)')).toBeVisible();
+	await expect(page.getByText('Sam Signed-in', { exact: false })).toBeVisible();
 
 	// Opening the link again goes straight to the event.
 	await friend.goto(link);

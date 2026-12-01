@@ -138,6 +138,11 @@ export interface EventRoom {
 	guests: Participant[];
 	/** The organiser who created the event: always a participant, though never on the list. */
 	organizer: Participant | null;
+	/**
+	 * Everyone who has joined the room, apart from the Hyggr bot. Includes
+	 * those who joined with their own account, who are never on the list.
+	 */
+	members: Participant[];
 }
 
 /**
@@ -169,7 +174,8 @@ export function openEventRoom(
 		myUserId: '',
 		inviteLink: null,
 		guests: [],
-		organizer: null
+		organizer: null,
+		members: []
 	});
 
 	let client: MatrixClient;
@@ -235,6 +241,7 @@ export function openEventRoom(
 	const polls = watchPolls(() => update());
 	const related = watchRelated(() => update());
 
+	let membersRequested = false;
 	const update = () => {
 		const room = client.getRoom(roomId);
 		const details = room && eventDetails(room);
@@ -264,6 +271,15 @@ export function openEventRoom(
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
+		state.members = joinedMembers(room);
+		// Members are lazy-loaded: only those who have spoken come with the sync.
+		if (!membersRequested) {
+			membersRequested = true;
+			room
+				.loadMembersIfNeeded()
+				.then(() => !closed && update())
+				.catch(() => {});
+		}
 		if (!serverRequested) {
 			newMembers(room);
 			fetchFromServer();
@@ -441,17 +457,27 @@ function toIds(ids: unknown): string[] {
 
 /**
  * Everyone taking part: the organiser, the names on the list, then anyone
- * else who has answered, each once.
+ * else who has joined or answered, each once.
  */
 export function participants(room: EventRoom): Participant[] {
 	const byId = new Map<string, Participant>();
 	for (const p of [
 		...(room.organizer ? [room.organizer] : []),
 		...room.guests,
+		...room.members,
 		...room.rsvps.map(({ userId, name }) => ({ userId, name }))
 	])
 		if (!byId.has(p.userId)) byId.set(p.userId, p);
 	return [...byId.values()];
+}
+
+function joinedMembers(room: Room): Participant[] {
+	// The bot creates every event room and stays in it.
+	const bot = room.currentState.getStateEvents(EventType.RoomCreate, '')?.getSender();
+	return room
+		.getJoinedMembers()
+		.filter((m) => m.userId !== bot)
+		.map((m) => ({ userId: m.userId, name: m.name }));
 }
 
 function rsvps(room: Room, details: EventDetails): Rsvp[] {
