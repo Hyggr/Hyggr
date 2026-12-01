@@ -8,6 +8,7 @@
 
 import {
 	ClientEvent,
+	EventType,
 	createClient,
 	Filter,
 	MatrixError,
@@ -264,6 +265,32 @@ export async function signOut(): Promise<void> {
 	stop();
 	if (c && s) await c.clearStores({ cryptoDatabasePrefix: cryptoPrefix(s) }).catch(() => {});
 	clearSession();
+}
+
+/**
+ * The rooms the signed-in account has joined, asked of Synapse: the synced
+ * rooms can be missing one right after the page loads.
+ */
+export async function joinedRooms(): Promise<string[]> {
+	if (!session.matrix) return [];
+	const c = createClient({ baseUrl: homeserverUrl, accessToken: session.matrix.accessToken });
+	return (await c.getJoinedRooms()).joined_rooms;
+}
+
+/**
+ * Joins an event room you are invited to, going by `name` in it rather than
+ * your profile name. Synapse fills in your picture. Changing your profile name
+ * later replaces it.
+ */
+export async function joinEventAs(roomId: string, name: string): Promise<void> {
+	const c = getClient();
+	// Sending your own membership as "join" is a join, with the name in it.
+	await c.sendStateEvent(
+		roomId,
+		EventType.RoomMember,
+		{ membership: 'join', displayname: name },
+		c.getSafeUserId()
+	);
 }
 
 /** Joins an event room you are invited to. */

@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -128,5 +129,66 @@ func TestLookupInvite(t *testing.T) {
 		if rec := get(s, path); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: status = %d, want 404", path, rec.Code)
 		}
+	}
+}
+
+func TestJoinInvite(t *testing.T) {
+	s, syn, db := newTestServerWithStore(t)
+	movie := newEvent(t, s, "Movie night", "alex")
+	syn.Join(movie.UserID, movie.RoomID)
+	path := "/api/invites/" + inviteToken(t, movie) + "/join"
+
+	// Someone signed in with their own account is invited, so their client can join.
+	sam := signUp(t, s, "sam")
+	rec := postAs(s, sam.AccessToken, path, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	var res struct {
+		RoomID string `json:"roomId"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil || res.RoomID != movie.RoomID {
+		t.Errorf("roomId = %q, %v; want %q", res.RoomID, err, movie.RoomID)
+	}
+	if m, _ := syn.State(movie.RoomID, "m.room.member", sam.UserID).(map[string]any); m["membership"] != "invite" {
+		t.Errorf("Sam's membership = %v, want invite", m)
+	}
+
+	// Asking again, once in the room, still works.
+	syn.Join(sam.UserID, movie.RoomID)
+	if rec := postAs(s, sam.AccessToken, path, ""); rec.Code != http.StatusOK {
+		t.Errorf("already in: status = %d, body %s", rec.Code, rec.Body)
+	}
+
+	for _, token := range []string{"", "not-a-token"} {
+		if rec := postAs(s, token, path, ""); rec.Code != http.StatusUnauthorized {
+			t.Errorf("token %q: status = %d, want 401", token, rec.Code)
+		}
+	}
+	if rec := postAs(s, sam.AccessToken, "/api/invites/nope/join", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown link: status = %d, want 404", rec.Code)
+	}
+	// A link that outlived its event.
+	if err := db.CreateInvite(context.Background(), "!deleted:test.local", "stale"); err != nil {
+		t.Fatal(err)
+	}
+	if rec := postAs(s, sam.AccessToken, "/api/invites/stale/join", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("deleted event: status = %d, want 404", rec.Code)
+	}
+
+	// A guest of another event can't bring its account in: anyone with that
+	// event's link can sign in as it.
+	quiz := newEvent(t, s, "Quiz", "bea")
+	gus := addGuest(t, s, quiz, "Gus")
+	gusLogin := pickName(t, s, quiz, gus.UserID, "")
+	if rec := postAs(s, gusLogin.AccessToken, path, ""); rec.Code != http.StatusForbidden {
+		t.Errorf("guest of another event: status = %d, want 403", rec.Code)
+	}
+	if m, _ := syn.State(movie.RoomID, "m.room.member", gus.UserID).(map[string]any); m != nil {
+		t.Errorf("guest of another event was invited: %v", m)
+	}
+	// But a guest of this event may.
+	if rec := postAs(s, gusLogin.AccessToken, "/api/invites/"+inviteToken(t, quiz)+"/join", ""); rec.Code != http.StatusOK {
+		t.Errorf("guest of this event: status = %d, body %s", rec.Code, rec.Body)
 	}
 }

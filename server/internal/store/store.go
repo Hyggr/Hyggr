@@ -244,6 +244,29 @@ func (s *Store) RoomGuests(ctx context.Context, roomID string) ([]Guest, error) 
 	return guests, nil
 }
 
+// DeleteGuest takes a name off a room's participant list. It gives ErrNotFound
+// if the name, by its account, isn't on it (e.g. someone else took it first).
+func (s *Store) DeleteGuest(ctx context.Context, roomID, userID string) error {
+	res, err := s.db.ExecContext(
+		ctx,
+		`DELETE FROM guests WHERE room_id = $1 AND matrix_user_id = $2`,
+		roomID,
+		userID,
+	)
+	if err != nil {
+		return fmt.Errorf("delete guest: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("delete guest: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+
+	return nil
+}
+
 // IsGuest reports whether userID is the account of a name on some event's
 // participant list.
 func (s *Store) IsGuest(ctx context.Context, userID string) (bool, error) {

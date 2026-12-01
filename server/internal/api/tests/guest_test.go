@@ -318,3 +318,79 @@ func TestAddSelfAsGuestRefuses(t *testing.T) {
 		t.Errorf("accounts were made: %d users, want %d", len(syn.Users), users)
 	}
 }
+
+func TestClaimGuest(t *testing.T) {
+	s, syn := newTestServer(t)
+	movie := newEvent(t, s, "Movie night", "alex")
+	syn.Join(movie.UserID, movie.RoomID)
+	alfredP := addGuest(t, s, movie, "Alfred P.")
+	bo := addGuest(t, s, movie, "Bo")
+	claim := func(token, userID string) *httptest.ResponseRecorder {
+		return postAs(s, token, inviteGuestsPath(t, movie)+"/claim", fmt.Sprintf(`{"userId": %q}`, userID))
+	}
+
+	// Alfred, signed in with his own account, claims "Alfred P.": he's invited,
+	// and told the name to go by.
+	alfred := signUp(t, s, "alfred")
+	rec := claim(alfred.AccessToken, alfredP.UserID)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("claim: status = %d, body %s", rec.Code, rec.Body)
+	}
+	var res struct{ RoomID, Name string }
+	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil || res.RoomID != movie.RoomID || res.Name != "Alfred P." {
+		t.Errorf("response = %+v, %v", res, err)
+	}
+	if m, _ := syn.State(movie.RoomID, "m.room.member", alfred.UserID).(map[string]any); m["membership"] != "invite" {
+		t.Errorf("Alfred's membership = %v, want invite", m)
+	}
+
+	// The name is off the list, so it can't be picked or claimed again.
+	rec = get(s, inviteGuestsPath(t, movie))
+	var list api.ListGuestsResponse
+	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Guests) != 1 || list.Guests[0] != bo {
+		t.Errorf("names behind the link = %+v, want only Bo", list.Guests)
+	}
+	if rec := post(s, inviteGuestsPath(t, movie)+"/join", fmt.Sprintf(`{"userId": %q}`, alfredP.UserID)); rec.Code != http.StatusNotFound {
+		t.Errorf("picking a claimed name: status = %d, want 404", rec.Code)
+	}
+	sam := signUp(t, s, "sam")
+	if rec := claim(sam.AccessToken, alfredP.UserID); rec.Code != http.StatusNotFound {
+		t.Errorf("claiming it again: status = %d, want 404", rec.Code)
+	}
+
+	// Once Alfred goes by the name in the room, it can't be added again.
+	syn.Join(alfred.UserID, movie.RoomID)
+	syn.SetState(movie.RoomID, "m.room.member", alfred.UserID, map[string]string{"membership": "join", "displayname": "Alfred P."})
+	if rec := postAs(s, movie.AccessToken, guestsPath(movie.RoomID), `{"name": "alfred p."}`); rec.Code != http.StatusConflict {
+		t.Errorf("adding the name again: status = %d, want 409", rec.Code)
+	}
+
+	// A guest account, an unknown name and a signed-out caller are refused.
+	boLogin := pickName(t, s, movie, bo.UserID, "")
+	if rec := claim(boLogin.AccessToken, bo.UserID); rec.Code != http.StatusForbidden {
+		t.Errorf("guest account: status = %d, want 403", rec.Code)
+	}
+	if rec := claim(sam.AccessToken, "@nobody:test.local"); rec.Code != http.StatusNotFound {
+		t.Errorf("not on the list: status = %d, want 404", rec.Code)
+	}
+	if rec := claim("", bo.UserID); rec.Code != http.StatusUnauthorized {
+		t.Errorf("signed out: status = %d, want 401", rec.Code)
+	}
+
+	// A name someone has signed in as is taken, and someone in the event
+	// can't claim another name.
+	if rec := claim(sam.AccessToken, bo.UserID); rec.Code != http.StatusConflict {
+		t.Errorf("name in use: status = %d, want 409", rec.Code)
+	}
+	cy := addGuest(t, s, movie, "Cy")
+	if rec := claim(alfred.AccessToken, cy.UserID); rec.Code != http.StatusConflict {
+		t.Errorf("already in the event: status = %d, want 409", rec.Code)
+	}
+	if rec := get(s, inviteGuestsPath(t, movie)); !strings.Contains(rec.Body.String(), cy.UserID) ||
+		!strings.Contains(rec.Body.String(), bo.UserID) {
+		t.Errorf("refused claims took names off the list: %s", rec.Body)
+	}
+}

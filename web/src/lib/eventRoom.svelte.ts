@@ -138,6 +138,11 @@ export interface EventRoom {
 	guests: Participant[];
 	/** The organiser who created the event: always a participant, though never on the list. */
 	organizer: Participant | null;
+	/**
+	 * Everyone who has joined the room, apart from the Hyggr bot. Includes
+	 * those who joined with their own account, who are never on the list.
+	 */
+	members: Participant[];
 }
 
 /**
@@ -169,7 +174,8 @@ export function openEventRoom(
 		myUserId: '',
 		inviteLink: null,
 		guests: [],
-		organizer: null
+		organizer: null,
+		members: []
 	});
 
 	let client: MatrixClient;
@@ -216,12 +222,16 @@ export function openEventRoom(
 	function fetchGuests() {
 		const token = client.getAccessToken();
 		if (!token) return;
+		// Names added on this page while the list loads are kept. Others not in
+		// the answer were taken off the list, e.g. claimed by someone.
+		const before = new Set(state.guests.map((g) => g.userId));
 		api
 			.listGuests(roomId, token)
 			.then((res) => {
 				if (closed) return;
-				// Keep names added on this page while the list was loading.
-				const added = state.guests.filter((g) => !res.guests.some((r) => r.userId === g.userId));
+				const added = state.guests.filter(
+					(g) => !before.has(g.userId) && !res.guests.some((r) => r.userId === g.userId)
+				);
 				state.guests = [...res.guests, ...added];
 			})
 			.catch(() => {
@@ -235,6 +245,7 @@ export function openEventRoom(
 	const polls = watchPolls(() => update());
 	const related = watchRelated(() => update());
 
+	let membersRequested = false;
 	const update = () => {
 		const room = client.getRoom(roomId);
 		const details = room && eventDetails(room);
@@ -264,6 +275,18 @@ export function openEventRoom(
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
+		state.members = joinedMembers(room);
+		// Members are lazy-loaded: only those who have spoken come with the sync.
+		if (!membersRequested) {
+			membersRequested = true;
+			room
+				.loadMembersIfNeeded()
+				.then(() => !closed && update())
+				.catch(() => {
+					// Tried again on the next update.
+					membersRequested = false;
+				});
+		}
 		if (!serverRequested) {
 			newMembers(room);
 			fetchFromServer();
@@ -439,19 +462,29 @@ function toIds(ids: unknown): string[] {
 	return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
 }
 
+/** The organiser, the names on the list and the room's members, maybe repeated. */
+function inEvent(room: EventRoom): Participant[] {
+	return [...(room.organizer ? [room.organizer] : []), ...room.guests, ...room.members];
+}
+
 /**
  * Everyone taking part: the organiser, the names on the list, then anyone
- * else who has answered, each once.
+ * else who has joined or answered, each once.
  */
 export function participants(room: EventRoom): Participant[] {
 	const byId = new Map<string, Participant>();
-	for (const p of [
-		...(room.organizer ? [room.organizer] : []),
-		...room.guests,
-		...room.rsvps.map(({ userId, name }) => ({ userId, name }))
-	])
+	for (const p of [...inEvent(room), ...room.rsvps.map(({ userId, name }) => ({ userId, name }))])
 		if (!byId.has(p.userId)) byId.set(p.userId, p);
 	return [...byId.values()];
+}
+
+function joinedMembers(room: Room): Participant[] {
+	// The bot creates every event room and stays in it.
+	const bot = room.currentState.getStateEvents(EventType.RoomCreate, '')?.getSender();
+	return room
+		.getJoinedMembers()
+		.filter((m) => m.userId !== bot)
+		.map((m) => ({ userId: m.userId, name: m.name }));
 }
 
 function rsvps(room: Room, details: EventDetails): Rsvp[] {
@@ -561,8 +594,9 @@ export async function createGuest(room: EventRoom, roomId: string, name: string)
 	const trimmed = name.trim();
 	if (!trimmed) throw new Error("A participant's name can't be empty.");
 	if (trimmed.length > 80) throw new Error("That participant's name is too long.");
-	if (room.guests.some((g) => g.name.toLowerCase() === trimmed.toLowerCase())) {
-		throw new Error(`${trimmed} is already on the list.`);
+	// As the server checks: not people who answered and left.
+	if (inEvent(room).some((p) => p.name.toLowerCase() === trimmed.toLowerCase())) {
+		throw new Error(`${trimmed} is already in the event.`);
 	}
 	const token = getClient().getAccessToken();
 	if (!token) throw new Error('Sign in to add participants.');

@@ -18,8 +18,18 @@ async function request<T>(
 	});
 	// Empty for 204, and maybe not JSON when a proxy answers instead of our server.
 	const resBody = res.status === 204 ? undefined : await res.json().catch(() => undefined);
-	if (!res.ok) throw new Error(resBody?.error ?? `Request failed (${res.status})`);
+	if (!res.ok) throw new ApiError(resBody?.error ?? `Request failed (${res.status})`, res.status);
 	return resBody as T;
+}
+
+/** An error response from our server, with its HTTP status. */
+export class ApiError extends Error {
+	constructor(
+		message: string,
+		readonly status: number
+	) {
+		super(message);
+	}
 }
 
 const get = <T>(path: string, accessToken?: string) => request<T>('GET', path, { accessToken });
@@ -103,6 +113,12 @@ export const api = {
 		del(`/events/${encodeURIComponent(roomId)}`, accessToken),
 	/** Looks up the room an invite link's token leads to. */
 	lookupInvite: (token: string) => get<Invite>(`/invites/${encodeURIComponent(token)}`),
+	/**
+	 * Has the bot invite the account accessToken belongs to into the event an
+	 * invite link leads to, so it can join with its own account.
+	 */
+	joinInvite: (token: string, accessToken: string) =>
+		post<{ roomId: string }>(`/invites/${encodeURIComponent(token)}/join`, undefined, accessToken),
 	/** Gets an event's invite link from the server. Only people in the event's room may. */
 	roomInvite: (roomId: string, accessToken: string) =>
 		get<RoomInvite>(`/events/${encodeURIComponent(roomId)}/invite`, accessToken),
@@ -121,6 +137,16 @@ export const api = {
 	/** A new login for the name you picked from the list. The guest is invited to the room. */
 	joinAsGuest: (token: string, userId: string) =>
 		post<GuestLogin>(`/invites/${encodeURIComponent(token)}/guests/join`, { userId }),
+	/**
+	 * Claims a name on the participant list for the account accessToken belongs
+	 * to, which is then invited to the event, so it joins with its own account.
+	 */
+	claimGuest: (token: string, userId: string, accessToken: string) =>
+		post<{ roomId: string; name: string }>(
+			`/invites/${encodeURIComponent(token)}/guests/claim`,
+			{ userId },
+			accessToken
+		),
 	/**
 	 * Puts the name you typed on the participant list of the event an invite link
 	 * leads to, and gives a login for it, as joinAsGuest does.

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
@@ -13,6 +14,7 @@ import (
 func (s *Server) registerInviteRoutes() {
 	s.mux.HandleFunc("GET /api/invites/{token}", s.lookupInvite)
 	s.mux.HandleFunc("GET /api/invites/{token}/picture", s.invitePicture)
+	s.mux.HandleFunc("POST /api/invites/{token}/join", s.joinInvite)
 	s.mux.HandleFunc("GET /api/events/{roomId}/invite", s.roomInvite)
 }
 
@@ -107,6 +109,86 @@ func (s *Server) invitePicture(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, max-age=300")
 	w.Write(img)
+}
+
+// joinInvite lets the caller join the event an invite link leads to with the
+// account they're signed in with: the bot invites them to its room, and their
+// client then joins it. The caller sends their Matrix access token
+// ("Authorization: Bearer ...").
+func (s *Server) joinInvite(w http.ResponseWriter, r *http.Request) {
+	userID, roomID, ok := s.linkCaller(w, r)
+	if !ok {
+		return
+	}
+	// A guest's account belongs to a name on one event's participant list, and
+	// anyone with that event's link can sign in as it, so it mustn't be let
+	// into other events.
+	allowed, err := s.mayJoinWithAccount(r, roomID, userID)
+	if err != nil {
+		slog.Error("checking whether someone joining is a guest", "room_id", roomID, "err", err)
+		writeError(w, http.StatusInternalServerError, "couldn't check your account")
+		return
+	}
+	if !allowed {
+		writeError(w, http.StatusForbidden, "pick your name from the participant list instead")
+		return
+	}
+	if s.inviteCaller(w, r, roomID, userID) {
+		writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
+	}
+}
+
+// linkCaller returns who is calling (from their Matrix access token) and the
+// event their invite link leads to. If it can't, it writes the error and
+// returns false.
+func (s *Server) linkCaller(w http.ResponseWriter, r *http.Request) (userID, roomID string, ok bool) {
+	userID, ok = s.caller(w, r, "sign in to join with your account")
+	if !ok {
+		return "", "", false
+	}
+	roomID, ok = s.inviteRoom(w, r)
+	if !ok {
+		return "", "", false
+	}
+	// A deleted event's link can outlive it.
+	if !s.requireEvent(w, r, roomID) {
+		return "", "", false
+	}
+	return userID, roomID, true
+}
+
+// inviteCaller has the bot invite userID to an event's room, so their client
+// can join it. If it can't, it writes the error and returns false.
+func (s *Server) inviteCaller(w http.ResponseWriter, r *http.Request, roomID, userID string) bool {
+	err := s.bot.Invite(r.Context(), roomID, userID)
+	if matrix.HasCode(err, "M_FORBIDDEN") {
+		// E.g. they were banned from the event.
+		writeError(w, http.StatusForbidden, "you can't join this event")
+		return false
+	}
+	if err != nil {
+		slog.Error("inviting someone with an invite link", "room_id", roomID, "user_id", userID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		return false
+	}
+	return true
+}
+
+// mayJoinWithAccount reports whether userID may join an event with its own
+// account: any account with a password, but a guest only into its own event.
+func (s *Server) mayJoinWithAccount(r *http.Request, roomID, userID string) (bool, error) {
+	isGuest, err := s.store.IsGuest(r.Context(), userID)
+	if err != nil {
+		return false, err
+	}
+	if !isGuest {
+		return true, nil
+	}
+	guests, err := s.store.RoomGuests(r.Context(), roomID)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(guests, func(g store.Guest) bool { return g.UserID == userID }), nil
 }
 
 // roomInvite returns an event's invite link, from the database. Only people

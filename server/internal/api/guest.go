@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"math"
@@ -25,6 +26,7 @@ func (s *Server) registerGuestRoutes() {
 	s.mux.HandleFunc("GET /api/invites/{token}/guests", s.inviteGuests)
 	s.mux.HandleFunc("POST /api/invites/{token}/guests", s.addSelfAsGuest)
 	s.mux.HandleFunc("POST /api/invites/{token}/guests/join", s.joinAsGuest)
+	s.mux.HandleFunc("POST /api/invites/{token}/guests/claim", s.claimGuest)
 }
 
 // Participant is a name on an event's participant list and its account.
@@ -82,6 +84,17 @@ func (s *Server) newGuest(w http.ResponseWriter, r *http.Request, roomID, name s
 	}
 	if slices.ContainsFunc(guests, func(g store.Guest) bool { return strings.EqualFold(g.Name, name) }) {
 		writeError(w, http.StatusConflict, name+" is already on the participant list")
+		return store.Guest{}, false
+	}
+	// Someone who claimed a name is off the list, but goes by it in the room.
+	members, err := s.bot.MemberNames(ctx, roomID)
+	if err != nil {
+		slog.Error("listing an event's members", "room_id", roomID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		return store.Guest{}, false
+	}
+	if slices.ContainsFunc(members, func(m string) bool { return strings.EqualFold(m, name) }) {
+		writeError(w, http.StatusConflict, name+" is already in the event")
 		return store.Guest{}, false
 	}
 
@@ -196,19 +209,41 @@ func (s *Server) joinAsGuest(w http.ResponseWriter, r *http.Request) {
 	if !s.requireEvent(w, r, roomID) {
 		return
 	}
-	ctx := r.Context()
-	guests, err := s.store.RoomGuests(ctx, roomID)
+	guest, ok := s.listedGuest(w, r, roomID, in.UserID)
+	if !ok {
+		return
+	}
+	s.signInGuest(w, r, guest)
+}
+
+// listedGuest returns the name on a room's participant list whose account is
+// userID. If it can't, it writes the error and returns false: a name not on
+// the list is a 404.
+func (s *Server) listedGuest(w http.ResponseWriter, r *http.Request, roomID, userID string) (store.Guest, bool) {
+	guests, err := s.store.RoomGuests(r.Context(), roomID)
 	if err != nil {
 		slog.Error("listing an invited event's guests", "room_id", roomID, "err", err)
 		writeError(w, http.StatusInternalServerError, "couldn't look up the participants")
-		return
+		return store.Guest{}, false
 	}
-	i := slices.IndexFunc(guests, func(g store.Guest) bool { return g.UserID == in.UserID })
+	i := slices.IndexFunc(guests, func(g store.Guest) bool { return g.UserID == userID })
 	if i < 0 {
 		writeError(w, http.StatusNotFound, "that name isn't on the participant list")
-		return
+		return store.Guest{}, false
 	}
-	s.signInGuest(w, r, guests[i])
+	return guests[i], true
+}
+
+// membership is userID's membership of a room, or "" if they never had one.
+// If it can't be read, it writes the error and returns false.
+func (s *Server) membership(w http.ResponseWriter, r *http.Request, roomID, userID string) (string, bool) {
+	m, err := s.bot.Membership(r.Context(), roomID, userID)
+	if err != nil {
+		slog.Error("reading a membership", "room_id", roomID, "user_id", userID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		return "", false
+	}
+	return m, true
 }
 
 // addSelfAsGuest is for an invitee who isn't on the participant list: it puts
@@ -272,4 +307,77 @@ func (s *Server) signInGuest(w http.ResponseWriter, r *http.Request, guest store
 		AccessToken: login.AccessToken,
 		DeviceID:    login.DeviceID,
 	})
+}
+
+// claimGuest lets someone signed in with their own account claim a name on the
+// participant list of the event an invite link leads to: the name comes off
+// the list, and they join with their account, which then goes by that name in
+// the event (their client sets it). The response has the room and the name. The
+// caller sends their Matrix access token ("Authorization: Bearer ...").
+func (s *Server) claimGuest(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		UserID string `json:"userId"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	userID, roomID, ok := s.linkCaller(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	isGuest, err := s.store.IsGuest(ctx, userID)
+	if err != nil {
+		slog.Error("checking whether someone claiming a name is a guest", "room_id", roomID, "err", err)
+		writeError(w, http.StatusInternalServerError, "couldn't check your account")
+		return
+	}
+	if isGuest {
+		writeError(w, http.StatusForbidden, "only accounts with a password can claim a name")
+		return
+	}
+	guest, ok := s.listedGuest(w, r, roomID, in.UserID)
+	if !ok {
+		return
+	}
+	// Someone has signed in as the name already, so it's taken: claiming it
+	// would show it twice, and stop them signing in as it again.
+	used, ok := s.membership(w, r, roomID, guest.UserID)
+	if !ok {
+		return
+	}
+	if used != "" {
+		writeError(w, http.StatusConflict, "someone has already joined as that name")
+		return
+	}
+	// The app sends people in the event straight to it; this stops a direct
+	// request taking more names off the list.
+	mine, ok := s.membership(w, r, roomID, userID)
+	if !ok {
+		return
+	}
+	if mine == "join" {
+		writeError(w, http.StatusConflict, "you're already in this event")
+		return
+	}
+	// Taking the name off first means only one person can claim it.
+	err = s.store.DeleteGuest(ctx, roomID, guest.UserID)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusConflict, "someone has already taken that name")
+		return
+	case err != nil:
+		slog.Error("taking a claimed name off the list", "room_id", roomID, "guest", guest.UserID, "err", err)
+		writeError(w, http.StatusInternalServerError, "couldn't save your name")
+		return
+	}
+	if !s.inviteCaller(w, r, roomID, userID) {
+		// They can't join, so the name goes back on the list, even if the
+		// request was cancelled.
+		if err := s.store.SaveGuest(context.WithoutCancel(ctx), guest); err != nil {
+			slog.Error("putting a name back on the list", "room_id", roomID, "guest", guest.UserID, "err", err)
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID, "name": guest.Name})
 }

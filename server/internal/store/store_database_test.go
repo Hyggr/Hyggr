@@ -211,3 +211,33 @@ func TestConcurrentStartup(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestDeleteGuest(t *testing.T) {
+	ctx, dsn := testDatabase(t)
+	s := openTestStore(t, ctx, dsn)
+	for _, g := range []Guest{
+		{RoomID: "!one:example.org", Name: "Alfred P.", UserID: "@alfred-p:example.org"},
+		{RoomID: "!one:example.org", Name: "Bo", UserID: "@bo:example.org"},
+	} {
+		if err := s.SaveGuest(ctx, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DeleteGuest(ctx, "!one:example.org", "@alfred-p:example.org"); err != nil {
+		t.Fatal(err)
+	}
+	guests, err := s.RoomGuests(ctx, "!one:example.org")
+	if err != nil || len(guests) != 1 || guests[0].Name != "Bo" {
+		t.Fatalf("RoomGuests = %+v, %v; want only Bo", guests, err)
+	}
+	// Gone already, or in another room.
+	for _, room := range []string{"!one:example.org", "!two:example.org"} {
+		if err := s.DeleteGuest(ctx, room, "@alfred-p:example.org"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("DeleteGuest(%s) = %v; want ErrNotFound", room, err)
+		}
+	}
+	// The name can be put on the list again.
+	if err := s.SaveGuest(ctx, Guest{RoomID: "!one:example.org", Name: "Alfred P.", UserID: "@alfred-p2:example.org"}); err != nil {
+		t.Errorf("adding the name again: %v", err)
+	}
+}

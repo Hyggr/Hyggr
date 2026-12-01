@@ -7,12 +7,15 @@
 	import type { Participant } from '../lib/api.ts';
 	import { eventPath } from '../lib/format.ts';
 	import {
+		claimName,
+		isInEvent,
 		joinAsGuest,
 		joinAsNewGuest,
 		joinAsYourself,
 		loadGuests,
 		loadInvite
 	} from '../lib/invite.svelte.ts';
+	import { matrix } from '../lib/matrix.svelte.ts';
 	import { goBack, navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
 
@@ -30,9 +33,24 @@
 	let newName = $state('');
 	let error = $state('');
 
-	// Signed in on this device, when the page opened, as someone who isn't on the
-	// list: joining as a name signs them out.
-	let signedInElsewhere = $state(false);
+	// Signed in with their own account: a picked name is claimed for it, and
+	// someone not on the list joins as themselves instead of typing a name.
+	const ownAccount = $derived(!!session.matrix?.hasPassword);
+	const myName = $derived(matrix.displayName || session.matrix?.userId || '');
+
+	// Signed in on this device as a guest who isn't on the list: joining as a
+	// name signs them out.
+	const signedInElsewhere = $derived(
+		!ownAccount && !!session.matrix && !guests.some((g) => g.userId === session.matrix?.userId)
+	);
+	const intro = $derived(
+		guests.length
+			? `Pick your name to join ${title}`
+			: ownAccount
+				? `Join ${title}`
+				: `Enter your name to join ${title}`
+	);
+	const joinSelfLabel = $derived(`${guests.length ? 'Not on the list? ' : ''}Join as ${myName}`);
 
 	// Loads the event's title and its names each time the page opens.
 	$effect(() => {
@@ -41,17 +59,14 @@
 		failed = false;
 		Promise.all([loadInvite(token), loadGuests(token)])
 			.then(async ([invite, names]) => {
-				// The organiser, and anyone already in the event, don't pick a name:
-				// they go in with their own account, as from the invitation.
-				if (await joinAsYourself(invite.roomId).catch(() => false)) {
+				// Anyone already in the event doesn't pick a name.
+				if (await isInEvent(invite.roomId)) {
 					if (!cancelled) navigate(eventPath(invite.roomId), { replace: true });
 					return;
 				}
 				if (cancelled) return;
 				title = invite.details.title;
 				guests = names;
-				const me = session.matrix?.userId;
-				signedInElsewhere = !!me && !names.some((g) => g.userId === me);
 			})
 			.catch(() => {
 				// Unknown or revoked link.
@@ -74,16 +89,23 @@
 			// The name can be on the list anyway, e.g. if signing in failed after the
 			// server added it, or someone else added it: show it, so it can be picked.
 			guests = await loadGuests(token).catch(() => guests);
-			// Signing in may have got as far as switching this device to the name.
-			const me = session.matrix?.userId;
-			signedInElsewhere = !!me && !guests.some((g) => g.userId === me);
 		} finally {
 			joining = null;
 		}
 	}
 
 	function pick(guest: Participant) {
-		join(guest.userId, () => joinAsGuest(token, guest.userId));
+		join(guest.userId, () =>
+			ownAccount ? claimName(token, guest.userId) : joinAsGuest(token, guest.userId)
+		);
+	}
+
+	function joinSelf() {
+		join(NEW, async () => {
+			const roomId = await joinAsYourself(token);
+			if (!roomId) throw new Error("Couldn't join with your account. Try signing in again.");
+			return roomId;
+		});
 	}
 
 	function addName(e: SubmitEvent) {
@@ -105,11 +127,7 @@
 			<p class="rounded-md bg-surface p-4">This invite link doesn't work any more.</p>
 		{:else}
 			<Title title="Who are you?" size="ExtraLarge" />
-			<TextField
-				text={guests.length
-					? `Pick your name to join ${title}`
-					: `Enter your name to join ${title}`}
-			/>
+			<TextField text={intro} />
 			{#if guests.length}
 				<ul class="flex w-full flex-col gap-2">
 					{#each guests as g (g.userId)}
@@ -127,22 +145,31 @@
 					{/each}
 				</ul>
 			{/if}
-			<form onsubmit={addName} class="flex w-full flex-col gap-2" novalidate>
-				<InputField
-					label={guests.length ? 'Not on the list? Enter your name' : 'Your name'}
-					bind:value={newName}
-					oninput={() => (error = '')}
-					disabled={!!joining}
-					maxlength={80}
-					autocomplete="nickname"
-				/>
+			{#if ownAccount}
 				<Button
-					type="submit"
 					class="w-full"
-					name={joining === NEW ? 'Joining…' : 'Join'}
+					name={joining === NEW ? 'Joining…' : joinSelfLabel}
 					disabled={!!joining}
+					onClick={joinSelf}
 				/>
-			</form>
+			{:else}
+				<form onsubmit={addName} class="flex w-full flex-col gap-2" novalidate>
+					<InputField
+						label={guests.length ? 'Not on the list? Enter your name' : 'Your name'}
+						bind:value={newName}
+						oninput={() => (error = '')}
+						disabled={!!joining}
+						maxlength={80}
+						autocomplete="nickname"
+					/>
+					<Button
+						type="submit"
+						class="w-full"
+						name={joining === NEW ? 'Joining…' : 'Join'}
+						disabled={!!joining}
+					/>
+				</form>
+			{/if}
 			{#if signedInElsewhere}
 				<p class="text-center text-body-sm text-secondary">
 					You're signed in on this device. Joining signs you in as that name instead.

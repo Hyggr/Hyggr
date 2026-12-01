@@ -2,9 +2,8 @@
 // Hyggr server. Unlike openEventRoom it doesn't follow the room, and it works
 // before you've joined or signed in: call it again to get fresh details.
 
-import { api, type GuestLogin, type Participant } from './api.ts';
-import { MatrixError } from 'matrix-js-sdk';
-import { getClient, joinEvent, start, type EventDetails } from './matrix.svelte.ts';
+import { api, ApiError, type GuestLogin, type Participant } from './api.ts';
+import { joinedRooms, joinEvent, joinEventAs, start, type EventDetails } from './matrix.svelte.ts';
 import { session } from './session.svelte.ts';
 
 export interface EventInvitation {
@@ -32,33 +31,41 @@ export async function loadInvite(token: string): Promise<EventInvitation> {
 }
 
 /**
- * Joins the event with the account already signed in on this device, if it may:
- * the organiser (invited when they created it) and anyone already in it. Returns
- * false when nobody is signed in or the account isn't let in, so the visitor
- * should pick their name from the participant list, or add it, instead.
+ * Joins the event an invite link leads to with the account signed in on this
+ * device: the server invites it to the room first. Returns the event's room ID,
+ * or null when that account can't join this way, so the visitor should pick
+ * their name from the participant list, or add it, instead: nobody is signed
+ * in, the sign-in was refused, or it's a guest of another event.
  */
-export async function joinAsYourself(roomId: string): Promise<boolean> {
-	if (!session.matrix) return false;
-	try {
-		// Joining a room you're already in just succeeds again.
-		await joinEvent(roomId);
-		return true;
-	} catch (e) {
-		// Not invited: the room is invite-only.
-		if (e instanceof MatrixError && e.errcode === 'M_FORBIDDEN') return false;
-		// No client running, e.g. the saved session was refused.
-		if (!isRunning()) return false;
+export async function joinAsYourself(token: string): Promise<string | null> {
+	if (!session.matrix) return null;
+	const res = await api.joinInvite(token, session.matrix.accessToken).catch((e) => {
+		if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return null;
 		throw e;
-	}
+	});
+	if (!res) return null;
+	await joinEvent(res.roomId);
+	return res.roomId;
 }
 
-function isRunning(): boolean {
-	try {
-		getClient();
-		return true;
-	} catch {
-		return false;
-	}
+/**
+ * Claims the name picked from the participant list for the account signed in
+ * on this device: joins the event with that account, which goes by the name in
+ * it. Returns the room ID.
+ */
+export async function claimName(token: string, userId: string): Promise<string> {
+	if (!session.matrix) throw new Error('Sign in to join with your account');
+	const { roomId, name } = await api.claimGuest(token, userId, session.matrix.accessToken);
+	await joinEventAs(roomId, name);
+	return roomId;
+}
+
+/**
+ * Whether the account signed in on this device has joined the event already.
+ * False when that can't be found out, e.g. the sign-in was refused.
+ */
+export async function isInEvent(roomId: string): Promise<boolean> {
+	return (await joinedRooms().catch((): string[] => [])).includes(roomId);
 }
 
 /** The names on the participant list of the event an invite link leads to. */
