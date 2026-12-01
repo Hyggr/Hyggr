@@ -103,6 +103,12 @@ export const api = {
 		del(`/events/${encodeURIComponent(roomId)}`, accessToken),
 	/** Looks up the room an invite link's token leads to. */
 	lookupInvite: (token: string) => get<Invite>(`/invites/${encodeURIComponent(token)}`),
+	/**
+	 * Has the bot invite the account accessToken belongs to into the event an
+	 * invite link leads to, so it can join with its own account.
+	 */
+	joinInvite: (token: string, accessToken: string) =>
+		post<{ roomId: string }>(`/invites/${encodeURIComponent(token)}/join`, undefined, accessToken),
 	/** Gets an event's invite link from the server. Only people in the event's room may. */
 	roomInvite: (roomId: string, accessToken: string) =>
 		get<RoomInvite>(`/events/${encodeURIComponent(roomId)}/invite`, accessToken),

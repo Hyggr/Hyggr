@@ -13,6 +13,7 @@ import (
 func (s *Server) registerInviteRoutes() {
 	s.mux.HandleFunc("GET /api/invites/{token}", s.lookupInvite)
 	s.mux.HandleFunc("GET /api/invites/{token}/picture", s.invitePicture)
+	s.mux.HandleFunc("POST /api/invites/{token}/join", s.joinInvite)
 	s.mux.HandleFunc("GET /api/events/{roomId}/invite", s.roomInvite)
 }
 
@@ -107,6 +108,31 @@ func (s *Server) invitePicture(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, max-age=300")
 	w.Write(img)
+}
+
+// joinInvite lets the caller join the event an invite link leads to with the
+// account they're signed in with: the bot invites them to its room, and their
+// client then joins it. The caller sends their Matrix access token
+// ("Authorization: Bearer ...").
+func (s *Server) joinInvite(w http.ResponseWriter, r *http.Request) {
+	userID, ok := s.caller(w, r, "sign in to join with your account")
+	if !ok {
+		return
+	}
+	roomID, ok := s.inviteRoom(w, r)
+	if !ok {
+		return
+	}
+	// A deleted event's link can outlive it.
+	if !s.requireEvent(w, r, roomID) {
+		return
+	}
+	if err := s.bot.Invite(r.Context(), roomID, userID); err != nil {
+		slog.Error("inviting someone with an invite link", "room_id", roomID, "user_id", userID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
 }
 
 // roomInvite returns an event's invite link, from the database. Only people

@@ -4,7 +4,7 @@
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
 	import { eventPath, formatDate } from '../lib/format.ts';
-	import { joinAsYourself, loadInvite } from '../lib/invite.svelte.ts';
+	import { isInEvent, joinAsYourself, loadInvite } from '../lib/invite.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import type { EventDetails } from '../lib/matrix.svelte';
 	import clock from '../../static/clock-1.svg';
@@ -13,21 +13,24 @@
 	/** The invite link's token, from /invitation?token=… */
 	let { token }: { token: string } = $props();
 
-	let roomId = $state('');
 	let event: EventDetails | null = $state(null);
 	let organizerName = $state('');
 	let picture: string | null = $state(null);
 	let loading = $state(true);
 
-	// Loads the event each time the page opens (or the token changes).
+	// Loads the event each time the page opens (or the token changes). Someone
+	// already in the event goes straight to it.
 	$effect(() => {
 		let cancelled = false;
 		loading = true;
 		event = null;
 		loadInvite(token)
-			.then((invite) => {
+			.then(async (invite) => {
+				if (await isInEvent(invite.roomId).catch(() => false)) {
+					if (!cancelled) navigate(eventPath(invite.roomId), { replace: true });
+					return;
+				}
 				if (cancelled) return;
-				roomId = invite.roomId;
 				event = invite.details;
 				organizerName = invite.organizerName;
 				picture = invite.picture;
@@ -43,15 +46,15 @@
 
 	let joining = $state(false);
 	let error = $state('');
-	// The organiser, and anyone already in the event, go straight in with their
-	// own account. Everyone else picks who they are from the participant list,
-	// or adds their name to it.
+	// Someone signed in joins with their own account. Everyone else picks who
+	// they are from the participant list, or adds their name to it.
 	async function join() {
 		if (joining) return;
 		joining = true;
 		error = '';
 		try {
-			if (await joinAsYourself(roomId)) navigate(eventPath(roomId));
+			const joined = await joinAsYourself(token);
+			if (joined) navigate(eventPath(joined));
 			else navigate(`/join?token=${encodeURIComponent(token)}`);
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);

@@ -7,7 +7,8 @@ import '@fontsource-variable/nunito/wght-italic.css';
 import './app.css';
 import { resume } from './lib/matrix.svelte.ts';
 
-mount(App, { target: document.getElementById('app')! });
-
-// Signed in on an earlier visit: start syncing with Synapse again.
+// Signed in on an earlier visit: start syncing with Synapse again. Started
+// before the app, so its pages have the client from the start.
 resume().catch((e) => console.error("Couldn't resume the Matrix session:", e));
+
+mount(App, { target: document.getElementById('app')! });

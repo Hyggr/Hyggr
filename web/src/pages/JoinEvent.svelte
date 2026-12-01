@@ -7,9 +7,9 @@
 	import type { Participant } from '../lib/api.ts';
 	import { eventPath } from '../lib/format.ts';
 	import {
+		isInEvent,
 		joinAsGuest,
 		joinAsNewGuest,
-		joinAsYourself,
 		loadGuests,
 		loadInvite
 	} from '../lib/invite.svelte.ts';
@@ -41,9 +41,8 @@
 		failed = false;
 		Promise.all([loadInvite(token), loadGuests(token)])
 			.then(async ([invite, names]) => {
-				// The organiser, and anyone already in the event, don't pick a name:
-				// they go in with their own account, as from the invitation.
-				if (await joinAsYourself(invite.roomId).catch(() => false)) {
+				// Anyone already in the event doesn't pick a name.
+				if (await isInEvent(invite.roomId).catch(() => false)) {
 					if (!cancelled) navigate(eventPath(invite.roomId), { replace: true });
 					return;
 				}

@@ -51,3 +51,24 @@ test('someone not on the participant list can join with their own name', async (
 	// The organiser's open page shows her without reloading.
 	await expect(page.getByText('Nora Newcomer', { exact: false })).toBeVisible();
 });
+
+test('someone signed in joins with their own account in one press', async ({ page, newPage }) => {
+	await register(page, 'Olivia Organiser');
+	const title = unique('Quiz night ');
+	await createEvent(page, { title });
+	const link = await inviteParticipant(page, title, 'Gus Guest');
+
+	const friend = await newPage();
+	await register(friend, 'Sam Signed-in');
+	await friend.goto(link);
+	await friend.getByRole('button', { name: 'Join Event' }).click();
+
+	await expect(friend).toHaveURL(/\/event\//);
+	await openDetails(friend, title);
+	await friend.getByRole('button', { name: /^Going/ }).click();
+	await expect(friend.getByText('Sam Signed-in (You)')).toBeVisible();
+
+	// Opening the link again goes straight to the event.
+	await friend.goto(link);
+	await expect(friend).toHaveURL(/\/event\//);
+});

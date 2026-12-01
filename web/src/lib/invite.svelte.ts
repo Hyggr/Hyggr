@@ -3,7 +3,6 @@
 // before you've joined or signed in: call it again to get fresh details.
 
 import { api, type GuestLogin, type Participant } from './api.ts';
-import { MatrixError } from 'matrix-js-sdk';
 import { getClient, joinEvent, start, type EventDetails } from './matrix.svelte.ts';
 import { session } from './session.svelte.ts';
 
@@ -32,33 +31,25 @@ export async function loadInvite(token: string): Promise<EventInvitation> {
 }
 
 /**
- * Joins the event with the account already signed in on this device, if it may:
- * the organiser (invited when they created it) and anyone already in it. Returns
- * false when nobody is signed in or the account isn't let in, so the visitor
- * should pick their name from the participant list, or add it, instead.
+ * Joins the event an invite link leads to with the account signed in on this
+ * device, whichever it is: the server invites it to the room first. Returns the
+ * event's room ID, or null when nobody is signed in, so the visitor should pick
+ * their name from the participant list, or add it, instead.
  */
-export async function joinAsYourself(roomId: string): Promise<boolean> {
-	if (!session.matrix) return false;
-	try {
-		// Joining a room you're already in just succeeds again.
-		await joinEvent(roomId);
-		return true;
-	} catch (e) {
-		// Not invited: the room is invite-only.
-		if (e instanceof MatrixError && e.errcode === 'M_FORBIDDEN') return false;
-		// No client running, e.g. the saved session was refused.
-		if (!isRunning()) return false;
-		throw e;
-	}
+export async function joinAsYourself(token: string): Promise<string | null> {
+	if (!session.matrix) return null;
+	const { roomId } = await api.joinInvite(token, session.matrix.accessToken);
+	await joinEvent(roomId);
+	return roomId;
 }
 
-function isRunning(): boolean {
-	try {
-		getClient();
-		return true;
-	} catch {
-		return false;
-	}
+/** Whether the account signed in on this device has joined the event already. */
+export async function isInEvent(roomId: string): Promise<boolean> {
+	if (!session.matrix) return false;
+	// Asked of Synapse: right after the page loads, the client may not have
+	// synced the room yet.
+	const { joined_rooms } = await getClient().getJoinedRooms();
+	return joined_rooms.includes(roomId);
 }
 
 /** The names on the participant list of the event an invite link leads to. */
