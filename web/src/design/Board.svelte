@@ -25,7 +25,6 @@
 	import EventSummary from '../components/eventSummary.svelte';
 	import InviteLink from '../components/inviteLink.svelte';
 	import MessageComposer from '../components/messageComposer.svelte';
-	import YourName from '../components/yourName.svelte';
 	import InputField from '../components/inputField.svelte';
 	import ChatPoll from '../components/chatPoll.svelte';
 	import PinnedList from '../components/pinnedList.svelte';
@@ -71,7 +70,6 @@
 		'eventSummary',
 		'inviteLink',
 		'messageComposer',
-		'yourName',
 		'eventList',
 		'inputField',
 		'pinnedList',
@@ -756,11 +754,6 @@
 			"Who's coming (one answer is from before the plan changed) and who hasn't answered: as an organiser, with Add participant, and as a guest. Then nobody yet.",
 			rsvpLists
 		)}
-
-		{#snippet names()}
-			<YourName myName="You" reportErrors={ignoreErrors} />
-		{/snippet}
-		{@render component('yourName', 'Saves on Enter or when leaving the field.', names)}
 
 		{#snippet invites()}
 			<InviteLink link={sampleRoom.inviteLink ?? ''} reportErrors={ignoreErrors} />
