@@ -229,6 +229,16 @@ export async function signOut(): Promise<void> {
 	clearSession();
 }
 
+/**
+ * The rooms the signed-in account has joined, asked of Synapse: the synced
+ * rooms can be missing one right after the page loads.
+ */
+export async function joinedRooms(): Promise<string[]> {
+	if (!session.matrix) return [];
+	const c = createClient({ baseUrl: homeserverUrl, accessToken: session.matrix.accessToken });
+	return (await c.getJoinedRooms()).joined_rooms;
+}
+
 /** Joins an event room you are invited to. */
 export async function joinEvent(roomId: string): Promise<void> {
 	await getClient().joinRoom(roomId);

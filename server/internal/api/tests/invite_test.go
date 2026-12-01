@@ -175,4 +175,20 @@ func TestJoinInvite(t *testing.T) {
 	if rec := postAs(s, sam.AccessToken, "/api/invites/stale/join", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("deleted event: status = %d, want 404", rec.Code)
 	}
+
+	// A guest of another event can't bring its account in: anyone with that
+	// event's link can sign in as it.
+	quiz := newEvent(t, s, "Quiz", "bea")
+	gus := addGuest(t, s, quiz, "Gus")
+	gusLogin := pickName(t, s, quiz, gus.UserID, "")
+	if rec := postAs(s, gusLogin.AccessToken, path, ""); rec.Code != http.StatusForbidden {
+		t.Errorf("guest of another event: status = %d, want 403", rec.Code)
+	}
+	if m, _ := syn.State(movie.RoomID, "m.room.member", gus.UserID).(map[string]any); m != nil {
+		t.Errorf("guest of another event was invited: %v", m)
+	}
+	// But a guest of this event may.
+	if rec := postAs(s, gusLogin.AccessToken, "/api/invites/"+inviteToken(t, quiz)+"/join", ""); rec.Code != http.StatusOK {
+		t.Errorf("guest of this event: status = %d, body %s", rec.Code, rec.Body)
+	}
 }

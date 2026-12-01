@@ -26,7 +26,7 @@
 		event = null;
 		loadInvite(token)
 			.then(async (invite) => {
-				if (await isInEvent(invite.roomId).catch(() => false)) {
+				if (await isInEvent(invite.roomId)) {
 					if (!cancelled) navigate(eventPath(invite.roomId), { replace: true });
 					return;
 				}

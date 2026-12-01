@@ -42,7 +42,7 @@
 		Promise.all([loadInvite(token), loadGuests(token)])
 			.then(async ([invite, names]) => {
 				// Anyone already in the event doesn't pick a name.
-				if (await isInEvent(invite.roomId).catch(() => false)) {
+				if (await isInEvent(invite.roomId)) {
 					if (!cancelled) navigate(eventPath(invite.roomId), { replace: true });
 					return;
 				}

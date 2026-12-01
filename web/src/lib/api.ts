@@ -18,8 +18,18 @@ async function request<T>(
 	});
 	// Empty for 204, and maybe not JSON when a proxy answers instead of our server.
 	const resBody = res.status === 204 ? undefined : await res.json().catch(() => undefined);
-	if (!res.ok) throw new Error(resBody?.error ?? `Request failed (${res.status})`);
+	if (!res.ok) throw new ApiError(resBody?.error ?? `Request failed (${res.status})`, res.status);
 	return resBody as T;
+}
+
+/** An error response from our server, with its HTTP status. */
+export class ApiError extends Error {
+	constructor(
+		message: string,
+		readonly status: number
+	) {
+		super(message);
+	}
 }
 
 const get = <T>(path: string, accessToken?: string) => request<T>('GET', path, { accessToken });

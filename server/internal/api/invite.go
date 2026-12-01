@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
@@ -127,12 +128,48 @@ func (s *Server) joinInvite(w http.ResponseWriter, r *http.Request) {
 	if !s.requireEvent(w, r, roomID) {
 		return
 	}
-	if err := s.bot.Invite(r.Context(), roomID, userID); err != nil {
+	// A guest's account belongs to a name on one event's participant list, and
+	// anyone with that event's link can sign in as it, so it mustn't be let
+	// into other events.
+	allowed, err := s.mayJoinWithAccount(r, roomID, userID)
+	if err != nil {
+		slog.Error("checking whether someone joining is a guest", "room_id", roomID, "err", err)
+		writeError(w, http.StatusInternalServerError, "couldn't check your account")
+		return
+	}
+	if !allowed {
+		writeError(w, http.StatusForbidden, "pick your name from the participant list instead")
+		return
+	}
+	err = s.bot.Invite(r.Context(), roomID, userID)
+	if matrix.HasCode(err, "M_FORBIDDEN") {
+		// E.g. they were banned from the event.
+		writeError(w, http.StatusForbidden, "you can't join this event")
+		return
+	}
+	if err != nil {
 		slog.Error("inviting someone with an invite link", "room_id", roomID, "user_id", userID, "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
+}
+
+// mayJoinWithAccount reports whether userID may join an event with its own
+// account: any account with a password, but a guest only into its own event.
+func (s *Server) mayJoinWithAccount(r *http.Request, roomID, userID string) (bool, error) {
+	isGuest, err := s.store.IsGuest(r.Context(), userID)
+	if err != nil {
+		return false, err
+	}
+	if !isGuest {
+		return true, nil
+	}
+	guests, err := s.store.RoomGuests(r.Context(), roomID)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(guests, func(g store.Guest) bool { return g.UserID == userID }), nil
 }
 
 // roomInvite returns an event's invite link, from the database. Only people

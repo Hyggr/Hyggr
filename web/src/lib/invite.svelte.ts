@@ -2,8 +2,8 @@
 // Hyggr server. Unlike openEventRoom it doesn't follow the room, and it works
 // before you've joined or signed in: call it again to get fresh details.
 
-import { api, type GuestLogin, type Participant } from './api.ts';
-import { getClient, joinEvent, start, type EventDetails } from './matrix.svelte.ts';
+import { api, ApiError, type GuestLogin, type Participant } from './api.ts';
+import { joinedRooms, joinEvent, start, type EventDetails } from './matrix.svelte.ts';
 import { session } from './session.svelte.ts';
 
 export interface EventInvitation {
@@ -32,24 +32,28 @@ export async function loadInvite(token: string): Promise<EventInvitation> {
 
 /**
  * Joins the event an invite link leads to with the account signed in on this
- * device, whichever it is: the server invites it to the room first. Returns the
- * event's room ID, or null when nobody is signed in, so the visitor should pick
- * their name from the participant list, or add it, instead.
+ * device: the server invites it to the room first. Returns the event's room ID,
+ * or null when that account can't join this way, so the visitor should pick
+ * their name from the participant list, or add it, instead: nobody is signed
+ * in, the sign-in was refused, or it's a guest of another event.
  */
 export async function joinAsYourself(token: string): Promise<string | null> {
 	if (!session.matrix) return null;
-	const { roomId } = await api.joinInvite(token, session.matrix.accessToken);
-	await joinEvent(roomId);
-	return roomId;
+	const res = await api.joinInvite(token, session.matrix.accessToken).catch((e) => {
+		if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return null;
+		throw e;
+	});
+	if (!res) return null;
+	await joinEvent(res.roomId);
+	return res.roomId;
 }
 
-/** Whether the account signed in on this device has joined the event already. */
+/**
+ * Whether the account signed in on this device has joined the event already.
+ * False when that can't be found out, e.g. the sign-in was refused.
+ */
 export async function isInEvent(roomId: string): Promise<boolean> {
-	if (!session.matrix) return false;
-	// Asked of Synapse: right after the page loads, the client may not have
-	// synced the room yet.
-	const { joined_rooms } = await getClient().getJoinedRooms();
-	return joined_rooms.includes(roomId);
+	return (await joinedRooms().catch((): string[] => [])).includes(roomId);
 }
 
 /** The names on the participant list of the event an invite link leads to. */
