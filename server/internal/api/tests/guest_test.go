@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Hyggr/Hyggr/server/internal/api"
+	"github.com/Hyggr/Hyggr/server/internal/store"
 )
 
 func guestsPath(roomID string) string {
@@ -44,7 +46,7 @@ func inviteToken(t *testing.T, e event) string {
 // forwardedFor is the X-Forwarded-For Caddy would add, or "" for none.
 func pickName(t *testing.T, s *api.Server, e event, userID, forwardedFor string) api.GuestLogin {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/api/invites/"+inviteToken(t, e)+"/guests/join",
+	req := httptest.NewRequest(http.MethodPost, inviteGuestsPath(t, e)+"/join",
 		strings.NewReader(fmt.Sprintf(`{"userId": %q}`, userID)))
 	req.Header.Set("Content-Type", "application/json")
 	if forwardedFor != "" {
@@ -175,10 +177,9 @@ func TestJoinAsGuest(t *testing.T) {
 	s, syn := newTestServer(t)
 	movie := newEvent(t, s, "Movie night", "alex")
 	anna := addGuest(t, s, movie, "Anna")
-	token := inviteToken(t, movie)
 
 	// Whoever has the link sees the names.
-	rec := get(s, "/api/invites/"+token+"/guests")
+	rec := get(s, inviteGuestsPath(t, movie))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list: status = %d, body %s", rec.Code, rec.Body)
 	}
@@ -219,9 +220,20 @@ func TestJoinAsGuest(t *testing.T) {
 }
 
 func TestJoinAsGuestRefuses(t *testing.T) {
-	s, _ := newTestServer(t)
+	s, _, db := newTestServerWithStore(t)
 	movie := newEvent(t, s, "Movie night", "alex")
 	token := inviteToken(t, movie)
+	// A link that outlived its event, with a name still on its list.
+	ctx := context.Background()
+	if err := db.CreateInvite(ctx, "!deleted:test.local", "stale"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SaveGuest(ctx, store.Guest{RoomID: "!deleted:test.local", Name: "Ann", UserID: "@ann:test.local"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := post(s, "/api/invites/stale/guests/join", `{"userId": "@ann:test.local"}`); rec.Code != http.StatusNotFound {
+		t.Errorf("deleted event: status = %d, want 404", rec.Code)
+	}
 
 	// Someone not on the list, such as the organiser.
 	if rec := post(s, "/api/invites/"+token+"/guests/join", fmt.Sprintf(`{"userId": %q}`, movie.UserID)); rec.Code != http.StatusNotFound {
@@ -232,5 +244,77 @@ func TestJoinAsGuestRefuses(t *testing.T) {
 	}
 	if rec := get(s, "/api/invites/nope/guests"); rec.Code != http.StatusNotFound {
 		t.Errorf("list for unknown link: status = %d, want 404", rec.Code)
+	}
+}
+
+// inviteGuestsPath is the participant list behind an invite link: GET lists it,
+// POST adds your own name.
+func inviteGuestsPath(t *testing.T, e event) string {
+	t.Helper()
+	return "/api/invites/" + inviteToken(t, e) + "/guests"
+}
+
+func TestAddSelfAsGuest(t *testing.T) {
+	s, syn := newTestServer(t)
+	movie := newEvent(t, s, "Movie night", "alex")
+	addGuest(t, s, movie, "Anna")
+
+	// Someone not on the list types their own name and is signed in as it.
+	rec := post(s, inviteGuestsPath(t, movie), `{"name": " Carl "}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	var login api.GuestLogin
+	if err := json.NewDecoder(rec.Body).Decode(&login); err != nil {
+		t.Fatal(err)
+	}
+	if login.RoomID != movie.RoomID || !strings.HasPrefix(login.UserID, "@carl-") || syn.TokenOwner(login.AccessToken) != login.UserID {
+		t.Errorf("login = %+v", login)
+	}
+	if u := syn.User(login.UserID); u == nil || u.DisplayName != "Carl" || u.Admin {
+		t.Errorf("Carl's account = %+v", u)
+	}
+	if m, _ := syn.State(movie.RoomID, "m.room.member", login.UserID).(map[string]any); m["membership"] != "invite" {
+		t.Errorf("Carl's membership = %v, want invite", m)
+	}
+
+	// Carl is on the list now, so he can pick his name on another device.
+	rec = get(s, inviteGuestsPath(t, movie))
+	var list api.ListGuestsResponse
+	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Guests) != 2 || list.Guests[1] != (api.Participant{Name: "Carl", UserID: login.UserID}) {
+		t.Errorf("guests = %+v", list.Guests)
+	}
+	pickName(t, s, movie, login.UserID, "")
+}
+
+func TestAddSelfAsGuestRefuses(t *testing.T) {
+	s, syn, db := newTestServerWithStore(t)
+	movie := newEvent(t, s, "Movie night", "alex")
+	addGuest(t, s, movie, "Anna")
+	// A link that outlived its event, e.g. if revoking it failed when the event was deleted.
+	if err := db.CreateInvite(context.Background(), "!deleted:test.local", "stale"); err != nil {
+		t.Fatal(err)
+	}
+	users := len(syn.Users)
+
+	for name, tc := range map[string]struct {
+		path, body string
+		want       int
+	}{
+		"name on the list": {inviteGuestsPath(t, movie), `{"name": "anna"}`, http.StatusConflict},
+		"empty name":       {inviteGuestsPath(t, movie), `{"name": " "}`, http.StatusBadRequest},
+		"long name":        {inviteGuestsPath(t, movie), `{"name": "` + strings.Repeat("x", 81) + `"}`, http.StatusBadRequest},
+		"unknown link":     {"/api/invites/nope/guests", `{"name": "Carl"}`, http.StatusNotFound},
+		"deleted event":    {"/api/invites/stale/guests", `{"name": "Carl"}`, http.StatusNotFound},
+	} {
+		if rec := post(s, tc.path, tc.body); rec.Code != tc.want {
+			t.Errorf("%s: status = %d, want %d", name, rec.Code, tc.want)
+		}
+	}
+	if len(syn.Users) != users {
+		t.Errorf("accounts were made: %d users, want %d", len(syn.Users), users)
 	}
 }
