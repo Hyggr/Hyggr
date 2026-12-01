@@ -138,6 +138,16 @@ export const api = {
 	joinAsGuest: (token: string, userId: string) =>
 		post<GuestLogin>(`/invites/${encodeURIComponent(token)}/guests/join`, { userId }),
 	/**
+	 * Claims a name on the participant list for the account accessToken belongs
+	 * to, which is then invited to the event, so it joins with its own account.
+	 */
+	claimGuest: (token: string, userId: string, accessToken: string) =>
+		post<{ roomId: string }>(
+			`/invites/${encodeURIComponent(token)}/guests/claim`,
+			{ userId },
+			accessToken
+		),
+	/**
 	 * Puts the name you typed on the participant list of the event an invite link
 	 * leads to, and gives a login for it, as joinAsGuest does.
 	 */

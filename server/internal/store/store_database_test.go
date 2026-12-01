@@ -211,3 +211,45 @@ func TestConcurrentStartup(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestClaimGuest(t *testing.T) {
+	ctx, dsn := testDatabase(t)
+	s := openTestStore(t, ctx, dsn)
+	const room = "!one:example.org"
+	for _, g := range []Guest{
+		{RoomID: room, Name: "Alfred P.", UserID: "@alfred-p:example.org"},
+		{RoomID: room, Name: "Bo", UserID: "@bo:example.org"},
+		{RoomID: "!two:example.org", Name: "Cleo", UserID: "@cleo:example.org"},
+	} {
+		if err := s.SaveGuest(ctx, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Claiming again, by the same account, is fine.
+	for range 2 {
+		if err := s.ClaimGuest(ctx, room, "@alfred-p:example.org", "@alfred:example.org"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	guests, err := s.RoomGuests(ctx, room)
+	if err != nil || len(guests) != 2 || guests[0].ClaimedBy != "@alfred:example.org" || guests[1].ClaimedBy != "" {
+		t.Fatalf("RoomGuests = %+v, %v", guests, err)
+	}
+
+	// A name claimed by someone else, a second name for the same account, and
+	// a name in another room are all refused.
+	for _, c := range []struct{ room, guest, claimer string }{
+		{room, "@alfred-p:example.org", "@sam:example.org"},
+		{room, "@bo:example.org", "@alfred:example.org"},
+		{room, "@cleo:example.org", "@sam:example.org"},
+	} {
+		if err := s.ClaimGuest(ctx, c.room, c.guest, c.claimer); !errors.Is(err, ErrExists) {
+			t.Errorf("ClaimGuest(%s by %s) = %v; want ErrExists", c.guest, c.claimer, err)
+		}
+	}
+	// The same account can claim a name in another event.
+	if err := s.ClaimGuest(ctx, "!two:example.org", "@cleo:example.org", "@alfred:example.org"); err != nil {
+		t.Errorf("claim in another room: %v", err)
+	}
+}

@@ -49,6 +49,17 @@ export async function joinAsYourself(token: string): Promise<string | null> {
 }
 
 /**
+ * Claims the name picked from the participant list for the account signed in
+ * on this device, and joins the event with that account. Returns the room ID.
+ */
+export async function claimName(token: string, userId: string): Promise<string> {
+	if (!session.matrix) throw new Error('Sign in to join with your account');
+	const { roomId } = await api.claimGuest(token, userId, session.matrix.accessToken);
+	await joinEvent(roomId);
+	return roomId;
+}
+
+/**
  * Whether the account signed in on this device has joined the event already.
  * False when that can't be found out, e.g. the sign-in was refused.
  */

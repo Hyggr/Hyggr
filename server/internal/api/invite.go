@@ -116,16 +116,8 @@ func (s *Server) invitePicture(w http.ResponseWriter, r *http.Request) {
 // client then joins it. The caller sends their Matrix access token
 // ("Authorization: Bearer ...").
 func (s *Server) joinInvite(w http.ResponseWriter, r *http.Request) {
-	userID, ok := s.caller(w, r, "sign in to join with your account")
+	userID, roomID, ok := s.linkCaller(w, r)
 	if !ok {
-		return
-	}
-	roomID, ok := s.inviteRoom(w, r)
-	if !ok {
-		return
-	}
-	// A deleted event's link can outlive it.
-	if !s.requireEvent(w, r, roomID) {
 		return
 	}
 	// A guest's account belongs to a name on one event's participant list, and
@@ -141,18 +133,45 @@ func (s *Server) joinInvite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "pick your name from the participant list instead")
 		return
 	}
-	err = s.bot.Invite(r.Context(), roomID, userID)
+	if s.inviteCaller(w, r, roomID, userID) {
+		writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
+	}
+}
+
+// linkCaller returns who is calling (from their Matrix access token) and the
+// event their invite link leads to. If it can't, it writes the error and
+// returns false.
+func (s *Server) linkCaller(w http.ResponseWriter, r *http.Request) (userID, roomID string, ok bool) {
+	userID, ok = s.caller(w, r, "sign in to join with your account")
+	if !ok {
+		return "", "", false
+	}
+	roomID, ok = s.inviteRoom(w, r)
+	if !ok {
+		return "", "", false
+	}
+	// A deleted event's link can outlive it.
+	if !s.requireEvent(w, r, roomID) {
+		return "", "", false
+	}
+	return userID, roomID, true
+}
+
+// inviteCaller has the bot invite userID to an event's room, so their client
+// can join it. If it can't, it writes the error and returns false.
+func (s *Server) inviteCaller(w http.ResponseWriter, r *http.Request, roomID, userID string) bool {
+	err := s.bot.Invite(r.Context(), roomID, userID)
 	if matrix.HasCode(err, "M_FORBIDDEN") {
 		// E.g. they were banned from the event.
 		writeError(w, http.StatusForbidden, "you can't join this event")
-		return
+		return false
 	}
 	if err != nil {
 		slog.Error("inviting someone with an invite link", "room_id", roomID, "user_id", userID, "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
-		return
+		return false
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
+	return true
 }
 
 // mayJoinWithAccount reports whether userID may join an event with its own

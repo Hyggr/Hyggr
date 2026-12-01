@@ -226,8 +226,12 @@ export function openEventRoom(
 			.listGuests(roomId, token)
 			.then((res) => {
 				if (closed) return;
-				// Keep names added on this page while the list was loading.
-				const added = state.guests.filter((g) => !res.guests.some((r) => r.userId === g.userId));
+				// Keep names added on this page while the list was loading. Matched by
+				// name, which is unique in an event: a claimed name comes back with
+				// another account.
+				const added = state.guests.filter(
+					(g) => !res.guests.some((r) => r.name.toLowerCase() === g.name.toLowerCase())
+				);
 				state.guests = [...res.guests, ...added];
 			})
 			.catch(() => {

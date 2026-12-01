@@ -31,6 +31,9 @@
 		participants(room).filter((p) => !room.rsvps.some((r) => r.userId === p.userId))
 	);
 
+	// A name claimed by someone with their own account is shown as on the list.
+	const listedNames = $derived(new Map(room.guests.map((g) => [g.userId, g.name])));
+
 	const counts = $derived(
 		Object.fromEntries(
 			ANSWERS.map((a) => [a, room.rsvps.filter((r) => r.status === a).length])
@@ -113,7 +116,7 @@
 		<ul class="flex flex-col gap-1 px-2 text-secondary">
 			{#each room.rsvps as r (r.userId)}
 				<li>
-					{r.name}{tags(r.userId)}
+					{listedNames.get(r.userId) ?? r.name}{tags(r.userId)}
 					is {RSVP_LABELS[r.status]}
 					{#if r.outdated}<span class="text-body-sm italic">(before the plan changed)</span>{/if}
 				</li>

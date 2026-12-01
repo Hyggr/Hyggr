@@ -25,6 +25,7 @@ func (s *Server) registerGuestRoutes() {
 	s.mux.HandleFunc("GET /api/invites/{token}/guests", s.inviteGuests)
 	s.mux.HandleFunc("POST /api/invites/{token}/guests", s.addSelfAsGuest)
 	s.mux.HandleFunc("POST /api/invites/{token}/guests/join", s.joinAsGuest)
+	s.mux.HandleFunc("POST /api/invites/{token}/guests/claim", s.claimGuest)
 }
 
 // Participant is a name on an event's participant list and its account.
@@ -145,16 +146,23 @@ func (s *Server) listGuests(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, participants(guests))
 }
 
+// participants is the participant list as people in the event see it: a
+// claimed name goes with the account that claimed it.
 func participants(guests []store.Guest) ListGuestsResponse {
 	res := ListGuestsResponse{Guests: make([]Participant, 0, len(guests))}
 	for _, g := range guests {
-		res.Guests = append(res.Guests, Participant{Name: g.Name, UserID: g.UserID})
+		userID := g.UserID
+		if g.ClaimedBy != "" {
+			userID = g.ClaimedBy
+		}
+		res.Guests = append(res.Guests, Participant{Name: g.Name, UserID: userID})
 	}
 	return res
 }
 
 // inviteGuests returns the names on the participant list of the event an
-// invite link leads to, so whoever has the link can pick who they are.
+// invite link leads to, so whoever has the link can pick who they are. Claimed
+// names are taken, so they're left out.
 func (s *Server) inviteGuests(w http.ResponseWriter, r *http.Request) {
 	roomID, ok := s.inviteRoom(w, r)
 	if !ok {
@@ -166,7 +174,8 @@ func (s *Server) inviteGuests(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "couldn't look up the participants")
 		return
 	}
-	writeJSON(w, http.StatusOK, participants(guests))
+	unclaimed := slices.DeleteFunc(guests, func(g store.Guest) bool { return g.ClaimedBy != "" })
+	writeJSON(w, http.StatusOK, participants(unclaimed))
 }
 
 // GuestLogin is a new login for a name on the participant list, and the room
@@ -206,6 +215,10 @@ func (s *Server) joinAsGuest(w http.ResponseWriter, r *http.Request) {
 	i := slices.IndexFunc(guests, func(g store.Guest) bool { return g.UserID == in.UserID })
 	if i < 0 {
 		writeError(w, http.StatusNotFound, "that name isn't on the participant list")
+		return
+	}
+	if guests[i].ClaimedBy != "" {
+		writeError(w, http.StatusConflict, "someone has already taken that name")
 		return
 	}
 	s.signInGuest(w, r, guests[i])
@@ -272,4 +285,55 @@ func (s *Server) signInGuest(w http.ResponseWriter, r *http.Request, guest store
 		AccessToken: login.AccessToken,
 		DeviceID:    login.DeviceID,
 	})
+}
+
+// claimGuest lets someone signed in with their own account claim a name on the
+// participant list of the event an invite link leads to: they join with their
+// account, and the list shows them by that name. The caller sends their Matrix
+// access token ("Authorization: Bearer ...").
+func (s *Server) claimGuest(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		UserID string `json:"userId"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	userID, roomID, ok := s.linkCaller(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	isGuest, err := s.store.IsGuest(ctx, userID)
+	if err != nil {
+		slog.Error("checking whether someone claiming a name is a guest", "room_id", roomID, "err", err)
+		writeError(w, http.StatusInternalServerError, "couldn't check your account")
+		return
+	}
+	if isGuest {
+		writeError(w, http.StatusForbidden, "only accounts with a password can claim a name")
+		return
+	}
+	guests, err := s.store.RoomGuests(ctx, roomID)
+	if err != nil {
+		slog.Error("listing an invited event's guests", "room_id", roomID, "err", err)
+		writeError(w, http.StatusInternalServerError, "couldn't look up the participants")
+		return
+	}
+	if !slices.ContainsFunc(guests, func(g store.Guest) bool { return g.UserID == in.UserID }) {
+		writeError(w, http.StatusNotFound, "that name isn't on the participant list")
+		return
+	}
+	err = s.store.ClaimGuest(ctx, roomID, in.UserID, userID)
+	switch {
+	case errors.Is(err, store.ErrExists):
+		writeError(w, http.StatusConflict, "that name is taken, or you already have a name in this event")
+		return
+	case err != nil:
+		slog.Error("claiming a guest", "room_id", roomID, "guest", in.UserID, "err", err)
+		writeError(w, http.StatusInternalServerError, "couldn't save your name")
+		return
+	}
+	if s.inviteCaller(w, r, roomID, userID) {
+		writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
+	}
 }

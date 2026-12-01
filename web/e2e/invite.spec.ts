@@ -52,22 +52,26 @@ test('someone not on the participant list can join with their own name', async (
 	await expect(page.getByText('Nora Newcomer', { exact: false })).toBeVisible();
 });
 
-test('someone signed in joins with their own account in one press', async ({ page, newPage }) => {
+test('someone signed in claims their name on the list with their own account', async ({
+	page,
+	newPage
+}) => {
 	await register(page, 'Olivia Organiser');
 	const title = unique('Quiz night ');
 	await createEvent(page, { title });
-	const link = await inviteParticipant(page, title, 'Gus Guest');
+	const link = await inviteParticipant(page, title, 'Alfred P.');
 
 	const friend = await newPage();
-	await register(friend, 'Sam Signed-in');
+	await register(friend, 'Alfred');
 	await friend.goto(link);
 	await friend.getByRole('button', { name: 'Join Event' }).click();
+	await friend.getByRole('button', { name: 'Alfred P.' }).click();
 
 	await expect(friend).toHaveURL(/\/event\//);
-	// On the guest list before answering, for the organiser too.
 	await openDetails(friend, title);
-	await expect(friend.getByText('Sam Signed-in (You)')).toBeVisible();
-	await expect(page.getByText('Sam Signed-in', { exact: false })).toBeVisible();
+	await expect(friend.getByText('Alfred P. (You)')).toBeVisible();
+	// The organiser sees one person for the name, not a second account.
+	await expect(page.getByRole('heading', { name: 'Guest list (2)' })).toBeVisible();
 
 	// Opening the link again goes straight to the event.
 	await friend.goto(link);

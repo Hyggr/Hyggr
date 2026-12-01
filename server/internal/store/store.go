@@ -190,6 +190,9 @@ type Guest struct {
 	RoomID string
 	Name   string
 	UserID string
+	// ClaimedBy is the account that claimed the name to join with instead, or
+	// "" if nobody has.
+	ClaimedBy string
 }
 
 // SaveGuest stores a name on a room's participant list. A name already on it,
@@ -219,7 +222,7 @@ func (s *Store) SaveGuest(ctx context.Context, g Guest) error {
 func (s *Store) RoomGuests(ctx context.Context, roomID string) ([]Guest, error) {
 	rows, err := s.db.QueryContext(
 		ctx,
-		`SELECT name, matrix_user_id FROM guests
+		`SELECT name, matrix_user_id, coalesce(claimed_by, '') FROM guests
 		 WHERE room_id = $1
 		 ORDER BY created_at, name`,
 		roomID,
@@ -232,7 +235,7 @@ func (s *Store) RoomGuests(ctx context.Context, roomID string) ([]Guest, error) 
 	guests := []Guest{}
 	for rows.Next() {
 		g := Guest{RoomID: roomID}
-		if err := rows.Scan(&g.Name, &g.UserID); err != nil {
+		if err := rows.Scan(&g.Name, &g.UserID, &g.ClaimedBy); err != nil {
 			return nil, fmt.Errorf("room guests: %w", err)
 		}
 		guests = append(guests, g)
@@ -242,6 +245,34 @@ func (s *Store) RoomGuests(ctx context.Context, roomID string) ([]Guest, error) 
 	}
 
 	return guests, nil
+}
+
+// ClaimGuest records that claimer joins a room as the name on its participant
+// list whose account is guestUserID. A name claimed by someone else, or a
+// claimer who already has another name in the room, gives ErrExists.
+func (s *Store) ClaimGuest(ctx context.Context, roomID, guestUserID, claimer string) error {
+	res, err := s.db.ExecContext(
+		ctx,
+		`UPDATE guests SET claimed_by = $3
+		 WHERE room_id = $1 AND matrix_user_id = $2 AND (claimed_by IS NULL OR claimed_by = $3)`,
+		roomID,
+		guestUserID,
+		claimer,
+	)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" { // unique_violation
+		return ErrExists
+	}
+	if err != nil {
+		return fmt.Errorf("claim guest: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return fmt.Errorf("claim guest: %w", err)
+	} else if n == 0 {
+		return ErrExists
+	}
+
+	return nil
 }
 
 // IsGuest reports whether userID is the account of a name on some event's

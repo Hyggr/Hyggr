@@ -82,6 +82,23 @@ func (m *memStore) RoomGuests(_ context.Context, roomID string) ([]store.Guest, 
 	return guests, nil
 }
 
+func (m *memStore) ClaimGuest(_ context.Context, roomID, guestUserID, claimer string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, g := range m.guests {
+		if g.RoomID == roomID && g.UserID != guestUserID && g.ClaimedBy == claimer {
+			return store.ErrExists
+		}
+	}
+	for i, g := range m.guests {
+		if g.RoomID == roomID && g.UserID == guestUserID && (g.ClaimedBy == "" || g.ClaimedBy == claimer) {
+			m.guests[i].ClaimedBy = claimer
+			return nil
+		}
+	}
+	return store.ErrExists
+}
+
 func (m *memStore) IsGuest(_ context.Context, userID string) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

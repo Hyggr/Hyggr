@@ -4,7 +4,8 @@
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
 	import { eventPath, formatDate } from '../lib/format.ts';
-	import { isInEvent, joinAsYourself, loadInvite } from '../lib/invite.svelte.ts';
+	import { isInEvent, joinAsYourself, loadGuests, loadInvite } from '../lib/invite.svelte.ts';
+	import { session } from '../lib/session.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import type { EventDetails } from '../lib/matrix.svelte';
 	import clock from '../../static/clock-1.svg';
@@ -46,14 +47,18 @@
 
 	let joining = $state(false);
 	let error = $state('');
-	// Someone signed in joins with their own account. Everyone else picks who
-	// they are from the participant list, or adds their name to it.
+	// Everyone picks who they are from the participant list, or adds their name
+	// to it. Someone signed in with their own account joins straight away when
+	// there are no names to pick.
 	async function join() {
 		if (joining) return;
 		joining = true;
 		error = '';
 		try {
-			const joined = await joinAsYourself(token);
+			const joined =
+				session.matrix?.hasPassword && !(await loadGuests(token)).length
+					? await joinAsYourself(token)
+					: null;
 			if (joined) navigate(eventPath(joined));
 			else navigate(`/join?token=${encodeURIComponent(token)}`);
 		} catch (e) {

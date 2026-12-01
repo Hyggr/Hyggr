@@ -318,3 +318,65 @@ func TestAddSelfAsGuestRefuses(t *testing.T) {
 		t.Errorf("accounts were made: %d users, want %d", len(syn.Users), users)
 	}
 }
+
+func TestClaimGuest(t *testing.T) {
+	s, syn := newTestServer(t)
+	movie := newEvent(t, s, "Movie night", "alex")
+	syn.Join(movie.UserID, movie.RoomID)
+	alfredP := addGuest(t, s, movie, "Alfred P.")
+	bo := addGuest(t, s, movie, "Bo")
+	claim := func(token, userID string) *httptest.ResponseRecorder {
+		return postAs(s, token, inviteGuestsPath(t, movie)+"/claim", fmt.Sprintf(`{"userId": %q}`, userID))
+	}
+
+	// Alfred, signed in with his own account, claims "Alfred P." and is invited.
+	alfred := signUp(t, s, "alfred")
+	if rec := claim(alfred.AccessToken, alfredP.UserID); rec.Code != http.StatusOK {
+		t.Fatalf("claim: status = %d, body %s", rec.Code, rec.Body)
+	}
+	if m, _ := syn.State(movie.RoomID, "m.room.member", alfred.UserID).(map[string]any); m["membership"] != "invite" {
+		t.Errorf("Alfred's membership = %v, want invite", m)
+	}
+
+	// The link no longer offers the name, and it can't be picked.
+	rec := get(s, inviteGuestsPath(t, movie))
+	var list api.ListGuestsResponse
+	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Guests) != 1 || list.Guests[0] != bo {
+		t.Errorf("names behind the link = %+v, want only Bo", list.Guests)
+	}
+	if rec := post(s, inviteGuestsPath(t, movie)+"/join", fmt.Sprintf(`{"userId": %q}`, alfredP.UserID)); rec.Code != http.StatusConflict {
+		t.Errorf("picking a claimed name: status = %d, want 409", rec.Code)
+	}
+
+	// People in the event see the name with Alfred's own account.
+	rec = getGuests(s, movie.AccessToken, movie.RoomID)
+	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Guests) != 2 || list.Guests[0] != (api.Participant{Name: "Alfred P.", UserID: alfred.UserID}) {
+		t.Errorf("participant list = %+v", list.Guests)
+	}
+
+	// Taken by someone else, a second name for Alfred, a guest account and an
+	// unknown name are refused.
+	sam := signUp(t, s, "sam")
+	if rec := claim(sam.AccessToken, alfredP.UserID); rec.Code != http.StatusConflict {
+		t.Errorf("taken: status = %d, want 409", rec.Code)
+	}
+	if rec := claim(alfred.AccessToken, bo.UserID); rec.Code != http.StatusConflict {
+		t.Errorf("second name: status = %d, want 409", rec.Code)
+	}
+	boLogin := pickName(t, s, movie, bo.UserID, "")
+	if rec := claim(boLogin.AccessToken, bo.UserID); rec.Code != http.StatusForbidden {
+		t.Errorf("guest account: status = %d, want 403", rec.Code)
+	}
+	if rec := claim(sam.AccessToken, "@nobody:test.local"); rec.Code != http.StatusNotFound {
+		t.Errorf("not on the list: status = %d, want 404", rec.Code)
+	}
+	if rec := claim("", bo.UserID); rec.Code != http.StatusUnauthorized {
+		t.Errorf("signed out: status = %d, want 401", rec.Code)
+	}
+}
