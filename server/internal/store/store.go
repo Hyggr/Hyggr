@@ -193,8 +193,9 @@ type Guest struct {
 }
 
 // SaveGuest stores a name on a room's participant list. A name already on it,
-// or an account already saved, gives ErrExists. The caller must check that the
-// caller is an organiser of the room first.
+// or an account already saved, gives ErrExists. The caller must check first
+// that the caller may add to the list: an organiser of the room, or someone
+// with its invite link.
 func (s *Store) SaveGuest(ctx context.Context, g Guest) error {
 	_, err := s.db.ExecContext(
 		ctx,

@@ -96,10 +96,11 @@ func (s *Server) newGuest(w http.ResponseWriter, r *http.Request, roomID, name s
 	switch {
 	case errors.Is(err, store.ErrExists):
 		// Added at the same moment by someone else.
+		slog.Warn("a guest's name was taken while making its account, which is left unused", "room_id", roomID, "user_id", userID)
 		writeError(w, http.StatusConflict, name+" is already on the participant list")
 		return store.Guest{}, false
 	case err != nil:
-		slog.Error("saving a guest", "room_id", roomID, "err", err)
+		slog.Error("saving a guest", "room_id", roomID, "user_id", userID, "err", err)
 		writeError(w, http.StatusInternalServerError, "couldn't save the participant")
 		return store.Guest{}, false
 	}
@@ -222,6 +223,17 @@ func (s *Server) addSelfAsGuest(w http.ResponseWriter, r *http.Request) {
 	}
 	roomID, ok := s.inviteRoom(w, r)
 	if !ok {
+		return
+	}
+	// A deleted event's link can outlive it, so check the event is still there
+	// before making an account for it.
+	if _, err := s.bot.EventDetails(r.Context(), roomID); err != nil {
+		if matrix.HasCode(err, "M_FORBIDDEN") || matrix.HasCode(err, "M_NOT_FOUND") {
+			writeError(w, http.StatusNotFound, "this event doesn't exist")
+		} else {
+			slog.Error("reading an invited event's details", "room_id", roomID, "err", err)
+			writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		}
 		return
 	}
 	guest, ok := s.newGuest(w, r, roomID, name)

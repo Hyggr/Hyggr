@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -278,9 +279,13 @@ func TestAddSelfAsGuest(t *testing.T) {
 }
 
 func TestAddSelfAsGuestRefuses(t *testing.T) {
-	s, syn := newTestServer(t)
+	s, syn, db := newTestServerWithStore(t)
 	movie := newEvent(t, s, "Movie night", "alex")
 	addGuest(t, s, movie, "Anna")
+	// A link that outlived its event, e.g. if revoking it failed when the event was deleted.
+	if err := db.CreateInvite(context.Background(), "!deleted:test.local", "stale"); err != nil {
+		t.Fatal(err)
+	}
 	users := len(syn.Users)
 
 	for name, tc := range map[string]struct {
@@ -291,6 +296,7 @@ func TestAddSelfAsGuestRefuses(t *testing.T) {
 		"empty name":       {selfPath(t, movie), `{"name": " "}`, http.StatusBadRequest},
 		"long name":        {selfPath(t, movie), `{"name": "` + strings.Repeat("x", 81) + `"}`, http.StatusBadRequest},
 		"unknown link":     {"/api/invites/nope/guests", `{"name": "Carl"}`, http.StatusNotFound},
+		"deleted event":    {"/api/invites/stale/guests", `{"name": "Carl"}`, http.StatusNotFound},
 	} {
 		if rec := post(s, tc.path, tc.body); rec.Code != tc.want {
 			t.Errorf("%s: status = %d, want %d", name, rec.Code, tc.want)

@@ -44,7 +44,8 @@
 	let joining = $state(false);
 	let error = $state('');
 	// The organiser, and anyone already in the event, go straight in with their
-	// own account. Everyone else picks who they are from the participant list.
+	// own account. Everyone else picks who they are from the participant list,
+	// or adds their name to it.
 	async function join() {
 		if (joining) return;
 		joining = true;

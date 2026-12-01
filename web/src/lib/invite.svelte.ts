@@ -35,7 +35,7 @@ export async function loadInvite(token: string): Promise<EventInvitation> {
  * Joins the event with the account already signed in on this device, if it may:
  * the organiser (invited when they created it) and anyone already in it. Returns
  * false when nobody is signed in or the account isn't let in, so the visitor
- * should pick their name from the participant list instead.
+ * should pick their name from the participant list, or add it, instead.
  */
 export async function joinAsYourself(roomId: string): Promise<boolean> {
 	if (!session.matrix) return false;

@@ -132,8 +132,8 @@ export interface EventRoom {
 	 */
 	inviteLink: string | null;
 	/**
-	 * The names the organisers put on the participant list, oldest first, from
-	 * the Hyggr server. Empty until you've joined and it has loaded.
+	 * The names on the participant list, oldest first, from the Hyggr server.
+	 * Empty until you've joined and it has loaded.
 	 */
 	guests: Participant[];
 	/** The organiser who created the event: always a participant, though never on the list. */

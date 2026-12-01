@@ -72,7 +72,7 @@ export interface Participant {
 	userId: string;
 }
 
-/** The login for a name picked from the participant list, and the event's room. */
+/** The login for a name on the participant list, and the event's room. */
 export interface GuestLogin {
 	roomId: string;
 	userId: string;

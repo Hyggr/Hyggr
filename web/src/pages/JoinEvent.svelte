@@ -71,6 +71,9 @@
 			navigate(eventPath(await signIn()), { replace: true });
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
+			// The name can be on the list anyway, e.g. if signing in failed after the
+			// server added it, or someone else added it: show it, so it can be picked.
+			guests = await loadGuests(token).catch(() => guests);
 		} finally {
 			joining = null;
 		}
@@ -137,7 +140,8 @@
 					disabled={!!joining}
 				/>
 			</form>
-			{#if signedInElsewhere}
+			<!-- Hidden while joining: signing in partway through would show it for the new name. -->
+			{#if signedInElsewhere && !joining}
 				<p class="text-center text-body-sm text-secondary">
 					You're signed in on this device. Joining signs you in as that name instead.
 				</p>
