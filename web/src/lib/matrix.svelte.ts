@@ -8,6 +8,7 @@
 
 import {
 	ClientEvent,
+	EventType,
 	createClient,
 	Filter,
 	MatrixError,
@@ -237,6 +238,21 @@ export async function joinedRooms(): Promise<string[]> {
 	if (!session.matrix) return [];
 	const c = createClient({ baseUrl: homeserverUrl, accessToken: session.matrix.accessToken });
 	return (await c.getJoinedRooms()).joined_rooms;
+}
+
+/**
+ * Sets the name you go by in one room, leaving your profile name as it is.
+ * Changing your profile name later replaces it.
+ */
+export async function setRoomName(roomId: string, name: string): Promise<void> {
+	const c = getClient();
+	const me = c.getSafeUserId();
+	await c.sendStateEvent(
+		roomId,
+		EventType.RoomMember,
+		{ membership: 'join', displayname: name, avatar_url: matrix.avatarUrl || undefined },
+		me
+	);
 }
 
 /** Joins an event room you are invited to. */

@@ -112,6 +112,26 @@ func (b *Bot) MemberName(ctx context.Context, roomID, userID string) (string, er
 	return m.DisplayName, err
 }
 
+// MemberNames is the names the people who have joined a room go by in it.
+func (b *Bot) MemberNames(ctx context.Context, roomID string) ([]string, error) {
+	var res struct {
+		Joined map[string]struct {
+			DisplayName string `json:"display_name"`
+		} `json:"joined"`
+	}
+	path := "/_matrix/client/v3/rooms/" + url.PathEscape(roomID) + "/joined_members"
+	if err := b.do(ctx, "GET", path, b.AccessToken, nil, &res); err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(res.Joined))
+	for _, m := range res.Joined {
+		if m.DisplayName != "" {
+			names = append(names, m.DisplayName)
+		}
+	}
+	return names, nil
+}
+
 // Invite invites userID to a room, unless they're already invited or in it.
 func (b *Bot) Invite(ctx context.Context, roomID, userID string) error {
 	var m struct {

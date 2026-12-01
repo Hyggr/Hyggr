@@ -96,6 +96,7 @@ func New(t *testing.T, secret string) *Synapse {
 	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/state/{type}/{key...}", s.auth(s.roomState))
 	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/state/{type}", s.auth(s.roomState))
 	mux.HandleFunc("POST /_matrix/client/v3/rooms/{roomID}/invite", s.auth(s.invite))
+	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/joined_members", s.auth(s.joinedMembers))
 	mux.HandleFunc("GET /_matrix/client/v1/media/thumbnail/{server}/{mediaID}", s.auth(s.thumbnail))
 	mux.HandleFunc("DELETE /_synapse/admin/v1/rooms/{roomID}", s.auth(s.deleteRoom))
 	srv := httptest.NewServer(mux)
@@ -333,6 +334,32 @@ func (s *Synapse) Join(userID, roomID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Joined[userID] = append(s.Joined[userID], roomID)
+}
+
+// joinedMembers lists a room's joined members, with the display name from
+// their m.room.member state, if set, to members of the room.
+func (s *Synapse) joinedMembers(w http.ResponseWriter, r *http.Request, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	roomID := r.PathValue("roomID")
+	if !slices.Contains(s.Joined[userID], roomID) {
+		fail(w, 403, "M_FORBIDDEN", "You aren't a member of the room")
+		return
+	}
+	joined := map[string]any{}
+	for member, rooms := range s.Joined {
+		if !slices.Contains(rooms, roomID) {
+			continue
+		}
+		var name any
+		if m, ok := s.state[roomID]["m.room.member\x00"+member].(map[string]string); ok {
+			name = m["displayname"]
+		} else if m, ok := s.state[roomID]["m.room.member\x00"+member].(map[string]any); ok {
+			name = m["displayname"]
+		}
+		joined[member] = map[string]any{"display_name": name}
+	}
+	write(w, 200, map[string]any{"joined": joined})
 }
 
 func (s *Synapse) joinedRooms(w http.ResponseWriter, r *http.Request, userID string) {

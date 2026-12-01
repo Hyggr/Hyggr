@@ -24,7 +24,7 @@ type Store interface {
 	SaveGuest(ctx context.Context, g store.Guest) error
 	RoomGuests(ctx context.Context, roomID string) ([]store.Guest, error)
 	IsGuest(ctx context.Context, userID string) (bool, error)
-	ClaimGuest(ctx context.Context, roomID, guestUserID, claimer string) error
+	DeleteGuest(ctx context.Context, roomID, userID string) error
 }
 
 type Server struct {

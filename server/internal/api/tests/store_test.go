@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"slices"
 	"sync"
 
 	"github.com/Hyggr/Hyggr/server/internal/store"
@@ -82,21 +83,16 @@ func (m *memStore) RoomGuests(_ context.Context, roomID string) ([]store.Guest, 
 	return guests, nil
 }
 
-func (m *memStore) ClaimGuest(_ context.Context, roomID, guestUserID, claimer string) error {
+func (m *memStore) DeleteGuest(_ context.Context, roomID, userID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for _, g := range m.guests {
-		if g.RoomID == roomID && g.UserID != guestUserID && g.ClaimedBy == claimer {
-			return store.ErrExists
-		}
-	}
 	for i, g := range m.guests {
-		if g.RoomID == roomID && g.UserID == guestUserID && (g.ClaimedBy == "" || g.ClaimedBy == claimer) {
-			m.guests[i].ClaimedBy = claimer
+		if g.RoomID == roomID && g.UserID == userID {
+			m.guests = slices.Delete(m.guests, i, i+1)
 			return nil
 		}
 	}
-	return store.ErrExists
+	return store.ErrNotFound
 }
 
 func (m *memStore) IsGuest(_ context.Context, userID string) (bool, error) {

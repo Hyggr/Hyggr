@@ -3,7 +3,7 @@
 // before you've joined or signed in: call it again to get fresh details.
 
 import { api, ApiError, type GuestLogin, type Participant } from './api.ts';
-import { joinedRooms, joinEvent, start, type EventDetails } from './matrix.svelte.ts';
+import { joinedRooms, joinEvent, setRoomName, start, type EventDetails } from './matrix.svelte.ts';
 import { session } from './session.svelte.ts';
 
 export interface EventInvitation {
@@ -50,12 +50,16 @@ export async function joinAsYourself(token: string): Promise<string | null> {
 
 /**
  * Claims the name picked from the participant list for the account signed in
- * on this device, and joins the event with that account. Returns the room ID.
+ * on this device: joins the event with that account, which goes by the name in
+ * it. Returns the room ID.
  */
 export async function claimName(token: string, userId: string): Promise<string> {
 	if (!session.matrix) throw new Error('Sign in to join with your account');
-	const { roomId } = await api.claimGuest(token, userId, session.matrix.accessToken);
+	const { roomId, name } = await api.claimGuest(token, userId, session.matrix.accessToken);
 	await joinEvent(roomId);
+	// The name is off the list now, so a failure here can't be retried: they're
+	// in the event under their own name, which they can change there.
+	await setRoomName(roomId, name).catch((e) => console.warn("Couldn't set your name", e));
 	return roomId;
 }
 

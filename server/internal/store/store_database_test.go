@@ -212,44 +212,32 @@ func TestConcurrentStartup(t *testing.T) {
 	wg.Wait()
 }
 
-func TestClaimGuest(t *testing.T) {
+func TestDeleteGuest(t *testing.T) {
 	ctx, dsn := testDatabase(t)
 	s := openTestStore(t, ctx, dsn)
-	const room = "!one:example.org"
 	for _, g := range []Guest{
-		{RoomID: room, Name: "Alfred P.", UserID: "@alfred-p:example.org"},
-		{RoomID: room, Name: "Bo", UserID: "@bo:example.org"},
-		{RoomID: "!two:example.org", Name: "Cleo", UserID: "@cleo:example.org"},
+		{RoomID: "!one:example.org", Name: "Alfred P.", UserID: "@alfred-p:example.org"},
+		{RoomID: "!one:example.org", Name: "Bo", UserID: "@bo:example.org"},
 	} {
 		if err := s.SaveGuest(ctx, g); err != nil {
 			t.Fatal(err)
 		}
 	}
-
-	// Claiming again, by the same account, is fine.
-	for range 2 {
-		if err := s.ClaimGuest(ctx, room, "@alfred-p:example.org", "@alfred:example.org"); err != nil {
-			t.Fatal(err)
+	if err := s.DeleteGuest(ctx, "!one:example.org", "@alfred-p:example.org"); err != nil {
+		t.Fatal(err)
+	}
+	guests, err := s.RoomGuests(ctx, "!one:example.org")
+	if err != nil || len(guests) != 1 || guests[0].Name != "Bo" {
+		t.Fatalf("RoomGuests = %+v, %v; want only Bo", guests, err)
+	}
+	// Gone already, or in another room.
+	for _, room := range []string{"!one:example.org", "!two:example.org"} {
+		if err := s.DeleteGuest(ctx, room, "@alfred-p:example.org"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("DeleteGuest(%s) = %v; want ErrNotFound", room, err)
 		}
 	}
-	guests, err := s.RoomGuests(ctx, room)
-	if err != nil || len(guests) != 2 || guests[0].ClaimedBy != "@alfred:example.org" || guests[1].ClaimedBy != "" {
-		t.Fatalf("RoomGuests = %+v, %v", guests, err)
-	}
-
-	// A name claimed by someone else, a second name for the same account, and
-	// a name in another room are all refused.
-	for _, c := range []struct{ room, guest, claimer string }{
-		{room, "@alfred-p:example.org", "@sam:example.org"},
-		{room, "@bo:example.org", "@alfred:example.org"},
-		{room, "@cleo:example.org", "@sam:example.org"},
-	} {
-		if err := s.ClaimGuest(ctx, c.room, c.guest, c.claimer); !errors.Is(err, ErrExists) {
-			t.Errorf("ClaimGuest(%s by %s) = %v; want ErrExists", c.guest, c.claimer, err)
-		}
-	}
-	// The same account can claim a name in another event.
-	if err := s.ClaimGuest(ctx, "!two:example.org", "@cleo:example.org", "@alfred:example.org"); err != nil {
-		t.Errorf("claim in another room: %v", err)
+	// The name can be put on the list again.
+	if err := s.SaveGuest(ctx, Guest{RoomID: "!one:example.org", Name: "Alfred P.", UserID: "@alfred-p2:example.org"}); err != nil {
+		t.Errorf("adding the name again: %v", err)
 	}
 }

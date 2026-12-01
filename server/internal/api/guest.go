@@ -85,6 +85,17 @@ func (s *Server) newGuest(w http.ResponseWriter, r *http.Request, roomID, name s
 		writeError(w, http.StatusConflict, name+" is already on the participant list")
 		return store.Guest{}, false
 	}
+	// Someone who claimed a name is off the list, but goes by it in the room.
+	members, err := s.bot.MemberNames(ctx, roomID)
+	if err != nil {
+		slog.Error("listing an event's members", "room_id", roomID, "err", err)
+		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		return store.Guest{}, false
+	}
+	if slices.ContainsFunc(members, func(m string) bool { return strings.EqualFold(m, name) }) {
+		writeError(w, http.StatusConflict, name+" is already in the event")
+		return store.Guest{}, false
+	}
 
 	userID, err := s.bot.RegisterGuest(ctx, name)
 	if err != nil {
@@ -146,23 +157,16 @@ func (s *Server) listGuests(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, participants(guests))
 }
 
-// participants is the participant list as people in the event see it: a
-// claimed name goes with the account that claimed it.
 func participants(guests []store.Guest) ListGuestsResponse {
 	res := ListGuestsResponse{Guests: make([]Participant, 0, len(guests))}
 	for _, g := range guests {
-		userID := g.UserID
-		if g.ClaimedBy != "" {
-			userID = g.ClaimedBy
-		}
-		res.Guests = append(res.Guests, Participant{Name: g.Name, UserID: userID})
+		res.Guests = append(res.Guests, Participant{Name: g.Name, UserID: g.UserID})
 	}
 	return res
 }
 
 // inviteGuests returns the names on the participant list of the event an
-// invite link leads to, so whoever has the link can pick who they are. Claimed
-// names are taken, so they're left out.
+// invite link leads to, so whoever has the link can pick who they are.
 func (s *Server) inviteGuests(w http.ResponseWriter, r *http.Request) {
 	roomID, ok := s.inviteRoom(w, r)
 	if !ok {
@@ -174,8 +178,7 @@ func (s *Server) inviteGuests(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "couldn't look up the participants")
 		return
 	}
-	unclaimed := slices.DeleteFunc(guests, func(g store.Guest) bool { return g.ClaimedBy != "" })
-	writeJSON(w, http.StatusOK, participants(unclaimed))
+	writeJSON(w, http.StatusOK, participants(guests))
 }
 
 // GuestLogin is a new login for a name on the participant list, and the room
@@ -215,10 +218,6 @@ func (s *Server) joinAsGuest(w http.ResponseWriter, r *http.Request) {
 	i := slices.IndexFunc(guests, func(g store.Guest) bool { return g.UserID == in.UserID })
 	if i < 0 {
 		writeError(w, http.StatusNotFound, "that name isn't on the participant list")
-		return
-	}
-	if guests[i].ClaimedBy != "" {
-		writeError(w, http.StatusConflict, "someone has already taken that name")
 		return
 	}
 	s.signInGuest(w, r, guests[i])
@@ -288,9 +287,10 @@ func (s *Server) signInGuest(w http.ResponseWriter, r *http.Request, guest store
 }
 
 // claimGuest lets someone signed in with their own account claim a name on the
-// participant list of the event an invite link leads to: they join with their
-// account, and the list shows them by that name. The caller sends their Matrix
-// access token ("Authorization: Bearer ...").
+// participant list of the event an invite link leads to: the name comes off
+// the list, and they join with their account, which then goes by that name in
+// the event (their client sets it). The response has the room and the name. The
+// caller sends their Matrix access token ("Authorization: Bearer ...").
 func (s *Server) claimGuest(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		UserID string `json:"userId"`
@@ -319,21 +319,29 @@ func (s *Server) claimGuest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "couldn't look up the participants")
 		return
 	}
-	if !slices.ContainsFunc(guests, func(g store.Guest) bool { return g.UserID == in.UserID }) {
+	i := slices.IndexFunc(guests, func(g store.Guest) bool { return g.UserID == in.UserID })
+	if i < 0 {
 		writeError(w, http.StatusNotFound, "that name isn't on the participant list")
 		return
 	}
-	err = s.store.ClaimGuest(ctx, roomID, in.UserID, userID)
+	guest := guests[i]
+	// Taking the name off first means only one person can claim it.
+	err = s.store.DeleteGuest(ctx, roomID, guest.UserID)
 	switch {
-	case errors.Is(err, store.ErrExists):
-		writeError(w, http.StatusConflict, "that name is taken, or you already have a name in this event")
+	case errors.Is(err, store.ErrNotFound):
+		writeError(w, http.StatusConflict, "someone has already taken that name")
 		return
 	case err != nil:
-		slog.Error("claiming a guest", "room_id", roomID, "guest", in.UserID, "err", err)
+		slog.Error("taking a claimed name off the list", "room_id", roomID, "guest", guest.UserID, "err", err)
 		writeError(w, http.StatusInternalServerError, "couldn't save your name")
 		return
 	}
-	if s.inviteCaller(w, r, roomID, userID) {
-		writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
+	if !s.inviteCaller(w, r, roomID, userID) {
+		// They can't join, so the name goes back on the list.
+		if err := s.store.SaveGuest(ctx, guest); err != nil {
+			slog.Error("putting a name back on the list", "room_id", roomID, "guest", guest.UserID, "err", err)
+		}
+		return
 	}
+	writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID, "name": guest.Name})
 }

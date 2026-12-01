@@ -142,7 +142,7 @@ export const api = {
 	 * to, which is then invited to the event, so it joins with its own account.
 	 */
 	claimGuest: (token: string, userId: string, accessToken: string) =>
-		post<{ roomId: string }>(
+		post<{ roomId: string; name: string }>(
 			`/invites/${encodeURIComponent(token)}/guests/claim`,
 			{ userId },
 			accessToken
