@@ -1,11 +1,18 @@
 <script lang="ts">
 	import Button from '../components/button.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
+	import InputField from '../components/inputField.svelte';
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
 	import type { Participant } from '../lib/api.ts';
 	import { eventPath } from '../lib/format.ts';
-	import { joinAsGuest, joinAsYourself, loadGuests, loadInvite } from '../lib/invite.svelte.ts';
+	import {
+		joinAsGuest,
+		joinAsNewGuest,
+		joinAsYourself,
+		loadGuests,
+		loadInvite
+	} from '../lib/invite.svelte.ts';
 	import { goBack, navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
 
@@ -16,12 +23,15 @@
 	let guests: Participant[] = $state([]);
 	let loading = $state(true);
 	let failed = $state(false);
-	/** The name being joined as, while it signs in. */
+	/** The user ID picked from the list, or NEW for a typed name, while it signs in. */
 	let joining: string | null = $state(null);
+	const NEW = 'new';
+	/** The name typed by someone who isn't on the list. */
+	let newName = $state('');
 	let error = $state('');
 
-	// Signed in on this device as someone who isn't on the list: picking a name
-	// signs them out.
+	// Signed in on this device as someone who isn't on the list: joining as a
+	// name signs them out.
 	const signedInElsewhere = $derived(
 		!!session.matrix && !guests.some((g) => g.userId === session.matrix?.userId)
 	);
@@ -53,18 +63,31 @@
 		return () => (cancelled = true);
 	});
 
-	async function pick(guest: Participant) {
+	async function join(id: string, signIn: () => Promise<string>) {
 		if (joining) return;
-		joining = guest.userId;
+		joining = id;
 		error = '';
 		try {
-			const roomId = await joinAsGuest(token, guest.userId);
-			navigate(eventPath(roomId), { replace: true });
+			navigate(eventPath(await signIn()), { replace: true });
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
 			joining = null;
 		}
+	}
+
+	function pick(guest: Participant) {
+		join(guest.userId, () => joinAsGuest(token, guest.userId));
+	}
+
+	function addName(e: SubmitEvent) {
+		e.preventDefault();
+		const name = newName.trim();
+		if (!name) {
+			error = 'Enter your name';
+			return;
+		}
+		join(NEW, () => joinAsNewGuest(token, name));
 	}
 </script>
 
@@ -76,7 +99,11 @@
 			<p class="rounded-md bg-surface p-4">This invite link doesn't work any more.</p>
 		{:else}
 			<Title title="Who are you?" size="ExtraLarge" />
-			<TextField text={`Pick your name to join ${title}`} />
+			<TextField
+				text={guests.length
+					? `Pick your name to join ${title}`
+					: `Enter your name to join ${title}`}
+			/>
 			{#if guests.length}
 				<ul class="flex w-full flex-col gap-2">
 					{#each guests as g (g.userId)}
@@ -93,14 +120,26 @@
 						</li>
 					{/each}
 				</ul>
-				{#if signedInElsewhere}
-					<p class="text-center text-body-sm text-secondary">
-						You're signed in on this device. Picking a name signs you in as that person instead.
-					</p>
-				{/if}
-			{:else}
-				<p class="rounded-md bg-surface p-4 text-secondary">
-					The organiser hasn't put any names on the list yet. Ask them to add yours.
+			{/if}
+			<form onsubmit={addName} class="flex w-full flex-col gap-2" novalidate>
+				<InputField
+					label={guests.length ? 'Not on the list? Enter your name' : 'Your name'}
+					bind:value={newName}
+					oninput={() => (error = '')}
+					disabled={!!joining}
+					maxlength={80}
+					autocomplete="nickname"
+				/>
+				<Button
+					type="submit"
+					class="w-full"
+					name={joining === NEW ? 'Joining…' : 'Join'}
+					disabled={!!joining}
+				/>
+			</form>
+			{#if signedInElsewhere}
+				<p class="text-center text-body-sm text-secondary">
+					You're signed in on this device. Joining signs you in as that name instead.
 				</p>
 			{/if}
 			<ErrorMessage message={error} />

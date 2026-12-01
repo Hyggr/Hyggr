@@ -2,7 +2,7 @@
 // Hyggr server. Unlike openEventRoom it doesn't follow the room, and it works
 // before you've joined or signed in: call it again to get fresh details.
 
-import { api, type Participant } from './api.ts';
+import { api, type GuestLogin, type Participant } from './api.ts';
 import { MatrixError } from 'matrix-js-sdk';
 import { getClient, joinEvent, start, type EventDetails } from './matrix.svelte.ts';
 import { session } from './session.svelte.ts';
@@ -72,7 +72,18 @@ export async function loadGuests(token: string): Promise<Participant[]> {
  * event's room ID.
  */
 export async function joinAsGuest(token: string, userId: string): Promise<string> {
-	const login = await api.joinAsGuest(token, userId);
+	return signInAndJoin(await api.joinAsGuest(token, userId));
+}
+
+/**
+ * Puts the name typed by someone who isn't on the participant list on it, then
+ * signs in and joins as that name, like joinAsGuest. Returns the room ID.
+ */
+export async function joinAsNewGuest(token: string, name: string): Promise<string> {
+	return signInAndJoin(await api.joinAsNewGuest(token, name));
+}
+
+async function signInAndJoin(login: GuestLogin): Promise<string> {
 	// The guest has no password: the link is how it signs in again.
 	await start({
 		userId: login.userId,

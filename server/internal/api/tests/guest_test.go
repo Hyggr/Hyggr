@@ -234,3 +234,69 @@ func TestJoinAsGuestRefuses(t *testing.T) {
 		t.Errorf("list for unknown link: status = %d, want 404", rec.Code)
 	}
 }
+
+// selfPath is where an invitee who isn't on the list adds their own name.
+func selfPath(t *testing.T, e event) string {
+	t.Helper()
+	return "/api/invites/" + inviteToken(t, e) + "/guests"
+}
+
+func TestAddSelfAsGuest(t *testing.T) {
+	s, syn := newTestServer(t)
+	movie := newEvent(t, s, "Movie night", "alex")
+	addGuest(t, s, movie, "Anna")
+
+	// Someone not on the list types their own name and is signed in as it.
+	rec := post(s, selfPath(t, movie), `{"name": " Carl "}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
+	}
+	var login api.GuestLogin
+	if err := json.NewDecoder(rec.Body).Decode(&login); err != nil {
+		t.Fatal(err)
+	}
+	if login.RoomID != movie.RoomID || !strings.HasPrefix(login.UserID, "@carl-") || syn.TokenOwner(login.AccessToken) != login.UserID {
+		t.Errorf("login = %+v", login)
+	}
+	if u := syn.User(login.UserID); u == nil || u.DisplayName != "Carl" || u.Admin {
+		t.Errorf("Carl's account = %+v", u)
+	}
+	if m, _ := syn.State(movie.RoomID, "m.room.member", login.UserID).(map[string]any); m["membership"] != "invite" {
+		t.Errorf("Carl's membership = %v, want invite", m)
+	}
+
+	// Carl is on the list now, so he can pick his name on another device.
+	rec = get(s, selfPath(t, movie))
+	var list api.ListGuestsResponse
+	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Guests) != 2 || list.Guests[1] != (api.Participant{Name: "Carl", UserID: login.UserID}) {
+		t.Errorf("guests = %+v", list.Guests)
+	}
+	pickName(t, s, movie, login.UserID, "")
+}
+
+func TestAddSelfAsGuestRefuses(t *testing.T) {
+	s, syn := newTestServer(t)
+	movie := newEvent(t, s, "Movie night", "alex")
+	addGuest(t, s, movie, "Anna")
+	users := len(syn.Users)
+
+	for name, tc := range map[string]struct {
+		path, body string
+		want       int
+	}{
+		"name on the list": {selfPath(t, movie), `{"name": "anna"}`, http.StatusConflict},
+		"empty name":       {selfPath(t, movie), `{"name": " "}`, http.StatusBadRequest},
+		"long name":        {selfPath(t, movie), `{"name": "` + strings.Repeat("x", 81) + `"}`, http.StatusBadRequest},
+		"unknown link":     {"/api/invites/nope/guests", `{"name": "Carl"}`, http.StatusNotFound},
+	} {
+		if rec := post(s, tc.path, tc.body); rec.Code != tc.want {
+			t.Errorf("%s: status = %d, want %d", name, rec.Code, tc.want)
+		}
+	}
+	if len(syn.Users) != users {
+		t.Errorf("accounts were made: %d users, want %d", len(syn.Users), users)
+	}
+}
