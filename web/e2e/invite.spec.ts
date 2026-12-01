@@ -47,4 +47,7 @@ test('someone not on the participant list can join with their own name', async (
 	await expect(friend).toHaveURL(/\/event\//);
 	await openDetails(friend, title);
 	await expect(friend.getByText('Nora Newcomer (You)')).toBeVisible();
+
+	// The organiser's open page shows her without reloading.
+	await expect(page.getByText('Nora Newcomer', { exact: false })).toBeVisible();
 });

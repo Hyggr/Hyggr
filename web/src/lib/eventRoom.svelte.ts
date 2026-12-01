@@ -179,8 +179,8 @@ export function openEventRoom(
 		return { room: state, close: () => {} };
 	}
 
-	// The invite link and the participant list are asked for once, after
-	// you've joined: the server only gives them to people in the room.
+	// The invite link and the participant list are asked for after you've
+	// joined: the server only gives them to people in the room.
 	let serverRequested = false;
 	let closed = false;
 	function fetchFromServer() {
@@ -196,6 +196,26 @@ export function openEventRoom(
 				// No link for this event, or the server couldn't be reached: the
 				// page just doesn't show one.
 			});
+		fetchGuests();
+	}
+
+	// Room members the participant list was fetched after. Someone new, e.g. a
+	// guest who added their own name through the invite link, is invited to the
+	// room by the server, so the list is fetched again then.
+	const knownMembers = new Set<string>();
+	function newMembers(room: Room): boolean {
+		let found = false;
+		for (const m of room.getMembers()) {
+			if (knownMembers.has(m.userId)) continue;
+			knownMembers.add(m.userId);
+			found = true;
+		}
+		return found;
+	}
+
+	function fetchGuests() {
+		const token = client.getAccessToken();
+		if (!token) return;
 		api
 			.listGuests(roomId, token)
 			.then((res) => {
@@ -244,7 +264,10 @@ export function openEventRoom(
 		state.rsvps = rsvps(room, details);
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
-		if (!serverRequested) fetchFromServer();
+		if (!serverRequested) {
+			newMembers(room);
+			fetchFromServer();
+		} else if (newMembers(room)) fetchGuests();
 		polls.watch(room);
 		const ids = pinnedIds(room);
 		const events = room.getLiveTimeline().getEvents();
