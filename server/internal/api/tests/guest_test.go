@@ -379,4 +379,18 @@ func TestClaimGuest(t *testing.T) {
 	if rec := claim("", bo.UserID); rec.Code != http.StatusUnauthorized {
 		t.Errorf("signed out: status = %d, want 401", rec.Code)
 	}
+
+	// A name someone has signed in as is taken, and someone in the event
+	// can't claim another name.
+	if rec := claim(sam.AccessToken, bo.UserID); rec.Code != http.StatusConflict {
+		t.Errorf("name in use: status = %d, want 409", rec.Code)
+	}
+	cy := addGuest(t, s, movie, "Cy")
+	if rec := claim(alfred.AccessToken, cy.UserID); rec.Code != http.StatusConflict {
+		t.Errorf("already in the event: status = %d, want 409", rec.Code)
+	}
+	if rec := get(s, inviteGuestsPath(t, movie)); !strings.Contains(rec.Body.String(), cy.UserID) ||
+		!strings.Contains(rec.Body.String(), bo.UserID) {
+		t.Errorf("refused claims took names off the list: %s", rec.Body)
+	}
 }

@@ -351,13 +351,14 @@ func (s *Synapse) joinedMembers(w http.ResponseWriter, r *http.Request, userID s
 		if !slices.Contains(rooms, roomID) {
 			continue
 		}
-		var name any
-		if m, ok := s.state[roomID]["m.room.member\x00"+member].(map[string]string); ok {
-			name = m["displayname"]
-		} else if m, ok := s.state[roomID]["m.room.member\x00"+member].(map[string]any); ok {
-			name = m["displayname"]
+		var m struct {
+			DisplayName string `json:"displayname"`
 		}
-		joined[member] = map[string]any{"display_name": name}
+		// Tests set state as any type that encodes to the event's JSON.
+		if raw, err := json.Marshal(s.state[roomID]["m.room.member\x00"+member]); err == nil {
+			json.Unmarshal(raw, &m)
+		}
+		joined[member] = map[string]any{"display_name": m.DisplayName}
 	}
 	write(w, 200, map[string]any{"joined": joined})
 }

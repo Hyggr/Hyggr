@@ -282,7 +282,10 @@ export function openEventRoom(
 			room
 				.loadMembersIfNeeded()
 				.then(() => !closed && update())
-				.catch(() => {});
+				.catch(() => {
+					// Tried again on the next update.
+					membersRequested = false;
+				});
 		}
 		if (!serverRequested) {
 			newMembers(room);
@@ -459,18 +462,18 @@ function toIds(ids: unknown): string[] {
 	return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
 }
 
+/** The organiser, the names on the list and the room's members, maybe repeated. */
+function inEvent(room: EventRoom): Participant[] {
+	return [...(room.organizer ? [room.organizer] : []), ...room.guests, ...room.members];
+}
+
 /**
  * Everyone taking part: the organiser, the names on the list, then anyone
  * else who has joined or answered, each once.
  */
 export function participants(room: EventRoom): Participant[] {
 	const byId = new Map<string, Participant>();
-	for (const p of [
-		...(room.organizer ? [room.organizer] : []),
-		...room.guests,
-		...room.members,
-		...room.rsvps.map(({ userId, name }) => ({ userId, name }))
-	])
+	for (const p of [...inEvent(room), ...room.rsvps.map(({ userId, name }) => ({ userId, name }))])
 		if (!byId.has(p.userId)) byId.set(p.userId, p);
 	return [...byId.values()];
 }
@@ -591,7 +594,8 @@ export async function createGuest(room: EventRoom, roomId: string, name: string)
 	const trimmed = name.trim();
 	if (!trimmed) throw new Error("A participant's name can't be empty.");
 	if (trimmed.length > 80) throw new Error("That participant's name is too long.");
-	if (participants(room).some((p) => p.name.toLowerCase() === trimmed.toLowerCase())) {
+	// As the server checks: not people who answered and left.
+	if (inEvent(room).some((p) => p.name.toLowerCase() === trimmed.toLowerCase())) {
 		throw new Error(`${trimmed} is already in the event.`);
 	}
 	const token = getClient().getAccessToken();

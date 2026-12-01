@@ -38,9 +38,19 @@
 	const ownAccount = $derived(!!session.matrix?.hasPassword);
 	const myName = $derived(matrix.displayName || session.matrix?.userId || '');
 
-	// Signed in on this device, when the page opened, as a guest who isn't on the
-	// list: joining as a name signs them out.
-	let signedInElsewhere = $state(false);
+	// Signed in on this device as a guest who isn't on the list: joining as a
+	// name signs them out.
+	const signedInElsewhere = $derived(
+		!ownAccount && !!session.matrix && !guests.some((g) => g.userId === session.matrix?.userId)
+	);
+	const intro = $derived(
+		guests.length
+			? `Pick your name to join ${title}`
+			: ownAccount
+				? `Join ${title}`
+				: `Enter your name to join ${title}`
+	);
+	const joinSelfLabel = $derived(`${guests.length ? 'Not on the list? ' : ''}Join as ${myName}`);
 
 	// Loads the event's title and its names each time the page opens.
 	$effect(() => {
@@ -57,8 +67,6 @@
 				if (cancelled) return;
 				title = invite.details.title;
 				guests = names;
-				const me = session.matrix?.userId;
-				signedInElsewhere = !!me && !names.some((g) => g.userId === me);
 			})
 			.catch(() => {
 				// Unknown or revoked link.
@@ -81,9 +89,6 @@
 			// The name can be on the list anyway, e.g. if signing in failed after the
 			// server added it, or someone else added it: show it, so it can be picked.
 			guests = await loadGuests(token).catch(() => guests);
-			// Signing in may have got as far as switching this device to the name.
-			const me = session.matrix?.userId;
-			signedInElsewhere = !!me && !guests.some((g) => g.userId === me);
 		} finally {
 			joining = null;
 		}
@@ -122,13 +127,7 @@
 			<p class="rounded-md bg-surface p-4">This invite link doesn't work any more.</p>
 		{:else}
 			<Title title="Who are you?" size="ExtraLarge" />
-			<TextField
-				text={guests.length
-					? `Pick your name to join ${title}`
-					: ownAccount
-						? `Join ${title}`
-						: `Enter your name to join ${title}`}
-			/>
+			<TextField text={intro} />
 			{#if guests.length}
 				<ul class="flex w-full flex-col gap-2">
 					{#each guests as g (g.userId)}
@@ -149,9 +148,7 @@
 			{#if ownAccount}
 				<Button
 					class="w-full"
-					name={joining === NEW
-						? 'Joining…'
-						: `${guests.length ? 'Not on the list? ' : ''}Join as ${myName}`}
+					name={joining === NEW ? 'Joining…' : joinSelfLabel}
 					disabled={!!joining}
 					onClick={joinSelf}
 				/>
@@ -173,7 +170,7 @@
 					/>
 				</form>
 			{/if}
-			{#if signedInElsewhere && !ownAccount}
+			{#if signedInElsewhere}
 				<p class="text-center text-body-sm text-secondary">
 					You're signed in on this device. Joining signs you in as that name instead.
 				</p>

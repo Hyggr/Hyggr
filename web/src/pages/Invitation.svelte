@@ -55,10 +55,10 @@
 		joining = true;
 		error = '';
 		try {
-			const joined =
-				session.matrix?.hasPassword && !(await loadGuests(token)).length
-					? await joinAsYourself(token)
-					: null;
+			let joined: string | null = null;
+			if (session.matrix?.hasPassword && !(await loadGuests(token)).length) {
+				joined = await joinAsYourself(token);
+			}
 			if (joined) navigate(eventPath(joined));
 			else navigate(`/join?token=${encodeURIComponent(token)}`);
 		} catch (e) {
