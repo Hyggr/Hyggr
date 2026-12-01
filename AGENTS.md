@@ -15,6 +15,7 @@ The design tokens (colors, type, radius) are in `web/src/app.css`, which mirrors
 
 - When you add a component to `web/src/components/`, add a sample of it to `web/src/design/Board.svelte` (and its name to `SHOWN`) in the same change. Show its main states, e.g. disabled, empty, or with and without optional props.
 - When you change a component's props or add a state, update its sample.
+- When a component is no longer used by the app, delete it and its sample. `mise run check` fails on components in `web/src/components/` that nothing outside the design board uses.
 - Use the board to check UI changes in both themes, at phone width too.
 
 

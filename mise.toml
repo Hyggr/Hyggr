@@ -178,9 +178,14 @@ description = "Check the GitHub Actions workflows (.github/workflows)"
 run = "jactionlint"
 
 [tasks."check:web"]
-description = "Check the Svelte code: types, formatting, and Tailwind classes against the design system"
+description = "Check the Svelte code: types, formatting, Tailwind classes against the design system, and unused components"
 dir = "web"
-run = ["pnpm check", "pnpm exec prettier --check .", "pnpm exec eslint ."]
+run = [
+  "pnpm check",
+  "pnpm exec prettier --check .",
+  "pnpm exec eslint .",
+  "node ../scripts/unused-components.mjs",
+]
 
 [tasks.format]
 description = "Format the Go code and the Svelte code"
