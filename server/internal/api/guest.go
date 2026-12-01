@@ -227,13 +227,7 @@ func (s *Server) addSelfAsGuest(w http.ResponseWriter, r *http.Request) {
 	}
 	// A deleted event's link can outlive it, so check the event is still there
 	// before making an account for it.
-	if _, err := s.bot.EventDetails(r.Context(), roomID); err != nil {
-		if matrix.HasCode(err, "M_FORBIDDEN") || matrix.HasCode(err, "M_NOT_FOUND") {
-			writeError(w, http.StatusNotFound, "this event doesn't exist")
-		} else {
-			slog.Error("reading an invited event's details", "room_id", roomID, "err", err)
-			writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
-		}
+	if !s.requireEvent(w, r, roomID) {
 		return
 	}
 	guest, ok := s.newGuest(w, r, roomID, name)

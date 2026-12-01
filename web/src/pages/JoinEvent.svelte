@@ -30,11 +30,9 @@
 	let newName = $state('');
 	let error = $state('');
 
-	// Signed in on this device as someone who isn't on the list: joining as a
-	// name signs them out.
-	const signedInElsewhere = $derived(
-		!!session.matrix && !guests.some((g) => g.userId === session.matrix?.userId)
-	);
+	// Signed in on this device, when the page opened, as someone who isn't on the
+	// list: joining as a name signs them out.
+	let signedInElsewhere = $state(false);
 
 	// Loads the event's title and its names each time the page opens.
 	$effect(() => {
@@ -52,6 +50,8 @@
 				if (cancelled) return;
 				title = invite.details.title;
 				guests = names;
+				const me = session.matrix?.userId;
+				signedInElsewhere = !!me && !names.some((g) => g.userId === me);
 			})
 			.catch(() => {
 				// Unknown or revoked link.
@@ -140,8 +140,7 @@
 					disabled={!!joining}
 				/>
 			</form>
-			<!-- Hidden while joining: signing in partway through would show it for the new name. -->
-			{#if signedInElsewhere && !joining}
+			{#if signedInElsewhere}
 				<p class="text-center text-body-sm text-secondary">
 					You're signed in on this device. Joining signs you in as that name instead.
 				</p>

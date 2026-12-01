@@ -45,7 +45,7 @@ func inviteToken(t *testing.T, e event) string {
 // forwardedFor is the X-Forwarded-For Caddy would add, or "" for none.
 func pickName(t *testing.T, s *api.Server, e event, userID, forwardedFor string) api.GuestLogin {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/api/invites/"+inviteToken(t, e)+"/guests/join",
+	req := httptest.NewRequest(http.MethodPost, inviteGuestsPath(t, e)+"/join",
 		strings.NewReader(fmt.Sprintf(`{"userId": %q}`, userID)))
 	req.Header.Set("Content-Type", "application/json")
 	if forwardedFor != "" {
@@ -176,10 +176,9 @@ func TestJoinAsGuest(t *testing.T) {
 	s, syn := newTestServer(t)
 	movie := newEvent(t, s, "Movie night", "alex")
 	anna := addGuest(t, s, movie, "Anna")
-	token := inviteToken(t, movie)
 
 	// Whoever has the link sees the names.
-	rec := get(s, "/api/invites/"+token+"/guests")
+	rec := get(s, inviteGuestsPath(t, movie))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("list: status = %d, body %s", rec.Code, rec.Body)
 	}
@@ -236,8 +235,9 @@ func TestJoinAsGuestRefuses(t *testing.T) {
 	}
 }
 
-// selfPath is where an invitee who isn't on the list adds their own name.
-func selfPath(t *testing.T, e event) string {
+// inviteGuestsPath is the participant list behind an invite link: GET lists it,
+// POST adds your own name.
+func inviteGuestsPath(t *testing.T, e event) string {
 	t.Helper()
 	return "/api/invites/" + inviteToken(t, e) + "/guests"
 }
@@ -248,7 +248,7 @@ func TestAddSelfAsGuest(t *testing.T) {
 	addGuest(t, s, movie, "Anna")
 
 	// Someone not on the list types their own name and is signed in as it.
-	rec := post(s, selfPath(t, movie), `{"name": " Carl "}`)
+	rec := post(s, inviteGuestsPath(t, movie), `{"name": " Carl "}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
@@ -267,7 +267,7 @@ func TestAddSelfAsGuest(t *testing.T) {
 	}
 
 	// Carl is on the list now, so he can pick his name on another device.
-	rec = get(s, selfPath(t, movie))
+	rec = get(s, inviteGuestsPath(t, movie))
 	var list api.ListGuestsResponse
 	if err := json.NewDecoder(rec.Body).Decode(&list); err != nil {
 		t.Fatal(err)
@@ -292,9 +292,9 @@ func TestAddSelfAsGuestRefuses(t *testing.T) {
 		path, body string
 		want       int
 	}{
-		"name on the list": {selfPath(t, movie), `{"name": "anna"}`, http.StatusConflict},
-		"empty name":       {selfPath(t, movie), `{"name": " "}`, http.StatusBadRequest},
-		"long name":        {selfPath(t, movie), `{"name": "` + strings.Repeat("x", 81) + `"}`, http.StatusBadRequest},
+		"name on the list": {inviteGuestsPath(t, movie), `{"name": "anna"}`, http.StatusConflict},
+		"empty name":       {inviteGuestsPath(t, movie), `{"name": " "}`, http.StatusBadRequest},
+		"long name":        {inviteGuestsPath(t, movie), `{"name": "` + strings.Repeat("x", 81) + `"}`, http.StatusBadRequest},
 		"unknown link":     {"/api/invites/nope/guests", `{"name": "Carl"}`, http.StatusNotFound},
 		"deleted event":    {"/api/invites/stale/guests", `{"name": "Carl"}`, http.StatusNotFound},
 	} {
