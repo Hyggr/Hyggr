@@ -74,6 +74,9 @@
 			// The name can be on the list anyway, e.g. if signing in failed after the
 			// server added it, or someone else added it: show it, so it can be picked.
 			guests = await loadGuests(token).catch(() => guests);
+			// Signing in may have got as far as switching this device to the name.
+			const me = session.matrix?.userId;
+			signedInElsewhere = !!me && !guests.some((g) => g.userId === me);
 		} finally {
 			joining = null;
 		}

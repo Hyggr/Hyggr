@@ -192,6 +192,10 @@ func (s *Server) joinAsGuest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// A deleted event's link can outlive it.
+	if !s.requireEvent(w, r, roomID) {
+		return
+	}
 	ctx := r.Context()
 	guests, err := s.store.RoomGuests(ctx, roomID)
 	if err != nil {

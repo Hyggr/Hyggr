@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Hyggr/Hyggr/server/internal/api"
+	"github.com/Hyggr/Hyggr/server/internal/store"
 )
 
 func guestsPath(roomID string) string {
@@ -219,9 +220,20 @@ func TestJoinAsGuest(t *testing.T) {
 }
 
 func TestJoinAsGuestRefuses(t *testing.T) {
-	s, _ := newTestServer(t)
+	s, _, db := newTestServerWithStore(t)
 	movie := newEvent(t, s, "Movie night", "alex")
 	token := inviteToken(t, movie)
+	// A link that outlived its event, with a name still on its list.
+	ctx := context.Background()
+	if err := db.CreateInvite(ctx, "!deleted:test.local", "stale"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SaveGuest(ctx, store.Guest{RoomID: "!deleted:test.local", Name: "Ann", UserID: "@ann:test.local"}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := post(s, "/api/invites/stale/guests/join", `{"userId": "@ann:test.local"}`); rec.Code != http.StatusNotFound {
+		t.Errorf("deleted event: status = %d, want 404", rec.Code)
+	}
 
 	// Someone not on the list, such as the organiser.
 	if rec := post(s, "/api/invites/"+token+"/guests/join", fmt.Sprintf(`{"userId": %q}`, movie.UserID)); rec.Code != http.StatusNotFound {
