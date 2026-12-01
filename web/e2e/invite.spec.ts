@@ -72,6 +72,12 @@ test('someone signed in claims their name on the list with their own account', a
 	await expect(friend.getByText('Alfred P. (You)')).toBeVisible();
 	// The organiser sees one person for the name, not a second account.
 	await expect(page.getByRole('heading', { name: 'Guest list (2)' })).toBeVisible();
+	// The chat calls him by that name too.
+	await friend.getByRole('textbox', { name: 'Message' }).fill('Hi all');
+	await friend.getByRole('button', { name: 'Send' }).click();
+	await expect(
+		page.getByRole('list', { name: 'Messages' }).getByText('Alfred P.', { exact: true })
+	).toBeVisible();
 
 	// Opening the link again goes straight to the event.
 	await friend.goto(link);

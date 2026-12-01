@@ -233,6 +233,8 @@ export function openEventRoom(
 					(g) => !res.guests.some((r) => r.name.toLowerCase() === g.name.toLowerCase())
 				);
 				state.guests = [...res.guests, ...added];
+				// Claimed names change what people are called.
+				update();
 			})
 			.catch(() => {
 				// The server couldn't be reached: only people who answered are shown.
@@ -264,18 +266,25 @@ export function openEventRoom(
 		state.canChangePicture = room.currentState.maySendStateEvent(EventType.RoomAvatar, me);
 		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
 		state.picture = room.getMxcAvatarUrl();
-		state.myName = room.getMember(me)?.name ?? matrix.displayName;
+		// The name someone goes by in this event: a name on the list they claimed
+		// with their own account, or else their name in the room.
+		const listed = new Map(state.guests.map((g) => [g.userId, g.name]));
+		const nameOf = (userId: string, name: string) => listed.get(userId) ?? name;
+		state.myName = nameOf(me, room.getMember(me)?.name ?? matrix.displayName);
 		state.myUserId = me;
 		state.organizer = details.organizer
 			? {
 					userId: details.organizer,
-					name: room.getMember(details.organizer)?.name ?? details.organizer
+					name: nameOf(
+						details.organizer,
+						room.getMember(details.organizer)?.name ?? details.organizer
+					)
 				}
 			: null;
-		state.rsvps = rsvps(room, details);
+		state.rsvps = rsvps(room, details).map((r) => ({ ...r, name: nameOf(r.userId, r.name) }));
 		state.myRsvp = state.rsvps.find((r) => r.userId === client.getUserId()) ?? null;
 		if (membership !== 'join') return;
-		state.members = joinedMembers(room);
+		state.members = joinedMembers(room).map((m) => ({ ...m, name: nameOf(m.userId, m.name) }));
 		// Members are lazy-loaded: only those who have spoken come with the sync.
 		if (!membersRequested) {
 			membersRequested = true;
@@ -296,6 +305,7 @@ export function openEventRoom(
 		// Adds what only the room knows: pinned, a poll's votes, a plugin's follow-ups.
 		const withRoom = (m: ChatMessage): ChatMessage => ({
 			...m,
+			senderName: nameOf(m.senderId, m.senderName),
 			pinned: ids.includes(m.id),
 			poll: m.poll && polls.withVotes(room, m.id, m.poll, m.own),
 			custom: m.custom && {
@@ -303,7 +313,9 @@ export function openEventRoom(
 				// Only messages on the server can have follow-ups.
 				related:
 					m.state === 'sent' && followUpMsgtypes.includes(m.custom.msgtype)
-						? related.get(room, m.id, m.custom.msgtype, order)
+						? related
+								.get(room, m.id, m.custom.msgtype, order)
+								.map((e) => ({ ...e, senderName: nameOf(e.senderId, e.senderName) }))
 						: []
 			}
 		});
