@@ -28,3 +28,26 @@ test('an invited person can accept the invite and get into the event', async ({
 	await expect(guest.getByText('Gus Guest (You)')).toBeVisible();
 	await expect(guest.getByText('Olivia Organiser (organiser)')).toBeVisible();
 });
+
+test('someone not on the participant list can join with their own name', async ({
+	page,
+	newPage
+}) => {
+	await register(page, 'Olivia Organiser');
+	const title = unique('Picnic ');
+	await createEvent(page, { title });
+	const link = await inviteParticipant(page, title, 'Gus Guest');
+
+	const friend = await newPage();
+	await friend.goto(link);
+	await friend.getByRole('button', { name: 'Join Event' }).click();
+	await friend.getByLabel('Not on the list? Enter your name').fill('Nora Newcomer');
+	await friend.getByRole('button', { name: 'Join', exact: true }).click();
+
+	await expect(friend).toHaveURL(/\/event\//);
+	await openDetails(friend, title);
+	await expect(friend.getByText('Nora Newcomer (You)')).toBeVisible();
+
+	// The organiser's open page shows her without reloading.
+	await expect(page.getByText('Nora Newcomer', { exact: false })).toBeVisible();
+});

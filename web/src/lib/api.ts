@@ -72,7 +72,7 @@ export interface Participant {
 	userId: string;
 }
 
-/** The login for a name picked from the participant list, and the event's room. */
+/** The login for a name on the participant list, and the event's room. */
 export interface GuestLogin {
 	roomId: string;
 	userId: string;
@@ -120,5 +120,11 @@ export const api = {
 		get<{ guests: Participant[] }>(`/invites/${encodeURIComponent(token)}/guests`),
 	/** A new login for the name you picked from the list. The guest is invited to the room. */
 	joinAsGuest: (token: string, userId: string) =>
-		post<GuestLogin>(`/invites/${encodeURIComponent(token)}/guests/join`, { userId })
+		post<GuestLogin>(`/invites/${encodeURIComponent(token)}/guests/join`, { userId }),
+	/**
+	 * Puts the name you typed on the participant list of the event an invite link
+	 * leads to, and gives a login for it, as joinAsGuest does.
+	 */
+	joinAsNewGuest: (token: string, name: string) =>
+		post<GuestLogin>(`/invites/${encodeURIComponent(token)}/guests`, { name })
 };

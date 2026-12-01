@@ -35,21 +35,33 @@ func (s *Server) caller(w http.ResponseWriter, r *http.Request, signIn string) (
 // eventLevel is userID's power level in an event's room. A room that isn't an
 // event gives a 404, and it returns false if it wrote an error.
 func (s *Server) eventLevel(w http.ResponseWriter, r *http.Request, roomID, userID string) (int, bool) {
+	if !s.requireEvent(w, r, roomID) {
+		return 0, false
+	}
+	level, err := s.bot.PowerLevel(r.Context(), roomID, userID)
+	return level, s.eventError(w, roomID, "reading an event's power levels", err)
+}
+
+// requireEvent checks that a room is an event, writing a 404 if it isn't (or
+// was deleted). It returns false if it wrote an error.
+func (s *Server) requireEvent(w http.ResponseWriter, r *http.Request, roomID string) bool {
 	// The bot is in every event room, but it can also read rooms that aren't
 	// events (world-readable ones), so only a room with event details counts.
 	_, err := s.bot.EventDetails(r.Context(), roomID)
-	level := 0
-	if err == nil {
-		level, err = s.bot.PowerLevel(r.Context(), roomID, userID)
-	}
+	return s.eventError(w, roomID, "reading an event's details", err)
+}
+
+// eventError writes the error for a failed read of an event's room, if any,
+// and returns whether there was none.
+func (s *Server) eventError(w http.ResponseWriter, roomID, doing string, err error) bool {
 	switch {
 	case matrix.HasCode(err, "M_FORBIDDEN"), matrix.HasCode(err, "M_NOT_FOUND"):
 		writeError(w, http.StatusNotFound, "this event doesn't exist")
-		return 0, false
+		return false
 	case err != nil:
-		slog.Error("reading an event's power levels", "room_id", roomID, "err", err)
+		slog.Error(doing, "room_id", roomID, "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
-		return 0, false
+		return false
 	}
-	return level, true
+	return true
 }

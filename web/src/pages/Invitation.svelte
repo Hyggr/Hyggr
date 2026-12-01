@@ -44,7 +44,8 @@
 	let joining = $state(false);
 	let error = $state('');
 	// The organiser, and anyone already in the event, go straight in with their
-	// own account. Everyone else picks who they are from the participant list.
+	// own account. Everyone else picks who they are from the participant list,
+	// or adds their name to it.
 	async function join() {
 		if (joining) return;
 		joining = true;
@@ -70,12 +71,11 @@
 			<TextField text={`${organizerName || 'Someone'} has invited you to`} />
 			<Title title={event.title} size="ExtraLarge" />
 			{#if picture}
-				<!-- Edge to edge on a phone (the -mx-4 undoes the column's padding), whole picture shown -->
-				<img
-					src={picture}
-					alt={event.title}
-					class="-mx-4 h-auto self-stretch sm:mx-0 sm:rounded-md"
-				/>
+				<!-- Edge to edge on a phone (the -mx-4 undoes the column's padding), cropped to the placeholder's size.
+				     The div, not the img, takes the frame: an img doesn't stretch into negative margins. -->
+				<div class="-mx-4 h-65 self-stretch overflow-hidden sm:mx-0 sm:rounded-md">
+					<img src={picture} alt={event.title} class="h-full w-full object-cover" />
+				</div>
 			{:else}
 				<div class="-mx-4 h-65 self-stretch bg-subtle sm:mx-0 sm:rounded-md"></div>
 			{/if}

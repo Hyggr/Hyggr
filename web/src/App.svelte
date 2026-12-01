@@ -59,7 +59,7 @@
 		{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
 		<Invitation {token} />
 	{:else if route.path === '/join'}
-		<!-- Picking who you are from the event's participant list: /join?token=… -->
+		<!-- Picking who you are from the event's participant list, or adding your name: /join?token=… -->
 		{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
 		<JoinEvent {token} />
 	{:else if route.path === '/register'}

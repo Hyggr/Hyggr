@@ -15,14 +15,15 @@ import (
 
 // registerGuestRoutes adds the routes for an event's participant list.
 //
-// The server makes an account for each name an organiser puts on the list.
-// Whoever picks a name from the invite link gets a fresh login for it, on any
-// device: the invite link is all they need, as organisers only share it with
-// people they trust.
+// The server makes an account for each name an organiser puts on the list, or
+// that an invitee who isn't on it adds themselves. Whoever picks a name from
+// the invite link gets a fresh login for it, on any device: the invite link is
+// all they need, as organisers only share it with people they trust.
 func (s *Server) registerGuestRoutes() {
 	s.mux.HandleFunc("POST /api/events/{roomId}/guests", s.addGuest)
 	s.mux.HandleFunc("GET /api/events/{roomId}/guests", s.listGuests)
 	s.mux.HandleFunc("GET /api/invites/{token}/guests", s.inviteGuests)
+	s.mux.HandleFunc("POST /api/invites/{token}/guests", s.addSelfAsGuest)
 	s.mux.HandleFunc("POST /api/invites/{token}/guests/join", s.joinAsGuest)
 }
 
@@ -49,7 +50,6 @@ func (s *Server) addGuest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx := r.Context()
 
 	roomID := r.PathValue("roomId")
 	level, ok := s.eventLevel(w, r, roomID, organizer)
@@ -61,36 +61,50 @@ func (s *Server) addGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	guest, ok := s.newGuest(w, r, roomID, name)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusCreated, Participant{Name: guest.Name, UserID: guest.UserID})
+}
+
+// newGuest puts a name on an event's participant list and makes its account,
+// unless the name is on the list already, in any case. If it can't, it writes
+// the error and returns false.
+func (s *Server) newGuest(w http.ResponseWriter, r *http.Request, roomID, name string) (store.Guest, bool) {
+	ctx := r.Context()
 	// Checked before making the account, so a taken name doesn't leave one behind.
 	guests, err := s.store.RoomGuests(ctx, roomID)
 	if err != nil {
 		slog.Error("listing an event's guests", "room_id", roomID, "err", err)
 		writeError(w, http.StatusInternalServerError, "couldn't save the participant")
-		return
+		return store.Guest{}, false
 	}
 	if slices.ContainsFunc(guests, func(g store.Guest) bool { return strings.EqualFold(g.Name, name) }) {
 		writeError(w, http.StatusConflict, name+" is already on the participant list")
-		return
+		return store.Guest{}, false
 	}
 
 	userID, err := s.bot.RegisterGuest(ctx, name)
 	if err != nil {
 		slog.Error("creating a guest's account", "room_id", roomID, "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't create the participant's account on the homeserver")
-		return
+		return store.Guest{}, false
 	}
-	err = s.store.SaveGuest(ctx, store.Guest{RoomID: roomID, Name: name, UserID: userID})
+	guest := store.Guest{RoomID: roomID, Name: name, UserID: userID}
+	err = s.store.SaveGuest(ctx, guest)
 	switch {
 	case errors.Is(err, store.ErrExists):
-		// Added at the same moment by another organiser.
+		// Added at the same moment by someone else.
+		slog.Warn("a guest's name was taken while making its account, which is left unused", "room_id", roomID, "user_id", userID)
 		writeError(w, http.StatusConflict, name+" is already on the participant list")
-		return
+		return store.Guest{}, false
 	case err != nil:
-		slog.Error("saving a guest", "room_id", roomID, "err", err)
+		slog.Error("saving a guest", "room_id", roomID, "user_id", userID, "err", err)
 		writeError(w, http.StatusInternalServerError, "couldn't save the participant")
-		return
+		return store.Guest{}, false
 	}
-	writeJSON(w, http.StatusCreated, Participant{Name: name, UserID: userID})
+	return guest, true
 }
 
 // ListGuestsResponse is an event's participant list, oldest first.
@@ -178,6 +192,10 @@ func (s *Server) joinAsGuest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// A deleted event's link can outlive it.
+	if !s.requireEvent(w, r, roomID) {
+		return
+	}
 	ctx := r.Context()
 	guests, err := s.store.RoomGuests(ctx, roomID)
 	if err != nil {
@@ -190,8 +208,44 @@ func (s *Server) joinAsGuest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "that name isn't on the participant list")
 		return
 	}
-	guest := guests[i]
+	s.signInGuest(w, r, guests[i])
+}
 
+// addSelfAsGuest is for an invitee who isn't on the participant list: it puts
+// the name they typed on it, as an organiser would, and signs them in as that
+// name, like joinAsGuest.
+func (s *Server) addSelfAsGuest(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	name, ok := requireText(w, in.Name, "name", 80)
+	if !ok {
+		return
+	}
+	roomID, ok := s.inviteRoom(w, r)
+	if !ok {
+		return
+	}
+	// A deleted event's link can outlive it, so check the event is still there
+	// before making an account for it.
+	if !s.requireEvent(w, r, roomID) {
+		return
+	}
+	guest, ok := s.newGuest(w, r, roomID, name)
+	if !ok {
+		return
+	}
+	s.signInGuest(w, r, guest)
+}
+
+// signInGuest invites a guest to their event's room and hands out a new login
+// for them on a new device, so the web app can join the room straight after.
+func (s *Server) signInGuest(w http.ResponseWriter, r *http.Request, guest store.Guest) {
+	ctx := r.Context()
+	roomID := guest.RoomID
 	if err := s.bot.Invite(ctx, roomID, guest.UserID); err != nil {
 		slog.Error("inviting a guest", "room_id", roomID, "user_id", guest.UserID, "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
