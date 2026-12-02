@@ -294,7 +294,8 @@ export function openEventRoom(
 		} else if (newMembers(room)) fetchGuests();
 		polls.watch(room);
 		const ids = pinnedIds(room);
-		const events = room.getLiveTimeline().getEvents();
+		// Messages still being sent go last, after everything on the server.
+		const events = [...room.getLiveTimeline().getEvents(), ...room.getPendingEvents()];
 		// Where each event is in the chat, for ordering plugin follow-ups.
 		const order = new Map(events.map((ev, i) => [ev.getId() ?? '', i]));
 		// Adds what only the room knows: pinned, a poll's votes, a plugin's follow-ups.

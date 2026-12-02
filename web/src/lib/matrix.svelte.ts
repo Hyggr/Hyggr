@@ -12,6 +12,7 @@ import {
 	createClient,
 	Filter,
 	MatrixError,
+	PendingEventOrdering,
 	RoomEvent,
 	RoomStateEvent,
 	SyncState,
@@ -164,7 +165,14 @@ export async function start(s: MatrixSession): Promise<void> {
 	if (client !== c) return; // stop() was called while waiting
 	listenForVerification(c);
 
-	await c.startClient({ filter: syncFilter(s.userId), lazyLoadMembers: true });
+	await c.startClient({
+		filter: syncFilter(s.userId),
+		lazyLoadMembers: true,
+		// Messages still being sent are kept apart from the timeline, and each
+		// joins it where the server put it. Otherwise one held back (e.g. rate
+		// limited) stays ahead of messages others sent in the meantime.
+		pendingEventOrdering: PendingEventOrdering.Detached
+	});
 	try {
 		await firstSync;
 	} catch (e) {
