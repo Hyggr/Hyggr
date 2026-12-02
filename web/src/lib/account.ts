@@ -111,8 +111,11 @@ export async function confirmEmail(pending: PendingEmail, password: string): Pro
 	} catch (e) {
 		if (e instanceof MatrixError) {
 			if (e.errcode === 'M_FORBIDDEN') throw new Error('Wrong password.');
+			// Synapse also sends no link, without saying so, when another account has the address.
 			if (e.errcode === 'M_THREEPID_AUTH_FAILED')
-				throw new Error("The link hasn't been opened yet. Check your inbox.");
+				throw new Error(
+					"The link hasn't been opened yet. Check your inbox. If no email came, another account may already have this address."
+				);
 			if (e.errcode === 'M_THREEPID_IN_USE')
 				throw new Error('That email is already used by another account.');
 		}
@@ -156,5 +159,9 @@ export async function resetPassword(pending: PendingEmail, password: string): Pr
 			throw new Error("The link hasn't been opened yet. Check your inbox.");
 		throw e;
 	}
-	await login(pending.address, password);
+	try {
+		await login(pending.address, password);
+	} catch {
+		throw new Error('Your new password is set, but signing in failed. Sign in with it.');
+	}
 }

@@ -12,9 +12,32 @@
 	} from '../lib/account.ts';
 	import { goBack, navigate } from '../lib/router.svelte.ts';
 
+	// Kept for the tab, so the request survives a reload while you open the link,
+	// e.g. a phone dropping the page when you switch to the mail app.
+	const PENDING_KEY = 'hyggr:password-reset';
+
+	function loadPending(): PendingEmail | null {
+		try {
+			const saved = sessionStorage.getItem(PENDING_KEY);
+			return saved ? (JSON.parse(saved) as PendingEmail) : null;
+		} catch {
+			return null;
+		}
+	}
+
+	function savePending(p: PendingEmail | null) {
+		pending = p;
+		try {
+			if (p) sessionStorage.setItem(PENDING_KEY, JSON.stringify(p));
+			else sessionStorage.removeItem(PENDING_KEY);
+		} catch {
+			// Without storage, it's only kept until the page reloads.
+		}
+	}
+
 	let email = $state('');
 	let password = $state('');
-	let pending = $state<PendingEmail | null>(null);
+	let pending = $state<PendingEmail | null>(loadPending());
 	let error = $state('');
 	let busy = $state(false);
 
@@ -33,7 +56,7 @@
 	function sendLink(e: SubmitEvent) {
 		e.preventDefault();
 		run(async () => {
-			pending = await requestPasswordReset(email);
+			savePending(await requestPasswordReset(email));
 		});
 	}
 
@@ -43,6 +66,7 @@
 		if (!p) return;
 		run(async () => {
 			await resetPassword(p, password);
+			savePending(null);
 			navigate('/home', { replace: true });
 		});
 	}
@@ -99,7 +123,7 @@
 				variant="link"
 				name="Use another email"
 				onClick={() => {
-					pending = null;
+					savePending(null);
 					password = '';
 					error = '';
 				}}

@@ -245,8 +245,8 @@
 		{:else if pending}
 			<form onsubmit={confirm} class="flex flex-col gap-3 rounded-md bg-surface p-3">
 				<p>
-					We sent a link to <strong>{pending.address}</strong>. Open it, then enter your password to
-					finish.
+					Unless another account already has <strong>{pending.address}</strong>, we sent a link to
+					it. Open it, then enter your password to finish.
 				</p>
 				<InputField
 					label="Password"
