@@ -283,9 +283,7 @@
 	<!-- Experiments -->
 	<section class="flex flex-col gap-3">
 		<Title title="Experiments" />
-		<p class="text-body-sm text-secondary">
-			Layouts we're trying out. Only changed on this device.
-		</p>
+		<p class="text-body-sm text-secondary">Only changed on this device.</p>
 		<SelectField
 			label="Pinned messages"
 			options={Object.entries(PINNED_LAYOUTS).map(([value, label]) => ({ value, label }))}
