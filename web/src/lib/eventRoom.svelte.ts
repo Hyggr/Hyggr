@@ -111,8 +111,7 @@ export interface EventRoom {
 	myRsvp: Rsvp | null;
 	/** Older messages can still be fetched from the server. */
 	hasOlder: boolean;
-	/** The page of older messages being loaded, if any. */
-	loadingOlder: Promise<void> | null;
+	loadingOlder: boolean;
 	/** Whether you may change the event's details. */
 	canEdit: boolean;
 	/** Whether you may delete the event: only the organiser who created it. */
@@ -165,7 +164,7 @@ export function openEventRoom(
 		rsvps: [],
 		myRsvp: null,
 		hasOlder: false,
-		loadingOlder: null,
+		loadingOlder: false,
 		canEdit: false,
 		canDelete: false,
 		picture: null,
@@ -294,7 +293,8 @@ export function openEventRoom(
 		} else if (newMembers(room)) fetchGuests();
 		polls.watch(room);
 		const ids = pinnedIds(room);
-		const events = room.getLiveTimeline().getEvents();
+		// Messages still being sent go last, after everything on the server.
+		const events = [...room.getLiveTimeline().getEvents(), ...room.getPendingEvents()];
 		// Where each event is in the chat, for ordering plugin follow-ups.
 		const order = new Map(events.map((ev, i) => [ev.getId() ?? '', i]));
 		// Adds what only the room knows: pinned, a poll's votes, a plugin's follow-ups.
@@ -555,21 +555,23 @@ function hasOlder(r: Room): boolean {
 	return r.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
 }
 
-/** Loads a page of older messages, or waits for the one already loading. */
-export function loadOlder(room: EventRoom, roomId: string): Promise<void> {
-	if (room.loadingOlder) return room.loadingOlder;
+/** Loads a page of older messages. */
+export async function loadOlder(room: EventRoom, roomId: string): Promise<void> {
 	const client = getClient();
 	const r = client.getRoom(roomId);
-	if (!r) return Promise.resolve();
-	room.loadingOlder = client
-		.scrollback(r, 30)
-		.then(() => {})
-		.finally(() => {
-			// Reaching the start of the room adds no events, so update() doesn't run.
-			room.hasOlder = hasOlder(r);
-			room.loadingOlder = null;
-		});
-	return room.loadingOlder;
+	if (!r) {
+		// Not known (any more): nothing to load, so the chat stops asking.
+		room.hasOlder = false;
+		return;
+	}
+	room.loadingOlder = true;
+	try {
+		await client.scrollback(r, 30);
+	} finally {
+		// Reaching the start of the room adds no events, so update() doesn't run.
+		room.hasOlder = hasOlder(r);
+		room.loadingOlder = false;
+	}
 }
 
 /** Sets the event's picture. Only organisers may. */
