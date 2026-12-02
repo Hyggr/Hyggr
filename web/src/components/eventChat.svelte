@@ -140,56 +140,50 @@
 		if (!chat || tab !== 'chat') return;
 		chatScroll = chat.scrollTop;
 		atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
-		loadOlderAtTop();
+		loadOlderIfNeeded();
 	}
 
-	function loadOlderAtTop() {
-		if (!chat || tab !== 'chat') return;
-		if (chat.scrollTop < 40 && room.hasOlder && !room.loadingOlder && !jumping) older();
-	}
-
-	// A chat too short to scroll never reaches the top by scrolling, e.g. when
-	// the newest events are mostly RSVPs and other non-messages. Keep loading
-	// older ones until it fills up or there are none. After a failed load it
-	// waits for one that works (by scrolling), so it doesn't retry forever.
-	let olderFailed = false;
-	function fillChat() {
-		if (chat && !olderFailed && chat.scrollHeight <= chat.clientHeight) loadOlderAtTop();
+	// Loads older messages at the top of the chat, and while it's too short to
+	// scroll, e.g. when the newest events are mostly RSVPs and other
+	// non-messages. A load that works checks again; one that fails ends it.
+	function loadOlderIfNeeded() {
+		if (!chat || tab !== 'chat' || !room.hasOlder || room.loadingOlder || jumping) return;
+		if (chat.scrollTop >= 40 && chat.scrollHeight > chat.clientHeight) return;
+		older().then((loaded) => loaded && requestAnimationFrame(loadOlderIfNeeded));
 	}
 
 	$effect(() => {
 		void messages.length;
-		void room.hasOlder;
-		void room.loadingOlder;
 		void tab;
-		tick().then(fillChat);
+		tick().then(loadOlderIfNeeded);
 	});
 
 	// The chat can also grow taller than its messages, e.g. when the phone turns.
 	$effect(() => {
 		if (!chat) return;
-		const observer = new ResizeObserver(fillChat);
+		const observer = new ResizeObserver(loadOlderIfNeeded);
 		observer.observe(chat);
 		return () => observer.disconnect();
 	});
 
-	async function older() {
-		if (!chat) return;
-		// Keep the same messages in view as older ones are added above.
+	/** Loads a page of older messages, keeping the same ones in view. Returns whether it worked. */
+	async function older(): Promise<boolean> {
+		if (!chat) return false;
 		const fromBottom = chat.scrollHeight - chat.scrollTop;
 		try {
 			await loadOlder(room, roomId);
-			olderFailed = false;
 		} catch (e) {
-			olderFailed = true;
-			// Only a failure goes to the page's error message, so loading in the
-			// background doesn't clear an error from something else.
-			await reportErrors(() => Promise.reject(e));
+			// Not through reportErrors directly, which would clear another error first.
+			await reportErrors(async () => {
+				throw e;
+			});
+			return false;
 		}
 		await tick();
 		// The chat may have closed while it loaded.
-		if (!chat) return;
+		if (!chat) return false;
 		chat.scrollTop = chat.scrollHeight - fromBottom;
+		return true;
 	}
 
 	// Jumping to a pinned message: scroll it to the middle of the chat and

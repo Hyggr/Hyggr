@@ -242,7 +242,7 @@
 		rsvps: sampleRsvps,
 		myRsvp: sampleRsvps[1],
 		hasOlder: false,
-		loadingOlder: false,
+		loadingOlder: null,
 		canEdit: true,
 		canDelete: true,
 		picture: null,
