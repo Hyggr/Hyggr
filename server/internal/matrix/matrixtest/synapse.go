@@ -24,7 +24,7 @@ type Synapse struct {
 
 	mu     sync.Mutex
 	nonces map[string]bool
-	tokens map[string]string // access token → user ID
+	tokens map[string]session // access token → its login
 	nextID int
 	Users  map[string]*User // user ID → user
 	Rooms  []Room           // createRoom request bodies, in order
@@ -49,6 +49,11 @@ type Synapse struct {
 type Media struct {
 	ContentType string
 	Data        []byte
+}
+
+// session is the user and device an access token is for.
+type session struct {
+	userID, deviceID string
 }
 
 // User is a registered account.
@@ -77,7 +82,7 @@ func New(t *testing.T, secret string) *Synapse {
 	s := &Synapse{
 		Secret:         secret,
 		nonces:         map[string]bool{},
-		tokens:         map[string]string{},
+		tokens:         map[string]session{},
 		Users:          map[string]*User{},
 		Joined:         map[string][]string{},
 		TakenUsernames: map[string]bool{},
@@ -99,6 +104,9 @@ func New(t *testing.T, secret string) *Synapse {
 	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/joined_members", s.auth(s.joinedMembers))
 	mux.HandleFunc("GET /_matrix/client/v1/media/thumbnail/{server}/{mediaID}", s.auth(s.thumbnail))
 	mux.HandleFunc("DELETE /_synapse/admin/v1/rooms/{roomID}", s.auth(s.deleteRoom))
+	mux.HandleFunc("POST /_synapse/admin/v1/reset_password/{userID}", s.auth(s.resetPassword))
+	mux.HandleFunc("GET /_synapse/admin/v2/users/{userID}/devices", s.auth(s.devices))
+	mux.HandleFunc("POST /_synapse/admin/v2/users/{userID}/delete_devices", s.auth(s.deleteDevices))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	s.URL = srv.URL
@@ -116,7 +124,7 @@ func (s *Synapse) User(id string) *User {
 func (s *Synapse) TokenOwner(token string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.tokens[token]
+	return s.tokens[token].userID
 }
 
 func (s *Synapse) nonce(w http.ResponseWriter, r *http.Request) {
@@ -197,7 +205,7 @@ func (s *Synapse) newSessionLocked(u *User, deviceID string) map[string]string {
 	}
 	token := fmt.Sprintf("token%d", s.nextID)
 	u.Devices[deviceID] = true
-	s.tokens[token] = u.ID
+	s.tokens[token] = session{u.ID, deviceID}
 	return map[string]string{"user_id": u.ID, "access_token": token, "device_id": deviceID}
 }
 
@@ -224,7 +232,10 @@ func (s *Synapse) logout(w http.ResponseWriter, r *http.Request, userID string) 
 }
 
 func (s *Synapse) whoami(w http.ResponseWriter, r *http.Request, userID string) {
-	write(w, 200, map[string]any{"user_id": userID, "is_guest": false})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	device := s.tokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")].deviceID
+	write(w, 200, map[string]any{"user_id": userID, "device_id": device, "is_guest": false})
 }
 
 func (s *Synapse) createRoom(w http.ResponseWriter, r *http.Request, userID string) {
@@ -376,8 +387,7 @@ func (s *Synapse) joinedRooms(w http.ResponseWriter, r *http.Request, userID str
 func (s *Synapse) overrideRatelimit(w http.ResponseWriter, r *http.Request, userID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if u := s.Users[userID]; u == nil || !u.Admin {
-		fail(w, 403, "M_FORBIDDEN", "You are not a server admin")
+	if !s.requireAdminLocked(w, userID) {
 		return
 	}
 	s.RateLimitLifted = append(s.RateLimitLifted, r.PathValue("userID"))
@@ -389,8 +399,7 @@ func (s *Synapse) overrideRatelimit(w http.ResponseWriter, r *http.Request, user
 func (s *Synapse) deleteRoom(w http.ResponseWriter, r *http.Request, userID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if u := s.Users[userID]; u == nil || !u.Admin {
-		fail(w, 403, "M_FORBIDDEN", "You are not a server admin")
+	if !s.requireAdminLocked(w, userID) {
 		return
 	}
 	roomID := r.PathValue("roomID")
@@ -399,6 +408,90 @@ func (s *Synapse) deleteRoom(w http.ResponseWriter, r *http.Request, userID stri
 	}
 	delete(s.state, roomID)
 	write(w, 200, map[string]any{"kicked_users": []string{}})
+}
+
+// requireAdminLocked writes a 403 and returns false unless caller is a
+// server admin.
+func (s *Synapse) requireAdminLocked(w http.ResponseWriter, caller string) bool {
+	if u := s.Users[caller]; u == nil || !u.Admin {
+		fail(w, 403, "M_FORBIDDEN", "You are not a server admin")
+		return false
+	}
+	return true
+}
+
+// adminUserLocked returns the user an admin request is about, or writes the
+// error and returns nil.
+func (s *Synapse) adminUserLocked(w http.ResponseWriter, r *http.Request, caller string) *User {
+	if !s.requireAdminLocked(w, caller) {
+		return nil
+	}
+	u := s.Users[r.PathValue("userID")]
+	if u == nil {
+		fail(w, 404, "M_NOT_FOUND", "User not found")
+	}
+	return u
+}
+
+// resetPassword lets server admins set a user's password. The fake only
+// supports keeping the user's devices signed in.
+func (s *Synapse) resetPassword(w http.ResponseWriter, r *http.Request, userID string) {
+	var in struct {
+		NewPassword   string `json:"new_password"`
+		LogoutDevices *bool  `json:"logout_devices"`
+	}
+	if json.NewDecoder(r.Body).Decode(&in) != nil || in.LogoutDevices == nil || *in.LogoutDevices {
+		fail(w, 400, "M_UNKNOWN", "bad request")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u := s.adminUserLocked(w, r, userID)
+	if u == nil {
+		return
+	}
+	u.Password = in.NewPassword
+	write(w, 200, map[string]any{})
+}
+
+func (s *Synapse) devices(w http.ResponseWriter, r *http.Request, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u := s.adminUserLocked(w, r, userID)
+	if u == nil {
+		return
+	}
+	devices := []map[string]string{}
+	for id := range u.Devices {
+		devices = append(devices, map[string]string{"device_id": id, "user_id": u.ID})
+	}
+	write(w, 200, map[string]any{"devices": devices, "total": len(devices)})
+}
+
+// deleteDevices signs a user out on the listed devices.
+func (s *Synapse) deleteDevices(w http.ResponseWriter, r *http.Request, userID string) {
+	var in struct {
+		Devices []string `json:"devices"`
+	}
+	if json.NewDecoder(r.Body).Decode(&in) != nil {
+		fail(w, 400, "M_NOT_JSON", "bad JSON")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u := s.adminUserLocked(w, r, userID)
+	if u == nil {
+		return
+	}
+	for _, id := range in.Devices {
+		delete(u.Devices, id)
+	}
+	for token, login := range s.tokens {
+		if login.userID == u.ID && !u.Devices[login.deviceID] {
+			delete(s.tokens, token)
+		}
+	}
+	write(w, 200, map[string]any{})
 }
 
 func write(w http.ResponseWriter, status int, body any) {

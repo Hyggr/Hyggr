@@ -11,6 +11,7 @@
 	import Home from './pages/Home.svelte';
 	import EventPage from './pages/EventPage.svelte';
 	import Account from './pages/Account.svelte';
+	import CreateAccount from './pages/CreateAccount.svelte';
 	import VerifyDevice from './components/verifyDevice.svelte';
 	import {
 		verification,
@@ -28,13 +29,13 @@
 	);
 	// /home and /account are only for logged-in users: send everyone else to the
 	// login page. Also runs when someone logs out while on one of them.
-	const signedInOnly = ['/', '/account', '/create-event'];
+	const signedInOnly = ['/', '/account', '/create-event', '/create-account'];
 	// Only accounts with a password may organise: guests on a participant list go home.
-	const passwordOnly = ['/create-event'];
+	const passwordOnly = ['/create-event', '/'];
 	$effect(() => {
 		if (signedInOnly.includes(route.path) && !session.matrix) navigate('/login', { replace: true });
 		else if (passwordOnly.includes(route.path) && !session.matrix?.hasPassword)
-			navigate('/', { replace: true });
+			navigate('/register', { replace: true });
 	});
 </script>
 
@@ -68,6 +69,8 @@
 		<Login />
 	{:else if route.path === '/account'}
 		<Account />
+	{:else if route.path === '/create-account'}
+		<CreateAccount />
 	{:else if route.path.startsWith('/event/')}
 		{@const roomId = decodeURIComponent(route.path.slice('/event/'.length))}
 		<!-- Keyed so opening another event starts from a fresh page -->

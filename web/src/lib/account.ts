@@ -1,9 +1,38 @@
-// Your Matrix account's settings: profile picture and email addresses. Your
-// name is changed with setMyName in eventRoom.svelte.ts. Everything here goes
-// straight to Synapse; our Go server isn't involved.
+// Your Matrix account's settings: profile picture and email addresses, and
+// turning a guest account into a normal one. Your name is changed with setMyName
+// in eventRoom.svelte.ts. Everything but the guest upgrade goes straight to
+// Synapse.
 
 import { MatrixError, type IAddThreePidOnlyBody } from 'matrix-js-sdk';
-import { getClient, matrix } from './matrix.svelte.ts';
+import { api } from './api.ts';
+import { getClient, matrix, takeOverEncryptionKeys, withPassword } from './matrix.svelte.ts';
+import { saveSession, session } from './session.svelte.ts';
+
+export const MIN_PASSWORD_LENGTH = 8;
+
+/** Throws if a new password is too short. Counted in characters, as the server does. */
+export function checkPassword(password: string) {
+	if ([...password].length < MIN_PASSWORD_LENGTH)
+		throw new Error(`The password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+}
+
+/** The username you sign in with: your Matrix ID without the @ and server. */
+export function username(userId: string): string {
+	return userId.replace(/^@/, '').split(':')[0];
+}
+
+/** Turns your guest account into one you sign in to with your username and this password. */
+export async function upgradeGuest(password: string): Promise<void> {
+	const s = session.matrix;
+	if (!s) throw new Error('Not signed in');
+	checkPassword(password);
+	await api.upgradeGuest(password, s.accessToken);
+	saveSession({ ...s, hasPassword: true });
+	// The upgrade worked even if this fails; encrypted history is what's at stake.
+	await takeOverEncryptionKeys(password).catch((e) =>
+		console.warn('Could not take over the encryption keys', e)
+	);
+}
 
 const MAX_PICTURE_BYTES = 10 * 1024 * 1024;
 
@@ -63,22 +92,9 @@ export async function confirmEmail(pending: PendingEmail, password: string): Pro
 	const client = getClient();
 	const body: IAddThreePidOnlyBody = { sid: pending.sid, client_secret: pending.clientSecret };
 	try {
-		try {
-			await client.addThreePidOnly(body);
-			return;
-		} catch (e) {
-			// 401 with a session: Synapse wants us to prove who we are.
-			const session = e instanceof MatrixError ? e.data.session : undefined;
-			if (!(e instanceof MatrixError) || e.httpStatus !== 401 || typeof session !== 'string')
-				throw e;
-			body.auth = {
-				type: 'm.login.password',
-				session,
-				identifier: { type: 'm.id.user', user: client.getSafeUserId() },
-				password
-			} as IAddThreePidOnlyBody['auth'];
-		}
-		await client.addThreePidOnly(body);
+		await withPassword(password, (auth) =>
+			client.addThreePidOnly(auth ? { ...body, auth: auth as IAddThreePidOnlyBody['auth'] } : body)
+		);
 	} catch (e) {
 		if (e instanceof MatrixError) {
 			if (e.errcode === 'M_FORBIDDEN') throw new Error('Wrong password.');
