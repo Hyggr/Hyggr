@@ -689,29 +689,23 @@
 		{/snippet}
 		{@render component('poll', 'Interactive: tap to vote. Ended, with a footer.', polls)}
 
-		{#snippet backButton()}
-			<Button variant="icon" ariaLabel="Back"><ChevronLeft class="h-6 w-6" /></Button>
-		{/snippet}
-
 		{#snippet summaries()}
 			<EventSummary
 				roomId="!sample"
 				room={sampleRoom}
 				details={sampleDetails}
 				reportErrors={ignoreErrors}
-				back={backButton}
 			/>
 			<EventSummary
 				roomId="!sample"
 				room={{ ...sampleRoom, membership: 'invite', myRsvp: null }}
 				details={sampleDetails}
 				reportErrors={ignoreErrors}
-				back={backButton}
 			/>
 		{/snippet}
 		{@render component(
 			'eventSummary',
-			'The top of the event page, joined (tap the title to expand) and invited.',
+			'The event page beside the chat, joined and invited.',
 			summaries
 		)}
 

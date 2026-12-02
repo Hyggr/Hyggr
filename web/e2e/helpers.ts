@@ -83,17 +83,22 @@ export async function createEvent(page: Page, event: NewEvent) {
 	await expect(eventTitle(page, event.title)).toBeVisible();
 }
 
-/** The event page's title, which opens and closes its details when tapped. */
+/** The event page's title. */
 export function eventTitle(page: Page, title: string) {
-	return page.getByRole('button', { name: title, exact: true });
+	return page.getByRole('heading', { name: title, exact: true });
 }
 
-/** Opens the event's details: who's coming, the invite link, the edit button. */
+/**
+ * Shows the event's summary rather than its chat: who's coming, the invite
+ * link, the edit button. Before joining there is no chat to switch from.
+ */
 export async function openDetails(page: Page, title: string) {
-	const button = eventTitle(page, title);
-	await expect(button).toHaveAttribute('aria-expanded', /.*/);
-	if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
-	await expect(button).toHaveAttribute('aria-expanded', 'true');
+	await expect(eventTitle(page, title)).toBeAttached();
+	const tab = page.getByRole('tablist', { name: 'Event page' }).getByRole('tab', { name: 'Event' });
+	if (await tab.count()) {
+		await tab.click();
+		await expect(tab).toHaveAttribute('aria-selected', 'true');
+	}
 }
 
 /**
