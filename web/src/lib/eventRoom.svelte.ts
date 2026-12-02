@@ -559,6 +559,8 @@ export async function loadOlder(room: EventRoom, roomId: string): Promise<void> 
 	try {
 		await client.scrollback(r, 30);
 	} finally {
+		// Reaching the start of the room adds no events, so nothing else updates this.
+		room.hasOlder = r.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
 		room.loadingOlder = false;
 	}
 }

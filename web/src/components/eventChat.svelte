@@ -140,8 +140,26 @@
 		if (!chat || tab !== 'chat') return;
 		chatScroll = chat.scrollTop;
 		atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
+		loadOlderAtTop();
+	}
+
+	function loadOlderAtTop() {
+		if (!chat || tab !== 'chat') return;
 		if (chat.scrollTop < 40 && room.hasOlder && !room.loadingOlder && !jumping) older();
 	}
+
+	// A chat too short to scroll never reaches the top by scrolling, e.g. when
+	// the newest events are mostly RSVPs and other non-messages. Keep loading
+	// older ones until it fills up or there are none.
+	$effect(() => {
+		void messages.length;
+		void room.hasOlder;
+		void room.loadingOlder;
+		void tab;
+		tick().then(() => {
+			if (chat && chat.scrollHeight <= chat.clientHeight) loadOlderAtTop();
+		});
+	});
 
 	async function older() {
 		if (!chat) return;
