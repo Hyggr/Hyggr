@@ -1,13 +1,11 @@
-// Package store persists invite links, participant lists and recovery references in Hyggr's
+// Package store persists invite links and participant lists in Hyggr's
 // PostgreSQL database. Matrix owns accounts, rooms and organiser permissions.
 package store
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
 	"embed"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -301,57 +299,4 @@ func (s *Store) IsGuest(ctx context.Context, userID string) (bool, error) {
 	}
 
 	return guest, nil
-}
-
-// CreateRecovery stores a recovery reference and returns a URL-safe token.
-// The caller handles the account/email binding and email delivery.
-func (s *Store) CreateRecovery(
-	ctx context.Context,
-	userID, email string,
-) (string, error) {
-	var random [32]byte
-
-	if _, err := rand.Read(random[:]); err != nil {
-		return "", fmt.Errorf("generate recovery token: %w", err)
-	}
-
-	token := base64.RawURLEncoding.EncodeToString(random[:])
-
-	_, err := s.db.ExecContext(
-		ctx,
-		`INSERT INTO recovery (token, matrix_user_id, email)
-		 VALUES ($1, $2, $3)`,
-		token,
-		userID,
-		email,
-	)
-	if err != nil {
-		return "", fmt.Errorf("create recovery: %w", err)
-	}
-
-	return token, nil
-}
-
-// LookupRecovery returns the Matrix user ID for a recovery token.
-// Lookup does not consume or expire the token.
-func (s *Store) LookupRecovery(
-	ctx context.Context,
-	token string,
-) (string, error) {
-	var userID string
-
-	err := s.db.QueryRowContext(
-		ctx,
-		`SELECT matrix_user_id FROM recovery WHERE token = $1`,
-		token,
-	).Scan(&userID)
-
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	if err != nil {
-		return "", fmt.Errorf("lookup recovery: %w", err)
-	}
-
-	return userID, nil
 }

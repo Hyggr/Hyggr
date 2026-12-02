@@ -1,11 +1,18 @@
-// Your Matrix account's settings: profile picture and email addresses, and
-// turning a guest account into a normal one. Your name is changed with setMyName
-// in eventRoom.svelte.ts. Everything but the guest upgrade goes straight to
-// Synapse.
+// Your Matrix account's settings: profile picture and email addresses, turning
+// a guest account into a normal one, and a new password when you've forgotten
+// it. Your name is changed with setMyName in eventRoom.svelte.ts. Everything but
+// the guest upgrade goes straight to Synapse.
 
 import { MatrixError, type IAddThreePidOnlyBody } from 'matrix-js-sdk';
 import { api } from './api.ts';
-import { getClient, matrix, takeOverEncryptionKeys, withPassword } from './matrix.svelte.ts';
+import {
+	getClient,
+	login,
+	matrix,
+	signedOutClient,
+	takeOverEncryptionKeys,
+	withPassword
+} from './matrix.svelte.ts';
 import { saveSession, session } from './session.svelte.ts';
 
 export const MIN_PASSWORD_LENGTH = 8;
@@ -58,6 +65,13 @@ export async function listEmails(): Promise<string[]> {
 	return threepids.filter((t) => t.medium === 'email').map((t) => t.address);
 }
 
+/** Returns the address trimmed, or throws if it doesn't look like one. */
+function checkEmail(address: string): string {
+	const email = address.trim();
+	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("That email doesn't look right.");
+	return email;
+}
+
 /** An email address waiting for you to open the link Synapse sent to it. */
 export interface PendingEmail {
 	address: string;
@@ -70,18 +84,11 @@ export interface PendingEmail {
  * finish with confirmEmail.
  */
 export async function requestEmail(address: string): Promise<PendingEmail> {
-	const email = address.trim();
-	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("That email doesn't look right.");
+	const email = checkEmail(address);
 	const client = getClient();
 	const clientSecret = client.generateClientSecret();
-	try {
-		const { sid } = await client.requestAdd3pidEmailToken(email, clientSecret, 1);
-		return { address: email, sid, clientSecret };
-	} catch (e) {
-		if (e instanceof MatrixError && e.errcode === 'M_THREEPID_IN_USE')
-			throw new Error('That email is already used by another account.');
-		throw e;
-	}
+	const { sid } = await client.requestAdd3pidEmailToken(email, clientSecret, 1);
+	return { address: email, sid, clientSecret };
 }
 
 /**
@@ -98,8 +105,11 @@ export async function confirmEmail(pending: PendingEmail, password: string): Pro
 	} catch (e) {
 		if (e instanceof MatrixError) {
 			if (e.errcode === 'M_FORBIDDEN') throw new Error('Wrong password.');
+			// Synapse also sends no link, without saying so, when another account has the address.
 			if (e.errcode === 'M_THREEPID_AUTH_FAILED')
-				throw new Error("The link hasn't been opened yet. Check your inbox.");
+				throw new Error(
+					"The link hasn't been opened yet. Check your inbox. If no email came, another account may already have this address."
+				);
 			if (e.errcode === 'M_THREEPID_IN_USE')
 				throw new Error('That email is already used by another account.');
 		}
@@ -110,4 +120,44 @@ export async function confirmEmail(pending: PendingEmail, password: string): Pro
 /** Removes an email address from your account. */
 export async function removeEmail(address: string): Promise<void> {
 	await getClient().deleteThreePid('email', address);
+}
+
+/**
+ * Forgotten password: asks Synapse to send a link to the address, if an
+ * account has it. Synapse doesn't say whether one does. Once the link is
+ * opened, finish with resetPassword.
+ */
+export async function requestPasswordReset(address: string): Promise<PendingEmail> {
+	const email = checkEmail(address);
+	const client = signedOutClient();
+	const clientSecret = client.generateClientSecret();
+	const { sid } = await client.requestPasswordEmailToken(email, clientSecret, 1);
+	return { address: email, sid, clientSecret };
+}
+
+/**
+ * Gives the account the new password once the link is opened, then signs in
+ * with it. Other devices stay signed in.
+ */
+export async function resetPassword(pending: PendingEmail, password: string): Promise<void> {
+	checkPassword(password);
+	try {
+		await signedOutClient().setPassword(
+			{
+				type: 'm.login.email.identity',
+				threepid_creds: { sid: pending.sid, client_secret: pending.clientSecret }
+			},
+			password,
+			false
+		);
+	} catch (e) {
+		if (e instanceof MatrixError && e.httpStatus === 401)
+			throw new Error("The link hasn't been opened yet. Check your inbox.");
+		throw e;
+	}
+	try {
+		await login(pending.address, password);
+	} catch {
+		throw new Error('Your new password is set, but signing in failed. Sign in with it.');
+	}
 }

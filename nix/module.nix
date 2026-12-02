@@ -88,6 +88,34 @@ let
     "${synapseConfig}"
   ];
 
+  # Synapse only takes the SMTP login in its config, so with `smtp` its email
+  # settings are written at each start, from the credentials, to a file only
+  # Synapse can read.
+  emailConfig = "/run/${synapseName}/email.json";
+  synapseStart =
+    if cfg.smtp == null then
+      synapse
+    else
+      pkgs.writeShellScript "${synapseName}-start" ''
+        umask 077
+        ${lib.getExe pkgs.jq} -n \
+          --arg host ${lib.escapeShellArg cfg.smtp.host} \
+          --argjson port ${toString cfg.smtp.port} \
+          --arg from ${lib.escapeShellArg cfg.smtp.from} \
+          --rawfile user "$CREDENTIALS_DIRECTORY/smtp-user" \
+          --rawfile pass "$CREDENTIALS_DIRECTORY/smtp-password" \
+          '{email: {
+            smtp_host: $host,
+            smtp_port: $port,
+            smtp_user: ($user | rtrimstr("\n")),
+            smtp_pass: ($pass | rtrimstr("\n")),
+            require_transport_security: true,
+            notif_from: "%(app)s <\($from)>",
+            app_name: "Hyggr"
+          }}' > ${emailConfig}
+        exec ${synapse} -c ${emailConfig}
+      '';
+
   deploy = pkgs.writeShellApplication {
     name = "${name}-deploy";
     runtimeInputs = [
@@ -171,6 +199,44 @@ in
         creates accounts with. The bot's and guests' passwords derive from it,
         so it can't change later. Make one with `openssl rand -hex 32`.
       '';
+    };
+
+    smtp = mkOption {
+      default = null;
+      description = ''
+        The mail server Synapse sends email through: the links for confirming an
+        email address and resetting a forgotten password. Without it no email
+        is sent, so neither works.
+      '';
+      type = types.nullOr (
+        types.submodule {
+          options = {
+            host = mkOption {
+              type = types.str;
+              example = "smtp-relay.brevo.com";
+              description = "The SMTP server, reached with STARTTLS.";
+            };
+            port = mkOption {
+              type = types.port;
+              default = 587;
+              description = "The SMTP server's port.";
+            };
+            from = mkOption {
+              type = types.str;
+              example = "hyggr@example.org";
+              description = "The sender address. The mail server must be allowed to send for its domain.";
+            };
+            userFile = mkOption {
+              type = types.path;
+              description = "File with the SMTP login.";
+            };
+            passwordFile = mkOption {
+              type = types.path;
+              description = "File with the SMTP password.";
+            };
+          };
+        }
+      );
     };
 
     caddySite = mkOption {
@@ -272,10 +338,16 @@ in
         [ -f /var/lib/${synapseName}/signing.key ] || ${synapse} --generate-keys
       '';
       serviceConfig = serviceDefaults // {
-        ExecStart = synapse;
+        ExecStart = synapseStart;
         StateDirectory = synapseName;
         RuntimeDirectory = synapseName;
-        LoadCredential = [ "shared-secret:${cfg.sharedSecretFile}" ];
+        LoadCredential = [
+          "shared-secret:${cfg.sharedSecretFile}"
+        ]
+        ++ lib.optionals (cfg.smtp != null) [
+          "smtp-user:${cfg.smtp.userFile}"
+          "smtp-password:${cfg.smtp.passwordFile}"
+        ];
       };
     };
 

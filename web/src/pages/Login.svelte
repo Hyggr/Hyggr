@@ -11,11 +11,11 @@
 	let error = $state('');
 	let loggingIn = $state(false);
 
-	// Signs in to Synapse with the Matrix account's username and password.
+	// Signs in to Synapse with the Matrix account's username (or email) and password.
 	async function login() {
 		const name = username.trim();
 		if (!name || !password) {
-			error = 'Enter your username and password.';
+			error = 'Enter your username or email, and your password.';
 			return;
 		}
 		error = '';
@@ -25,7 +25,7 @@
 			navigate('/home');
 		} catch (e) {
 			const code = (e as { errcode?: string }).errcode;
-			if (code === 'M_FORBIDDEN') error = 'Wrong username or password.';
+			if (code === 'M_FORBIDDEN') error = 'Wrong username, email or password.';
 			else if (code === 'M_LIMIT_EXCEEDED') error = 'Too many tries. Wait a moment and try again.';
 			else error = e instanceof Error ? e.message : String(e);
 		} finally {
@@ -39,8 +39,8 @@
 		<div class="flex flex-col items-center">
 			<Title title="Login Screen" size="Large" />
 		</div>
-		<TextField text="Username: " />
-		<SearchField label="Username" bind:value={username} />
+		<TextField text="Username or email: " />
+		<SearchField label="Username or email" bind:value={username} />
 
 		<TextField text="Password: " />
 		<SearchField type="password" label="Password" bind:value={password} />
@@ -51,6 +51,12 @@
 
 		<div class="flex flex-col items-center">
 			<Button name="Login" onClick={login} disabled={loggingIn} />
+			<Button
+				variant="link"
+				name="Forgot password?"
+				onClick={() => navigate('/forgot-password')}
+				class="mt-3"
+			/>
 			<Button
 				variant="link"
 				name="Don't have an account?"

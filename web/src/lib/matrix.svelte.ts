@@ -84,11 +84,23 @@ function cryptoPrefix(s: MatrixSession): string {
 	return `hyggr:${s.userId}:${s.deviceId}`;
 }
 
-/** Signs in with a username (or full Matrix ID) and password, then starts syncing. */
-export async function login(username: string, password: string): Promise<void> {
-	const res = await createClient({ baseUrl: homeserverUrl }).loginRequest({
+/** A client for what needs no account, e.g. signing in. */
+export function signedOutClient(): MatrixClient {
+	return createClient({ baseUrl: homeserverUrl });
+}
+
+/**
+ * Signs in with a username (or full Matrix ID) or an email address on the
+ * account, and the password, then starts syncing.
+ */
+export async function login(usernameOrEmail: string, password: string): Promise<void> {
+	// A Matrix ID starts with @; an email has it later.
+	const email = usernameOrEmail.indexOf('@') > 0;
+	const res = await signedOutClient().loginRequest({
 		type: 'm.login.password',
-		identifier: { type: 'm.id.user', user: username },
+		identifier: email
+			? { type: 'm.id.thirdparty', medium: 'email', address: usernameOrEmail }
+			: { type: 'm.id.user', user: usernameOrEmail },
 		password,
 		initial_device_display_name: 'Hyggr web'
 	});
