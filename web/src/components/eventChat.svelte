@@ -166,14 +166,22 @@
 		return () => observer.disconnect();
 	});
 
+	// The page of older messages being loaded, until it's in view.
+	let loadingOlder: Promise<boolean> | null = null;
+
 	/** Loads a page of older messages, keeping the same ones in view. Returns whether it worked. */
-	async function older(): Promise<boolean> {
+	function older(): Promise<boolean> {
+		loadingOlder ??= keepingView().finally(() => (loadingOlder = null));
+		return loadingOlder;
+	}
+
+	async function keepingView(): Promise<boolean> {
 		if (!chat) return false;
 		const fromBottom = chat.scrollHeight - chat.scrollTop;
 		try {
 			await loadOlder(room, roomId);
 		} catch (e) {
-			// Not through reportErrors directly, which would clear another error first.
+			// Reported only once it fails, so an error already shown stays while it loads.
 			await reportErrors(async () => {
 				throw e;
 			});
@@ -203,13 +211,17 @@
 
 	async function jumpTo(id: string) {
 		if (!chat) return;
+		// A load still going would move the chat in the middle of the scroll.
+		if (loadingOlder) await loadingOlder;
+		if (!chat) return;
 		const find = () =>
 			[...chat!.querySelectorAll<HTMLElement>('[data-message-id]')].find(
 				(el) => el.dataset.messageId === id
 			);
 		let el = find();
 		for (let i = 0; !el && room.hasOlder && i < JUMP_PAGES; i++) {
-			await older();
+			// It already reported why.
+			if (!(await older())) return;
 			el = find();
 		}
 		if (!el) {

@@ -368,6 +368,19 @@ export function openEventRoom(
 	const onTimeline = (_ev: MatrixEvent, room: Room | undefined) => {
 		if (room?.roomId === roomId) update();
 	};
+	// A failed send the chat doesn't show, e.g. a vote or a plugin's follow-up,
+	// has no retry button, and while it's unsent the SDK holds back everything
+	// sent after it. So it's dropped; whatever sent it reports the error.
+	const onLocalEcho = (ev: MatrixEvent, room: Room) => {
+		if (room.roomId !== roomId) return;
+		if (ev.status === EventStatus.NOT_SENT && !toMessage(client, ev)) {
+			// Once the SDK is done with it.
+			queueMicrotask(() => {
+				if (ev.status === EventStatus.NOT_SENT) client.cancelPendingEvent(ev);
+			});
+		}
+		update();
+	};
 	const onMembership = (room: Room) => {
 		if (room.roomId === roomId) update();
 	};
@@ -380,7 +393,7 @@ export function openEventRoom(
 	};
 
 	client.on(RoomEvent.Timeline, onTimeline);
-	client.on(RoomEvent.LocalEchoUpdated, onTimeline);
+	client.on(RoomEvent.LocalEchoUpdated, onLocalEcho);
 	client.on(RoomEvent.Redaction, onTimeline);
 	client.on(RoomEvent.MyMembership, onMembership);
 	client.on(RoomStateEvent.Events, onState);
@@ -394,7 +407,7 @@ export function openEventRoom(
 		close: () => {
 			closed = true;
 			client.off(RoomEvent.Timeline, onTimeline);
-			client.off(RoomEvent.LocalEchoUpdated, onTimeline);
+			client.off(RoomEvent.LocalEchoUpdated, onLocalEcho);
 			client.off(RoomEvent.Redaction, onTimeline);
 			client.off(RoomEvent.MyMembership, onMembership);
 			client.off(RoomStateEvent.Events, onState);
@@ -561,7 +574,11 @@ export function loadOlder(room: EventRoom, roomId: string): Promise<void> {
 	if (room.loadingOlder) return room.loadingOlder;
 	const client = getClient();
 	const r = client.getRoom(roomId);
-	if (!r) return Promise.resolve();
+	if (!r) {
+		// Not known (any more): nothing to load, so the chat stops asking.
+		room.hasOlder = false;
+		return Promise.resolve();
+	}
 	room.loadingOlder = client
 		.scrollback(r, 30)
 		.then(() => {})
