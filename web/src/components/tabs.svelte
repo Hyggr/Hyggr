@@ -21,8 +21,14 @@
 		id,
 		tabs,
 		selected = $bindable(),
-		label
+		label,
+		look = 'segmented'
 	}: {
+		/**
+		 * segmented: labelled tabs in a row. dots: a small dot per tab, like page
+		 * dots under a swipeable view; the labels are then only for screen readers.
+		 */
+		look?: 'segmented' | 'dots';
 		/** Prefix for the tabs' and panels' IDs; unique on the page. */
 		id: string;
 		tabs: Tab[];
@@ -53,27 +59,59 @@
 	}
 </script>
 
-<div role="tablist" aria-label={label} class="flex gap-1 rounded-md bg-subtle p-1">
-	{#each tabs as tab, i (tab.id)}
-		{@const active = tab.id === selected}
-		<button
-			bind:this={buttons[i]}
-			type="button"
-			role="tab"
-			id="{id}-tab-{tab.id}"
-			aria-controls="{id}-panel-{tab.id}"
-			aria-selected={active}
-			tabindex={active ? 0 : -1}
-			onclick={() => (selected = tab.id)}
-			onkeydown={(e) => onKeydown(e, i)}
-			class={'flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-label-sm focus-visible:outline-2 focus-visible:outline-accent-primary ' +
-				(active ? 'bg-surface text-primary shadow-sm' : 'text-secondary hover:text-primary')}
-		>
-			{tab.label}
-			{#if tab.dot}
-				<span class="h-2 w-2 shrink-0 rounded-full bg-accent-primary" aria-hidden="true"></span>
-				<span class="sr-only">({tab.dot})</span>
-			{/if}
-		</button>
-	{/each}
-</div>
+{#if look === 'dots'}
+	<div role="tablist" aria-label={label} class="flex items-center justify-center">
+		{#each tabs as tab, i (tab.id)}
+			{@const active = tab.id === selected}
+			<!-- The padding keeps a finger-sized tap area around the small dot. -->
+			<button
+				bind:this={buttons[i]}
+				type="button"
+				role="tab"
+				id="{id}-tab-{tab.id}"
+				aria-controls="{id}-panel-{tab.id}"
+				aria-selected={active}
+				aria-label={tab.label + (tab.dot ? ` (${tab.dot})` : '')}
+				tabindex={active ? 0 : -1}
+				onclick={() => (selected = tab.id)}
+				onkeydown={(e) => onKeydown(e, i)}
+				class="group rounded-full p-2 focus-visible:outline-2 focus-visible:outline-accent-primary"
+			>
+				<!-- The current page is a wider bar; something new on another page shows in the glow colour. -->
+				<span
+					class={'block h-2 rounded-full transition-all duration-200 ' +
+						(active
+							? 'w-5 bg-accent-primary'
+							: tab.dot
+								? 'w-2 bg-accent-glow'
+								: 'w-2 bg-secondary/40 group-hover:bg-secondary')}
+				></span>
+			</button>
+		{/each}
+	</div>
+{:else}
+	<div role="tablist" aria-label={label} class="flex gap-1 rounded-md bg-subtle p-1">
+		{#each tabs as tab, i (tab.id)}
+			{@const active = tab.id === selected}
+			<button
+				bind:this={buttons[i]}
+				type="button"
+				role="tab"
+				id="{id}-tab-{tab.id}"
+				aria-controls="{id}-panel-{tab.id}"
+				aria-selected={active}
+				tabindex={active ? 0 : -1}
+				onclick={() => (selected = tab.id)}
+				onkeydown={(e) => onKeydown(e, i)}
+				class={'flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-label-sm focus-visible:outline-2 focus-visible:outline-accent-primary ' +
+					(active ? 'bg-surface text-primary shadow-sm' : 'text-secondary hover:text-primary')}
+			>
+				{tab.label}
+				{#if tab.dot}
+					<span class="h-2 w-2 shrink-0 rounded-full bg-accent-primary" aria-hidden="true"></span>
+					<span class="sr-only">({tab.dot})</span>
+				{/if}
+			</button>
+		{/each}
+	</div>
+{/if}

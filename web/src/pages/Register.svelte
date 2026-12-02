@@ -42,7 +42,7 @@
 <div class="flex flex-col items-center">
 	<div class="flex w-full max-w-100 flex-col gap-5 px-1.25">
 		<div class="flex flex-col items-center">
-			<Title title="Register account Screen" size="ExtraLarge" />
+			<Title title="Register account Screen" size="Large" />
 		</div>
 
 		<TextField text="Username: " />

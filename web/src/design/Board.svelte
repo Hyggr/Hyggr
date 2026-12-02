@@ -635,10 +635,20 @@
 					{ id: 'pinned', label: 'Pinned (3)' }
 				]}
 			/>
+			<Tabs
+				id="board-tabs-{crypto.randomUUID()}"
+				label="Sample"
+				look="dots"
+				bind:selected={selectedTab}
+				tabs={[
+					{ id: 'chat', label: 'Chat' },
+					{ id: 'pinned', label: 'Pinned (3)', dot: 'new pins' }
+				]}
+			/>
 		{/snippet}
 		{@render component(
 			'tabs',
-			'A switch between tabs, e.g. the event page’s Event | Chat. A dot marks something new on a tab; arrow keys move between tabs.',
+			'A switch between tabs. Segmented (e.g. availability) or dots (the event page: one dot per page, the current one wider, something new in the glow colour). Arrow keys move between tabs.',
 			tabRows
 		)}
 
