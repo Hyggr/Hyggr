@@ -89,7 +89,7 @@
 	);
 </script>
 
-<div class="mx-auto flex h-dvh max-w-md flex-col gap-3 px-3">
+<div class="mx-auto flex h-[calc(100dvh-3rem)] max-w-md flex-col gap-3 px-3">
 	{#snippet back()}
 		<Button variant="icon" onClick={() => navigate('/home')} ariaLabel="Back to home">
 			<ChevronLeft class="h-4 w-4" />
