@@ -27,7 +27,21 @@
 	{:else}
 		<span aria-hidden="true"></span>
 	{/if}
-	<h1 class="text-center text-display">Hyggr</h1>
+	<h1 class="text-center text-h1">
+		{#if session.matrix}
+			<a
+				href="/home"
+				onclick={(e) => {
+					e.preventDefault();
+					navigate('/home');
+				}}
+				class="rounded-md hover:opacity-80 focus-visible:outline-2 focus-visible:outline-accent-primary"
+				>Hyggr</a
+			>
+		{:else}
+			Hyggr
+		{/if}
+	</h1>
 
 	<div class="flex flex-row items-center justify-end gap-2 sm:gap-4">
 		{#if session.matrix}

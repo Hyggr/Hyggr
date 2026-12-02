@@ -19,6 +19,6 @@ test('a new user can register and create an event', async ({ page }) => {
 	await expect(page.getByText('A.C. Meyers Vænge 15')).toBeVisible();
 
 	// And the event is on the home page.
-	await page.getByRole('button', { name: 'Back to home' }).click();
+	await page.getByRole('link', { name: 'Hyggr' }).click();
 	await expect(page.getByRole('link', { name: title })).toBeVisible();
 });
