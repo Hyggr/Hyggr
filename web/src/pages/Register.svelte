@@ -3,6 +3,7 @@
 	import SearchField from '../components/searchField.svelte';
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
+	import { checkPassword } from '../lib/account.ts';
 	import { register as matrixRegister } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte';
 
@@ -19,8 +20,10 @@
 			error = 'Enter a username and password.';
 			return;
 		}
-		if (password.length < 8) {
-			error = 'The password must be at least 8 characters.';
+		try {
+			checkPassword(password);
+		} catch (e) {
+			error = (e as Error).message;
 			return;
 		}
 		error = '';

@@ -95,6 +95,18 @@ func (m *memStore) DeleteGuest(_ context.Context, roomID, userID string) error {
 	return store.ErrNotFound
 }
 
+func (m *memStore) DeleteGuestAccount(_ context.Context, userID string) (store.Guest, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, g := range m.guests {
+		if g.UserID == userID {
+			m.guests = slices.Delete(m.guests, i, i+1)
+			return g, nil
+		}
+	}
+	return store.Guest{}, store.ErrNotFound
+}
+
 func (m *memStore) IsGuest(_ context.Context, userID string) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

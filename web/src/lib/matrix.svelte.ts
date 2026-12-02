@@ -15,6 +15,7 @@ import {
 	RoomEvent,
 	RoomStateEvent,
 	SyncState,
+	type AuthDict,
 	type MatrixClient,
 	type Room
 } from 'matrix-js-sdk';
@@ -203,6 +204,49 @@ async function setUpCrossSigning(c: MatrixClient): Promise<void> {
 	await crypto.bootstrapCrossSigning({
 		authUploadDeviceSigningKeys: (makeRequest) => makeRequest(null)
 	});
+}
+
+/**
+ * Sends a request that Synapse may only accept once you've proven who you are:
+ * if it answers 401 with a session, the request is sent again with your
+ * password.
+ */
+export async function withPassword<T>(
+	password: string,
+	request: (auth: AuthDict | null) => Promise<T>
+): Promise<T> {
+	try {
+		return await request(null);
+	} catch (e) {
+		const session = e instanceof MatrixError ? e.data.session : undefined;
+		if (!(e instanceof MatrixError) || e.httpStatus !== 401 || typeof session !== 'string') throw e;
+		return await request({
+			type: 'm.login.password',
+			session,
+			identifier: { type: 'm.id.user', user: getClient().getSafeUserId() },
+			password
+		});
+	}
+}
+
+/**
+ * Makes this device the holder of the account's encryption keys after a guest
+ * upgrade, which signs out every other device: if the cross-signing keys were
+ * only on one of those, nothing could verify a new device or read the backup.
+ * New cross-signing keys replace the old ones, which needs the password, and a
+ * new backup replaces the old one. Nothing happens if this device has the keys.
+ */
+export async function takeOverEncryptionKeys(password: string): Promise<void> {
+	const c = getClient();
+	const crypto = c.getCrypto();
+	if (!crypto || (await crypto.isCrossSigningReady())) return;
+	await crypto.bootstrapCrossSigning({
+		setupNewCrossSigning: true,
+		authUploadDeviceSigningKeys: async (makeRequest) => {
+			await withPassword(password, makeRequest);
+		}
+	});
+	await crypto.resetKeyBackup();
 }
 
 /**

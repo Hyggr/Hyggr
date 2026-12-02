@@ -102,6 +102,9 @@ export const api = {
 	/** Creates a Matrix user with a password. displayName defaults to the username. */
 	createUser: (user: { username: string; password: string; displayName?: string }) =>
 		post<CreatedUser>('/users', user),
+	/** Gives the guest account accessToken belongs to a password, so it's a normal account. */
+	upgradeGuest: (password: string, accessToken: string) =>
+		post<void>('/users/upgrade', { password }, accessToken),
 	/**
 	 * Creates an event, organised by the account accessToken belongs to. Only
 	 * accounts with a password may: not guests on a participant list.
