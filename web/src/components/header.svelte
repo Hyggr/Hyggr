@@ -2,7 +2,7 @@
 	import Moon from '@iconify-svelte/akar-icons/moon';
 	import Sun from '@iconify-svelte/akar-icons/sun';
 	import { matrix } from '../lib/matrix.svelte.ts';
-	import { navigate } from '../lib/router.svelte.ts';
+	import { navigate, route } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
 	import { theme, toggleTheme } from '../lib/theme.svelte.ts';
 	import Avatar from './avatar.svelte';
@@ -12,7 +12,7 @@
 </script>
 
 <div class="grid grid-cols-[1fr_auto_1fr] items-center px-7 pt-4 pb-2">
-	{#if session.matrix && !session.matrix.hasPassword}
+	{#if session.matrix && !session.matrix.hasPassword && route.path !== '/create-account'}
 		<!-- A guest can keep their account by choosing a password. -->
 		<Button
 			variant="link"

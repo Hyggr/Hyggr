@@ -107,7 +107,9 @@ func (s *Server) upgradeGuest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "couldn't create your account")
 		return
 	}
-	if err := s.bot.SetPassword(ctx, userID, in.Password); err != nil {
+	// Not cancelled with the request: Synapse could set the password after
+	// we've given up, and the name would go back on a list it can't sign in from.
+	if err := s.bot.SetPassword(context.WithoutCancel(ctx), userID, in.Password); err != nil {
 		slog.Error("setting an upgraded guest's password", "user_id", userID, "err", err)
 		// They're still a guest, so the name goes back on the list, even if
 		// the request was cancelled.

@@ -10,6 +10,7 @@
 
 	// Kept once the session is upgraded, for the "done" message.
 	const name = username(session.matrix?.userId ?? '');
+	const hadPassword = !!session.matrix?.hasPassword;
 
 	let password = $state('');
 	let repeated = $state('');
@@ -50,6 +51,8 @@
 			Your account is ready. Sign in with the username <strong>{name}</strong> and your password.
 		</p>
 		<Button name="Done" onClick={() => goBack('/home')} />
+	{:else if hadPassword}
+		<p class="text-secondary">Your account has a password already.</p>
 	{:else}
 		<p class="text-secondary">
 			You joined as a guest. Choose a password to keep your account: you can then sign in on any

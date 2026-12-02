@@ -2,6 +2,7 @@ package matrix
 
 import (
 	"context"
+	"errors"
 	"net/url"
 )
 
@@ -18,6 +19,10 @@ func (b *Bot) SetPassword(ctx context.Context, userID, password string) error {
 // SignOutOtherDevices signs a user out on every device but keep, through
 // Synapse's admin API.
 func (b *Bot) SignOutOtherDevices(ctx context.Context, userID, keep string) error {
+	// Without it, every device would be signed out, the caller's too.
+	if keep == "" {
+		return errors.New("matrix: no device to keep signed in")
+	}
 	base := "/_synapse/admin/v2/users/" + url.PathEscape(userID)
 	var res struct {
 		Devices []struct {

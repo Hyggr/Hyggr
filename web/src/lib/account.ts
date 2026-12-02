@@ -5,7 +5,7 @@
 
 import { MatrixError, type IAddThreePidOnlyBody } from 'matrix-js-sdk';
 import { api } from './api.ts';
-import { getClient, matrix } from './matrix.svelte.ts';
+import { getClient, matrix, takeOverEncryptionKeys } from './matrix.svelte.ts';
 import { saveSession, session } from './session.svelte.ts';
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -23,10 +23,15 @@ export function username(userId: string): string {
 export async function upgradeGuest(password: string): Promise<void> {
 	const s = session.matrix;
 	if (!s) throw new Error('Not signed in');
-	if (password.length < MIN_PASSWORD_LENGTH)
+	// Counted in characters, as the server does, not UTF-16 units.
+	if ([...password].length < MIN_PASSWORD_LENGTH)
 		throw new Error(`The password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
 	await api.upgradeGuest(password, s.accessToken);
 	saveSession({ ...s, hasPassword: true });
+	// The upgrade worked even if this fails; encrypted history is what's at stake.
+	await takeOverEncryptionKeys(password).catch((e) =>
+		console.warn('Could not take over the encryption keys', e)
+	);
 }
 
 const MAX_PICTURE_BYTES = 10 * 1024 * 1024;

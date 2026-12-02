@@ -206,6 +206,39 @@ async function setUpCrossSigning(c: MatrixClient): Promise<void> {
 }
 
 /**
+ * Makes this device the holder of the account's encryption keys after a guest
+ * upgrade, which signs out every other device: if the cross-signing keys were
+ * only on one of those, nothing could verify a new device or read the backup.
+ * New cross-signing keys replace the old ones, which needs the password, and a
+ * new backup replaces the old one. Nothing happens if this device has the keys.
+ */
+export async function takeOverEncryptionKeys(password: string): Promise<void> {
+	const c = getClient();
+	const crypto = c.getCrypto();
+	if (!crypto || (await crypto.isCrossSigningReady())) return;
+	await crypto.bootstrapCrossSigning({
+		setupNewCrossSigning: true,
+		authUploadDeviceSigningKeys: async (makeRequest) => {
+			try {
+				await makeRequest(null);
+			} catch (e) {
+				// 401 with a session: Synapse wants the password for replacing the keys.
+				const session = e instanceof MatrixError ? e.data.session : undefined;
+				if (!(e instanceof MatrixError) || e.httpStatus !== 401 || typeof session !== 'string')
+					throw e;
+				await makeRequest({
+					type: 'm.login.password',
+					session,
+					identifier: { type: 'm.id.user', user: c.getSafeUserId() },
+					password
+				});
+			}
+		}
+	});
+	await crypto.resetKeyBackup();
+}
+
+/**
  * Turns on the key backup: this decice uploads the keys of the encrypted
  * messages it can read to the homeserver, encrypted with a backup key the
  * server never sees. A new device can download them once it has that key,
