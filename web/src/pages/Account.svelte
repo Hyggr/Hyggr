@@ -5,6 +5,7 @@
 	import Button from '../components/button.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import InputField from '../components/inputField.svelte';
+	import SelectField from '../components/selectField.svelte';
 	import Title from '../components/title.svelte';
 	import {
 		confirmEmail,
@@ -16,6 +17,7 @@
 		type PendingEmail
 	} from '../lib/account.ts';
 	import { setMyName } from '../lib/eventRoom.svelte.ts';
+	import { experiments, PINNED_LAYOUTS, setPinnedLayout } from '../lib/experiments.svelte.ts';
 	import { matrix, signOut } from '../lib/matrix.svelte.ts';
 	import { goBack, navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
@@ -276,6 +278,17 @@
 				<Button type="submit" name="Send confirmation link" disabled={busy || !newEmail.trim()} />
 			</form>
 		{/if}
+	</section>
+
+	<!-- Experiments -->
+	<section class="flex flex-col gap-3">
+		<Title title="Experiments" />
+		<p class="text-body-sm text-secondary">Only changed on this device.</p>
+		<SelectField
+			label="Pinned messages"
+			options={Object.entries(PINNED_LAYOUTS).map(([value, label]) => ({ value, label }))}
+			bind:value={() => experiments.pinnedLayout, setPinnedLayout}
+		/>
 	</section>
 
 	<Button name="Sign out" variant="danger" onClick={signOutAndLeave} />

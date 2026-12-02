@@ -2,54 +2,30 @@
 	import { tick } from 'svelte';
 	import {
 		loadOlder,
-		participants,
 		resendMessage,
 		setPinned,
-		updateDetails,
 		type ChatMessage as Message,
 		type EventRoom,
 		type ReportErrors
 	} from '../lib/eventRoom.svelte.ts';
 	import { endPoll, votePoll } from '../lib/polls.ts';
-	import { sendRelated } from '../lib/relations.ts';
+	import type { SeenPins } from '../lib/seenPins.svelte.ts';
 	import ChatMessage from './chatMessage.svelte';
-	import ChatPoll from './chatPoll.svelte';
 	import { PLUGINS, pluginForMsgtype } from '../plugins/registry.ts';
 	import MessageComposer from './messageComposer.svelte';
-	import PinnedList from './pinnedList.svelte';
-	import Tabs from './tabs.svelte';
+	import PluginMessage from './pluginMessage.svelte';
 
-	/**
-	 * The event's chat, in two tabs: Messages (the messages and the bar to write
-	 * in) and Pinned (the pinned messages, polls and bring-lists working as in
-	 * the chat).
-	 */
+	/** The event's chat: the messages and the bar to write in. */
 	let {
 		roomId,
 		room,
-		reportErrors
-	}: { roomId: string; room: EventRoom; reportErrors: ReportErrors } = $props();
-
-	const pluginEvent = $derived({
-		details: room.details,
-		myUserId: room.myUserId,
-		participants: participants(room)
-	});
+		reportErrors,
+		seen
+	}: { roomId: string; room: EventRoom; reportErrors: ReportErrors; seen: SeenPins } = $props();
 
 	// When the chat opened this event, by this device's clock: messages sent
 	// after it arrived while it was open (see MessageProps.live).
 	const openedAt = $derived.by(() => (void roomId, Date.now()));
-
-	/**
-	 * Runs a plugin's action, showing an error on the page if it fails and
-	 * then rejecting, so the plugin knows too.
-	 */
-	async function reported(action: () => Promise<void>) {
-		const run = action();
-		await reportErrors(() => run);
-		// Awaiting it again rethrows whatever it was rejected with.
-		await run;
-	}
 
 	let chat = $state<HTMLElement>();
 	// Stick to the newest message unless the user has scrolled up to read.
@@ -63,82 +39,23 @@
 		tick().then(() => chat && (chat.scrollTop = chat.scrollHeight));
 	});
 
-	// The open tab. The chat stays in the page while Pinned is open, but hidden,
-	// which loses its scroll position: it's kept here and put back on return.
-	let tab = $state<'chat' | 'pinned'>('chat');
-	let chatScroll = 0;
-
-	async function selectTab(next: string) {
-		if (next === tab || (next !== 'chat' && next !== 'pinned')) return;
-		if (tab === 'chat') leftChatAt = Date.now();
-		tab = next;
-		if (next !== 'chat') return;
-		await tick();
-		if (chat) chat.scrollTop = atBottom ? chat.scrollHeight : chatScroll;
-	}
-
-	// The Chat tab's dot: messages from others that arrived since you switched to Pinned.
-	let leftChatAt = $state(0);
-	const unreadChat = $derived(
-		tab !== 'chat' && messages.some((m) => !m.own && m.localTs > leftChatAt)
-	);
-
-	// The Pinned tab's dot: pins you haven't seen on the Pinned tab yet. Kept
-	// per event on this device, so it stays after reloading.
-	const seenKey = $derived(`hyggr:seen-pins:${roomId}`);
-	let seenPins = $derived(readSeen(seenKey));
-	const newPins = $derived(tab !== 'pinned' && room.pinned.some((m) => !seenPins.includes(m.id)));
-
-	function readSeen(key: string): string[] {
-		try {
-			const ids: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-			return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [];
-		} catch {
-			// No storage (e.g. a private window): every pin counts as new.
-			return [];
-		}
-	}
-
-	function markSeen(ids: string[]) {
-		seenPins = ids;
-		try {
-			localStorage.setItem(seenKey, JSON.stringify(ids));
-		} catch {
-			// No storage: only remembered until the page closes.
-		}
-	}
-
-	// Looking at the Pinned tab sees all of them. Only the current pins are
-	// kept, so the list doesn't grow.
-	$effect(() => {
-		const ids = room.pinned.map((m) => m.id);
-		if (tab === 'pinned' && ids.some((id) => !seenPins.includes(id))) markSeen(ids);
-	});
-
 	async function togglePin(message: Message) {
 		// A pin of your own isn't news to you.
 		const pinning = !message.pinned;
-		if (pinning) markSeen([...seenPins, message.id]);
+		if (pinning) seen.set([...seen.ids, message.id]);
 		await reportErrors(async () => {
 			try {
 				await setPinned(roomId, message.id, pinning);
 			} catch (err) {
 				// Not pinned after all: a later pin by someone else is news.
-				if (pinning) markSeen(seenPins.filter((id) => id !== message.id));
+				if (pinning) seen.set(seen.ids.filter((id) => id !== message.id));
 				throw err;
 			}
 		});
 	}
 
-	async function jumpFromPinned(id: string) {
-		await selectTab('chat');
-		await jumpTo(id);
-	}
-
 	function onScroll() {
-		// Hidden (on the Pinned tab), the chat reads as scrolled to the top.
-		if (!chat || tab !== 'chat') return;
-		chatScroll = chat.scrollTop;
+		if (!chat) return;
 		atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 40;
 		loadOlderIfNeeded();
 	}
@@ -147,14 +64,13 @@
 	// scroll, e.g. when the newest events are mostly RSVPs and other
 	// non-messages. A load that works checks again; one that fails ends it.
 	function loadOlderIfNeeded() {
-		if (!chat || tab !== 'chat' || !room.hasOlder || room.loadingOlder || jumping) return;
+		if (!chat || !room.hasOlder || room.loadingOlder || jumping) return;
 		if (chat.scrollTop >= 40 && chat.scrollHeight > chat.clientHeight) return;
 		older().then((loaded) => loaded && requestAnimationFrame(loadOlderIfNeeded));
 	}
 
 	$effect(() => {
 		void messages.length;
-		void tab;
 		tick().then(loadOlderIfNeeded);
 	});
 
@@ -209,7 +125,8 @@
 		clearTimeout(jumpTimer);
 	});
 
-	async function jumpTo(id: string) {
+	/** Shows a message, e.g. a pinned one, in the chat. */
+	export async function jumpTo(id: string) {
 		// A load still going would move the chat in the middle of the scroll.
 		await loadingOlder;
 		if (!chat) return;
@@ -249,118 +166,39 @@
 	}
 </script>
 
-<!-- A plugin's message, e.g. a wheel or a bring-list. -->
-{#snippet pluginWidget(message: Message, live: boolean)}
-	{@const plugin = message.custom && pluginForMsgtype(message.custom.msgtype)}
-	{#if plugin}
-		<plugin.Message
-			{roomId}
-			{message}
-			event={pluginEvent}
-			setDetails={room.canEdit
-				? (changes) => reported(() => updateDetails(roomId, changes))
-				: undefined}
-			{reportErrors}
-			send={message.state === 'sent'
-				? (type, content) =>
-						reported(() => sendRelated(roomId, message.id, plugin.msgtype, type, content))
-				: undefined}
-			{live}
-		/>
-	{/if}
-{/snippet}
-
-<!-- A pinned poll or plugin message, working the same as in the chat. -->
-{#snippet pinnedWidget(message: Message)}
-	{#if message.poll}
-		<ChatPoll
-			poll={message.poll}
-			onVote={(answerId) => reportErrors(() => votePoll(roomId, message.id, answerId))}
-			onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
-		/>
-	{:else if message.custom && pluginForMsgtype(message.custom.msgtype)}
-		{@render pluginWidget(message, false)}
-	{:else}
-		<!-- A plugin this app doesn't have: its text, as in the chat. -->
-		<p class="rounded-md border border-default bg-canvas px-4 py-2 break-words whitespace-pre-line">
-			{message.body}
-		</p>
-	{/if}
-{/snippet}
-
 <section
 	class="flex min-h-64 flex-1 flex-col overflow-hidden rounded-md border border-default bg-surface"
 >
-	<div class="px-3 pt-3">
-		<Tabs
-			id="event-chat"
-			label="Event chat"
-			bind:selected={() => tab, selectTab}
-			tabs={[
-				{ id: 'chat', label: 'Messages', dot: unreadChat ? 'new messages' : undefined },
-				{
-					id: 'pinned',
-					label: room.pinned.length ? `Pinned (${room.pinned.length})` : 'Pinned',
-					dot: newPins ? 'new pins' : undefined
-				}
-			]}
-		/>
-	</div>
-
-	<div
-		id="event-chat-panel-pinned"
-		role="tabpanel"
-		aria-labelledby="event-chat-tab-pinned"
-		hidden={tab !== 'pinned'}
-		class="flex flex-1 flex-col overflow-y-auto px-4 py-4"
+	<ol
+		bind:this={chat}
+		onscroll={onScroll}
+		class="flex flex-1 flex-col gap-2 overflow-y-auto px-6 py-4"
+		aria-label="Messages"
 	>
-		<PinnedList
-			pinned={room.pinned}
-			onJump={jumpFromPinned}
-			onUnpin={room.canPin ? (id) => reportErrors(() => setPinned(roomId, id, false)) : undefined}
-			widget={pinnedWidget}
-		/>
-	</div>
+		<!-- Pushes messages to the bottom while the chat is short -->
+		<li class="mt-auto" aria-hidden="true"></li>
+		{#if room.loadingOlder}
+			<li class="text-center text-body-sm text-secondary">Loading older messages…</li>
+		{:else if !messages.length}
+			<li class="text-center text-secondary">No messages yet. Say hi!</li>
+		{/if}
+		{#each messages as message, i (message.id)}
+			{@const plugin = message.custom && pluginForMsgtype(message.custom.msgtype)}
+			{#snippet pluginMessage()}
+				<PluginMessage {roomId} {room} {message} live={message.localTs > openedAt} {reportErrors} />
+			{/snippet}
+			<ChatMessage
+				content={plugin ? pluginMessage : undefined}
+				{message}
+				showSender={showSender(i)}
+				highlighted={highlighted === message.id}
+				onRetry={() => reportErrors(() => resendMessage(roomId, message.id))}
+				onTogglePin={room.canPin ? () => togglePin(message) : undefined}
+				onVote={(answerId) => reportErrors(() => votePoll(roomId, message.id, answerId))}
+				onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
+			/>
+		{/each}
+	</ol>
 
-	<!-- Hidden, not removed, on the Pinned tab, so a half-written message stays. -->
-	<div
-		id="event-chat-panel-chat"
-		role="tabpanel"
-		aria-labelledby="event-chat-tab-chat"
-		hidden={tab !== 'chat'}
-		class="flex min-h-0 flex-1 flex-col"
-	>
-		<ol
-			bind:this={chat}
-			onscroll={onScroll}
-			class="flex flex-1 flex-col gap-2 overflow-y-auto px-6 py-4"
-			aria-label="Messages"
-		>
-			<!-- Pushes messages to the bottom while the chat is short -->
-			<li class="mt-auto" aria-hidden="true"></li>
-			{#if room.loadingOlder}
-				<li class="text-center text-body-sm text-secondary">Loading older messages…</li>
-			{:else if !messages.length}
-				<li class="text-center text-secondary">No messages yet. Say hi!</li>
-			{/if}
-			{#each messages as message, i (message.id)}
-				{@const plugin = message.custom && pluginForMsgtype(message.custom.msgtype)}
-				{#snippet pluginMessage()}
-					{@render pluginWidget(message, message.localTs > openedAt)}
-				{/snippet}
-				<ChatMessage
-					content={plugin ? pluginMessage : undefined}
-					{message}
-					showSender={showSender(i)}
-					highlighted={highlighted === message.id}
-					onRetry={() => reportErrors(() => resendMessage(roomId, message.id))}
-					onTogglePin={room.canPin ? () => togglePin(message) : undefined}
-					onVote={(answerId) => reportErrors(() => votePoll(roomId, message.id, answerId))}
-					onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
-				/>
-			{/each}
-		</ol>
-
-		<MessageComposer {roomId} {reportErrors} plugins={PLUGINS} onSend={() => (atBottom = true)} />
-	</div>
+	<MessageComposer {roomId} {reportErrors} plugins={PLUGINS} onSend={() => (atBottom = true)} />
 </section>
