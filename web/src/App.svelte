@@ -31,11 +31,11 @@
 	// login page. Also runs when someone logs out while on one of them.
 	const signedInOnly = ['/', '/account', '/create-event', '/create-account'];
 	// Only accounts with a password may organise: guests on a participant list go home.
-	const passwordOnly = ['/create-event'];
+	const passwordOnly = ['/create-event', '/'];
 	$effect(() => {
 		if (signedInOnly.includes(route.path) && !session.matrix) navigate('/login', { replace: true });
 		else if (passwordOnly.includes(route.path) && !session.matrix?.hasPassword)
-			navigate('/', { replace: true });
+			navigate('/register', { replace: true });
 	});
 </script>
 
