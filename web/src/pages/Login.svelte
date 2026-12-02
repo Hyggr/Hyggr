@@ -35,7 +35,7 @@
 </script>
 
 <div class="flex flex-col items-center">
-	<div class="flex w-100 flex-col gap-5">
+	<div class="flex w-full max-w-100 flex-col gap-5 px-1.25">
 		<div class="flex flex-col items-center">
 			<Title title="Login Screen" size="ExtraLarge" />
 		</div>
