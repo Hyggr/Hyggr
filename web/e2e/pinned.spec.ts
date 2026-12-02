@@ -17,7 +17,8 @@ test('a pinned bring list works from the pinned messages', async ({ page, newPag
 	await createEvent(page, { title });
 	const link = await inviteParticipant(page, title, 'Gus Guest');
 
-	// Post a bring list and pin it.
+	// Post a bring list in the chat and pin it.
+	await page.getByRole('tab', { name: 'Chat' }).click();
 	await postBringList(page, ['Chips', 'Soda'], 'Snacks');
 
 	const list = page.getByRole('group', { name: 'Message from Olivia Organiser' });
