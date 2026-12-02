@@ -87,14 +87,8 @@ export async function requestEmail(address: string): Promise<PendingEmail> {
 	const email = checkEmail(address);
 	const client = getClient();
 	const clientSecret = client.generateClientSecret();
-	try {
-		const { sid } = await client.requestAdd3pidEmailToken(email, clientSecret, 1);
-		return { address: email, sid, clientSecret };
-	} catch (e) {
-		if (e instanceof MatrixError && e.errcode === 'M_THREEPID_IN_USE')
-			throw new Error('That email is already used by another account.');
-		throw e;
-	}
+	const { sid } = await client.requestAdd3pidEmailToken(email, clientSecret, 1);
+	return { address: email, sid, clientSecret };
 }
 
 /**
@@ -147,10 +141,12 @@ export async function requestPasswordReset(address: string): Promise<PendingEmai
  */
 export async function resetPassword(pending: PendingEmail, password: string): Promise<void> {
 	checkPassword(password);
-	const creds = { sid: pending.sid, client_secret: pending.clientSecret };
 	try {
 		await signedOutClient().setPassword(
-			{ type: 'm.login.email.identity', threepid_creds: creds, threepidCreds: creds },
+			{
+				type: 'm.login.email.identity',
+				threepid_creds: { sid: pending.sid, client_secret: pending.clientSecret }
+			},
 			password,
 			false
 		);

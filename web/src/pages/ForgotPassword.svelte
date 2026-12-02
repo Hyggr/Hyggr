@@ -42,6 +42,7 @@
 	let busy = $state(false);
 
 	async function run(action: () => Promise<void>) {
+		if (busy) return;
 		error = '';
 		busy = true;
 		try {

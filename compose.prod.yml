@@ -68,7 +68,7 @@ services:
       HYGGR_SHARED_SECRET: ${HYGGR_SHARED_SECRET}
       HYGGR_BOT_USERNAME: ${HYGGR_BOT_USERNAME:-hyggrbot}
 
-  # HTTPS and the web app; forwards /api to the Go server and /_matrix to Synapse.
+  # HTTPS and the web app; forwards /api to the Go server and /_matrix and /_synapse/client to Synapse.
   caddy:
     build:
       context: .
