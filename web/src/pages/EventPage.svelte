@@ -1,5 +1,4 @@
 <script lang="ts">
-	import ChevronLeft from '@iconify-svelte/akar-icons/chevron-left';
 	import Pin from '@iconify-svelte/akar-icons/pin';
 	import { tick } from 'svelte';
 	import Button from '../components/button.svelte';
@@ -13,7 +12,6 @@
 	import { openEventRoom, type EventRoom, type ReportErrors } from '../lib/eventRoom.svelte.ts';
 	import { experiments, type PinnedLayout } from '../lib/experiments.svelte.ts';
 	import { matrix } from '../lib/matrix.svelte.ts';
-	import { navigate } from '../lib/router.svelte.ts';
 	import { SeenPins } from '../lib/seenPins.svelte.ts';
 	import { PLUGINS } from '../plugins/registry.ts';
 
@@ -127,66 +125,34 @@
 </script>
 
 <div class="mx-auto flex h-[calc(100dvh-6rem)] max-w-md flex-col gap-3">
-	{#snippet back()}
-		<Button variant="icon" onClick={() => navigate('/home')} ariaLabel="Back to home">
-			<ChevronLeft class="h-4 w-4" />
-		</Button>
-	{/snippet}
-
 	{#if !signedIn}
-		{@render back()}
 		<p class="rounded-md bg-surface p-4">
 			<a href="/" class="font-bold text-accent-primary underline">Sign in</a> to see this event.
 		</p>
 	{:else if !room || room.status === 'loading'}
-		{@render back()}
 		<p class="rounded-md bg-surface p-4 text-secondary">Loading the event…</p>
 	{:else if room.status === 'missing' || !room.details}
-		{@render back()}
 		<p class="rounded-md bg-surface p-4">
 			This event doesn't exist, or you haven't been invited to it.
 		</p>
 	{:else if room.membership !== 'join'}
 		<!-- No chat until you've joined: just the summary, with its Join button. -->
-		{@render back()}
 		<ErrorMessage message={error} />
 		<div class="min-h-0 flex-1 overflow-y-auto pb-3">
 			<EventSummary {roomId} {room} details={room.details} {reportErrors} />
 		</div>
 	{:else}
-		<div class="flex items-center gap-2">
-			{@render back()}
-			<div class="flex-1">
-				<Tabs
-					id="event-page"
-					label="Event page"
-					bind:selected={() => page, show}
-					tabs={[
-						{ id: 'event', label: 'Event', dot: pinsDot('event') },
-						{ id: 'chat', label: 'Chat', dot: unreadChat ? 'new messages' : undefined },
-						...(layout === 'tab' ? [{ id: 'pinned', label: 'Pinned', dot: pinsDot('pinned') }] : [])
-					]}
-				/>
-			</div>
-			{#if layout === 'popup'}
-				<!-- Kept in place on the Event page, only hidden, so the tabs don't shift. -->
-				<div class="relative" class:invisible={page !== 'chat'}>
-					<Button
-						variant="icon"
-						onClick={() => pinsSheet?.open()}
-						ariaLabel={pinnedLabel(room) + (newPins ? ' (new pins)' : '')}
-					>
-						<Pin class="h-4 w-4" />
-					</Button>
-					{#if newPins}
-						<span
-							class="pointer-events-none absolute top-1 right-1 h-2 w-2 rounded-full bg-accent-primary"
-							aria-hidden="true"
-						></span>
-					{/if}
-				</div>
-			{/if}
-		</div>
+		<Tabs
+			id="event-page"
+			label="Event page"
+			look="dots"
+			bind:selected={() => page, show}
+			tabs={[
+				{ id: 'event', label: 'Event', dot: pinsDot('event') },
+				{ id: 'chat', label: 'Chat', dot: unreadChat ? 'new messages' : undefined },
+				...(layout === 'tab' ? [{ id: 'pinned', label: 'Pinned', dot: pinsDot('pinned') }] : [])
+			]}
+		/>
 		<ErrorMessage message={error} />
 		<div
 			bind:this={strip}
@@ -211,9 +177,28 @@
 				id="event-page-panel-chat"
 				role="tabpanel"
 				aria-labelledby="event-page-tab-chat"
-				class="flex w-full shrink-0 snap-start snap-always flex-col pb-3"
+				class="relative flex w-full shrink-0 snap-start snap-always flex-col pb-3"
 			>
 				<EventChat bind:this={chat} {roomId} {room} {reportErrors} {seen} />
+				{#if layout === 'popup'}
+					<!-- Floats over the messages' top-right corner. -->
+					<div class="absolute top-3 right-3 z-10">
+						<Button
+							variant="pill"
+							onClick={() => pinsSheet?.open()}
+							ariaLabel={pinnedLabel(room) + (newPins ? ' (new pins)' : '')}
+							class="p-2 text-accent-primary shadow-md"
+						>
+							<Pin class="h-5 w-5" />
+						</Button>
+						{#if newPins}
+							<span
+								class="pointer-events-none absolute top-0 right-0 h-2.5 w-2.5 rounded-full bg-accent-glow ring-2 ring-surface"
+								aria-hidden="true"
+							></span>
+						{/if}
+					</div>
+				{/if}
 			</div>
 			{#if layout === 'tab'}
 				<div

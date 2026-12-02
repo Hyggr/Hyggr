@@ -1,5 +1,5 @@
 // The organiser pins a bring list; a guest uses it from the pinned messages,
-// opened with the pin button above the chat (the default layout).
+// opened with the pin button in the chat's corner (the default layout).
 import { expect } from '@playwright/test';
 import {
 	acceptInvite,
