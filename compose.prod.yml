@@ -42,6 +42,11 @@ services:
       <<: *instance
       PGPASSWORD: ${POSTGRES_PASSWORD}
       HYGGR_SHARED_SECRET: ${HYGGR_SHARED_SECRET:?set HYGGR_SHARED_SECRET in .env}
+      HYGGR_SMTP_HOST: ${HYGGR_SMTP_HOST:-}
+      HYGGR_SMTP_PORT: ${HYGGR_SMTP_PORT:-}
+      HYGGR_SMTP_USER: ${HYGGR_SMTP_USER:-}
+      HYGGR_SMTP_PASSWORD: ${HYGGR_SMTP_PASSWORD:-}
+      HYGGR_SMTP_FROM: ${HYGGR_SMTP_FROM:-}
     entrypoint: ["sh", "/config/start-prod.sh"]
     volumes:
       - ./synapse:/config:ro,z
