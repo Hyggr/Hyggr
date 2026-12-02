@@ -72,6 +72,12 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       HYGGR_SHARED_SECRET: ${HYGGR_SHARED_SECRET}
       HYGGR_BOT_USERNAME: ${HYGGR_BOT_USERNAME:-hyggrbot}
+      # Emails when an event's date or place changes (see .env.example).
+      HYGGR_SMTP_HOST: ${HYGGR_SMTP_HOST:-}
+      HYGGR_SMTP_PORT: ${HYGGR_SMTP_PORT:-587}
+      HYGGR_SMTP_USER: ${HYGGR_SMTP_USER:-}
+      HYGGR_SMTP_PASSWORD: ${HYGGR_SMTP_PASSWORD:-}
+      HYGGR_SMTP_FROM: ${HYGGR_SMTP_FROM:-}
 
   # HTTPS and the web app; forwards /api to the Go server and /_matrix and /_synapse/client to Synapse.
   caddy:

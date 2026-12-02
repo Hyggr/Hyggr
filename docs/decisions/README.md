@@ -8,7 +8,7 @@ Design, architecture and process decisions made by the group, kept for the repor
 | [matrix-rooms.md](matrix-rooms.md) | Events as Matrix rooms |
 | [database.md](database.md) | Our database vs. Synapse |
 | [invites-and-guests.md](invites-and-guests.md) | Invites, guests and participants |
-| [accounts.md](accounts.md) | Accounts and recovery |
+| [accounts.md](accounts.md) | Accounts, recovery and email notifications |
 | [chat-and-plugins.md](chat-and-plugins.md) | Chat features and plugins |
 | [ui-and-design.md](ui-and-design.md) | UI and design |
 | [testing-and-ci.md](testing-and-ci.md) | Testing and CI |

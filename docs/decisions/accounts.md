@@ -1,6 +1,9 @@
-# Accounts and recovery
+# Accounts, recovery and email notifications
 
 - **A forgotten password is reset by email through Synapse's own password reset.** "Forgot password?" on the login page asks for the account's email; Synapse emails a link, and once it's opened the new password is set and you're signed in. Reason not recorded. Rejected: the Go server sending its own recovery emails with Hyggr's `recovery` table. *2026-12-02, issue #129.*
 - **Resetting the password keeps the account's other devices signed in.** Reason not recorded. Rejected: signing them all out (Synapse's default). *2026-12-02, issue #129.*
 - **Resetting the password leaves the encryption keys alone.** The new sign-in has to be verified from another device to read earlier encrypted messages. Reason not recorded. Rejected: making new encryption keys and a new key backup, as the guest upgrade does. *2026-12-02, issue #129.*
 - **You can sign in with the email on your account instead of the username.** Reason not recorded. Rejected: recovering only the password. *2026-12-02, issue #129.*
+- **Members get an email when an event's date or place changes.** Every change counts: a new date, time or place, one set for the first time, and one removed. Members who have joined get it if they have an email on their account, except whoever made the change. Reason not recorded. Rejected: also emailing people invited who haven't joined, and only those who answered Going or Maybe. *2026-12-02, issue #117.*
+- **The emails are on by default, with an off switch on the Account page.** Every email says where to turn them off. Reason not recorded. Rejected: off until turned on, and no setting at all. *2026-12-02, issue #117.*
+- **The email is sent a few minutes after the last change, as one email with the final date and place.** No email is sent if they're changed back. Reason not recorded. Rejected: one email per change, sent right away. *2026-12-02, issue #117.*

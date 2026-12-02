@@ -92,6 +92,10 @@ let
   # settings are written at each start, from the credentials, to a file only
   # Synapse can read.
   emailConfig = "/run/${synapseName}/email.json";
+  smtpCredentials = lib.optionals (cfg.smtp != null) [
+    "smtp-user:${cfg.smtp.userFile}"
+    "smtp-password:${cfg.smtp.passwordFile}"
+  ];
   synapseStart =
     if cfg.smtp == null then
       synapse
@@ -204,9 +208,9 @@ in
     smtp = mkOption {
       default = null;
       description = ''
-        The mail server Synapse sends email through: the links for confirming an
-        email address and resetting a forgotten password. Without it no email
-        is sent, so neither works.
+        The mail server for email: Synapse's links for confirming an email
+        address and resetting a forgotten password, and the Go server's emails
+        when an event's date or place changes. Without it no email is sent.
       '';
       type = types.nullOr (
         types.submodule {
@@ -344,10 +348,7 @@ in
         LoadCredential = [
           "shared-secret:${cfg.sharedSecretFile}"
         ]
-        ++ lib.optionals (cfg.smtp != null) [
-          "smtp-user:${cfg.smtp.userFile}"
-          "smtp-password:${cfg.smtp.passwordFile}"
-        ];
+        ++ smtpCredentials;
       };
     };
 
@@ -371,14 +372,29 @@ in
         HYGGR_HOMESERVER_URL = "http://127.0.0.1:${toString cfg.synapsePort}";
         # The user is named: the static binary can't look up its dynamic user.
         HYGGR_DATABASE_URL = "postgres://${name}@/${name}?host=/run/postgresql";
+      }
+      // lib.optionalAttrs (cfg.smtp != null) {
+        HYGGR_SMTP_HOST = cfg.smtp.host;
+        HYGGR_SMTP_PORT = toString cfg.smtp.port;
+        HYGGR_SMTP_FROM = cfg.smtp.from;
       };
       script = ''
         HYGGR_SHARED_SECRET="$(< "$CREDENTIALS_DIRECTORY/shared-secret")"
         export HYGGR_SHARED_SECRET
+      ''
+      + lib.optionalString (cfg.smtp != null) ''
+        HYGGR_SMTP_USER="$(< "$CREDENTIALS_DIRECTORY/smtp-user")"
+        HYGGR_SMTP_PASSWORD="$(< "$CREDENTIALS_DIRECTORY/smtp-password")"
+        export HYGGR_SMTP_USER HYGGR_SMTP_PASSWORD
+      ''
+      + ''
         exec ${app}/bin/hyggr
       '';
       serviceConfig = serviceDefaults // {
-        LoadCredential = [ "shared-secret:${cfg.sharedSecretFile}" ];
+        LoadCredential = [
+          "shared-secret:${cfg.sharedSecretFile}"
+        ]
+        ++ smtpCredentials;
       };
     };
 

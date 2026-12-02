@@ -3,7 +3,12 @@
 // it. Your name is changed with setMyName in eventRoom.svelte.ts. Everything but
 // the guest upgrade goes straight to Synapse.
 
-import { MatrixError, type IAddThreePidOnlyBody } from 'matrix-js-sdk';
+import {
+	ClientEvent,
+	MatrixError,
+	type IAddThreePidOnlyBody,
+	type MatrixEvent
+} from 'matrix-js-sdk';
 import { api } from './api.ts';
 import {
 	getClient,
@@ -160,4 +165,44 @@ export async function resetPassword(pending: PendingEmail, password: string): Pr
 	} catch {
 		throw new Error('Your new password is set, but signing in failed. Sign in with it.');
 	}
+}
+
+const NOTIFICATIONS = 'hyggr.notifications';
+
+/** Your notification settings, which the Go server reads before emailing you. */
+interface NotificationSettings {
+	/** An email when an event's date or place changes. Unset means yes. */
+	eventChanges?: boolean;
+}
+
+declare module 'matrix-js-sdk' {
+	interface AccountDataEvents {
+		[NOTIFICATIONS]: NotificationSettings;
+	}
+}
+
+/**
+ * Calls onChange with whether you get an email when one of your events' date
+ * or place changes: now, and again whenever that changes, e.g. once the sync
+ * brings the saved setting. Returns a function that stops it.
+ */
+export function watchEmailsOnEventChanges(onChange: (on: boolean) => void): () => void {
+	const client = getClient();
+	const update = () =>
+		onChange(
+			client.getAccountData(NOTIFICATIONS)?.getContent<NotificationSettings>()?.eventChanges !==
+				false
+		);
+	const listener = (event: MatrixEvent) => {
+		if (event.getType() === NOTIFICATIONS) update();
+	};
+	update();
+	client.on(ClientEvent.AccountData, listener);
+	return () => client.off(ClientEvent.AccountData, listener);
+}
+
+export async function setEmailsOnEventChanges(on: boolean): Promise<void> {
+	const client = getClient();
+	const settings = client.getAccountData(NOTIFICATIONS)?.getContent<NotificationSettings>();
+	await client.setAccountData(NOTIFICATIONS, { ...settings, eventChanges: on });
 }

@@ -15,7 +15,12 @@ import (
 	"github.com/Hyggr/Hyggr/server/internal/api"
 	"github.com/Hyggr/Hyggr/server/internal/config"
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
+	"github.com/Hyggr/Hyggr/server/internal/notify"
 	"github.com/Hyggr/Hyggr/server/internal/store"
+
+	// The time zones, for a server without them installed (e.g. the static
+	// binary in a container).
+	_ "time/tzdata"
 )
 
 func main() {
@@ -51,6 +56,22 @@ func run() error {
 		return err
 	}
 	slog.Info("bot logged in", "user_id", bot.UserID)
+
+	if cfg.SMTP.Host == "" {
+		slog.Info("no emails about changes to events: HYGGR_SMTP_HOST is not set")
+	} else {
+		n := &notify.Notifier{
+			Bot:   bot,
+			Store: db,
+			Mail: notify.SMTP{
+				Host: cfg.SMTP.Host, Port: cfg.SMTP.Port,
+				User: cfg.SMTP.User, Password: cfg.SMTP.Password, From: cfg.SMTP.From,
+			},
+			PublicURL: cfg.PublicURL,
+			Location:  cfg.TimeZone,
+		}
+		go n.Run(ctx)
+	}
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,

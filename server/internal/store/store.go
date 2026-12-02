@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -299,4 +300,94 @@ func (s *Store) IsGuest(ctx context.Context, userID string) (bool, error) {
 	}
 
 	return guest, nil
+}
+
+// SyncPosition is where the server's sync with Synapse got to, or "" before
+// the first sync.
+func (s *Store) SyncPosition(ctx context.Context) (string, error) {
+	var next string
+	err := s.db.QueryRowContext(ctx, `SELECT next_batch FROM sync_position`).Scan(&next)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("sync position: %w", err)
+	}
+	return next, nil
+}
+
+// SaveSyncPosition remembers where the sync got to.
+func (s *Store) SaveSyncPosition(ctx context.Context, next string) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO sync_position (next_batch) VALUES ($1)
+		 ON CONFLICT (id) DO UPDATE SET next_batch = EXCLUDED.next_batch`,
+		next)
+	if err != nil {
+		return fmt.Errorf("save sync position: %w", err)
+	}
+	return nil
+}
+
+// When is an event's date and place.
+type When struct {
+	Date, EndDate, Location *string
+}
+
+// EventChange is an event whose date or place changed: what they were before,
+// and who changed them.
+type EventChange struct {
+	RoomID    string
+	Before    When
+	ChangedBy []string
+}
+
+// RecordChange notes that by changed an event's date or place, and sends the
+// email at due. A change to an event that already has one waiting keeps that
+// one's date and place from before, adds by, and moves it to due.
+func (s *Store) RecordChange(ctx context.Context, roomID string, before When, by string, due time.Time) error {
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO event_changes (room_id, old_date, old_end_date, old_location, changed_by, due_at)
+		 VALUES ($1, $2, $3, $4, ARRAY[$5], $6)
+		 ON CONFLICT (room_id) DO UPDATE SET
+		   changed_by = CASE WHEN $5 = ANY(event_changes.changed_by)
+		     THEN event_changes.changed_by ELSE event_changes.changed_by || $5 END,
+		   due_at = EXCLUDED.due_at`,
+		roomID, before.Date, before.EndDate, before.Location, by, due)
+	if err != nil {
+		return fmt.Errorf("record change: %w", err)
+	}
+	return nil
+}
+
+// DueChanges is the changes whose email is due at now.
+func (s *Store) DueChanges(ctx context.Context, now time.Time) ([]EventChange, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT room_id, old_date, old_end_date, old_location, array_to_json(changed_by)
+		 FROM event_changes WHERE due_at <= $1 ORDER BY due_at`,
+		now)
+	if err != nil {
+		return nil, fmt.Errorf("due changes: %w", err)
+	}
+	defer rows.Close()
+	var changes []EventChange
+	for rows.Next() {
+		var c EventChange
+		var by []byte
+		if err := rows.Scan(&c.RoomID, &c.Before.Date, &c.Before.EndDate, &c.Before.Location, &by); err != nil {
+			return nil, fmt.Errorf("due changes: %w", err)
+		}
+		if err := json.Unmarshal(by, &c.ChangedBy); err != nil {
+			return nil, fmt.Errorf("due changes: %w", err)
+		}
+		changes = append(changes, c)
+	}
+	return changes, rows.Err()
+}
+
+// DeleteChange forgets an event's change once it's been handled.
+func (s *Store) DeleteChange(ctx context.Context, roomID string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM event_changes WHERE room_id = $1`, roomID); err != nil {
+		return fmt.Errorf("delete change: %w", err)
+	}
+	return nil
 }
