@@ -16,6 +16,7 @@
 		type PendingEmail
 	} from '../lib/account.ts';
 	import { setMyName } from '../lib/eventRoom.svelte.ts';
+	import { experiments, PINNED_LAYOUTS, setPinnedLayout } from '../lib/experiments.svelte.ts';
 	import { matrix, signOut } from '../lib/matrix.svelte.ts';
 	import { goBack, navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
@@ -276,6 +277,30 @@
 				<Button type="submit" name="Send confirmation link" disabled={busy || !newEmail.trim()} />
 			</form>
 		{/if}
+	</section>
+
+	<!-- Experiments -->
+	<section class="flex flex-col gap-3">
+		<Title title="Experiments" />
+		<p class="text-body-sm text-secondary">
+			Layouts we're trying out. Only changed on this device.
+		</p>
+		<fieldset class="flex flex-col gap-3">
+			<legend class="mb-3 text-label">Pinned messages</legend>
+			{#each Object.entries(PINNED_LAYOUTS) as [value, label] (value)}
+				<label class="flex items-center gap-3">
+					<input
+						type="radio"
+						name="pinned-layout"
+						{value}
+						checked={experiments.pinnedLayout === value}
+						onchange={() => setPinnedLayout(value)}
+						class="size-5 shrink-0 accent-accent-primary"
+					/>
+					{label}
+				</label>
+			{/each}
+		</fieldset>
 	</section>
 
 	<Button name="Sign out" variant="danger" onClick={signOutAndLeave} />

@@ -1,13 +1,20 @@
 <script lang="ts">
 	import ChevronLeft from '@iconify-svelte/akar-icons/chevron-left';
+	import Pin from '@iconify-svelte/akar-icons/pin';
+	import { tick } from 'svelte';
 	import Button from '../components/button.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import EventChat from '../components/eventChat.svelte';
+	import EventPinned from '../components/eventPinned.svelte';
 	import EventSummary from '../components/eventSummary.svelte';
+	import Sheet from '../components/sheet.svelte';
 	import Tabs from '../components/tabs.svelte';
+	import Title from '../components/title.svelte';
 	import { openEventRoom, type EventRoom, type ReportErrors } from '../lib/eventRoom.svelte.ts';
+	import { experiments } from '../lib/experiments.svelte.ts';
 	import { matrix } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
+	import { SeenPins } from '../lib/seenPins.svelte.ts';
 	import { PLUGINS } from '../plugins/registry.ts';
 
 	// Plugins whose messages get follow-ups, e.g. claims on a bring-list.
@@ -42,9 +49,14 @@
 		}
 	};
 
-	// The event and its chat sit side by side in a strip that snaps to one of
-	// them: swipe it, or pick one with the switcher.
-	type Page = 'event' | 'chat';
+	// The event and its chat (and the pinned messages, in that layout) sit side
+	// by side in a strip that snaps to one of them: swipe it, or pick one with
+	// the switcher.
+	type Page = 'event' | 'chat' | 'pinned';
+	const layout = $derived(experiments.pinnedLayout);
+	const pages = $derived<Page[]>(
+		layout === 'tab' ? ['event', 'chat', 'pinned'] : ['event', 'chat']
+	);
 	let page = $state<Page>('event');
 	let strip = $state<HTMLElement>();
 	// Where a switcher tap is scrolling to, so the scroll on the way there
@@ -60,15 +72,16 @@
 	});
 
 	function show(next: string) {
-		if ((next !== 'event' && next !== 'chat') || !strip) return;
-		scrollingTo = next;
-		select(next);
-		strip.scrollTo({ left: next === 'chat' ? strip.clientWidth : 0, behavior: 'smooth' });
+		const i = pages.indexOf(next as Page);
+		if (i < 0 || !strip) return;
+		scrollingTo = pages[i];
+		select(pages[i]);
+		strip.scrollTo({ left: i * strip.clientWidth, behavior: 'smooth' });
 	}
 
 	function onScroll() {
 		if (!strip) return;
-		const at: Page = strip.scrollLeft > strip.clientWidth / 2 ? 'chat' : 'event';
+		const at = pages[Math.round(strip.scrollLeft / strip.clientWidth)];
 		if (scrollingTo) {
 			if (at !== scrollingTo) return;
 			scrollingTo = null;
@@ -84,9 +97,31 @@
 
 	// The Chat dot: messages from others that arrived while the summary was open.
 	let leftChatAt = $state(Date.now());
+	const pinnedLabel = (r: EventRoom) =>
+		r.pinned.length ? `Pinned (${r.pinned.length})` : 'Pinned';
+
 	const unreadChat = $derived(
 		page !== 'chat' && !!room?.messages.some((m) => !m.own && m.localTs > leftChatAt)
 	);
+
+	// Pins you haven't seen yet get a dot where the pinned messages are opened.
+	const seen = $derived(new SeenPins(roomId));
+	const newPins = $derived(!!room && seen.hasNew(room.pinned));
+	// The page the pinned messages are on, if any (the popup opens over the chat).
+	const pinsPage = $derived<Page | null>(
+		layout === 'event' ? 'event' : layout === 'tab' ? 'pinned' : null
+	);
+	const pinsDot = (where: Page) => (newPins && pinsPage === where ? 'new pins' : undefined);
+
+	let chat = $state<EventChat>();
+	let pinsSheet = $state<Sheet>();
+
+	async function jumpFromPinned(id: string) {
+		pinsSheet?.close();
+		show('chat');
+		await tick();
+		await chat?.jumpTo(id);
+	}
 </script>
 
 <div class="mx-auto flex h-[calc(100dvh-5rem)] max-w-md flex-col gap-3 px-3">
@@ -125,11 +160,30 @@
 					label="Event page"
 					bind:selected={() => page, show}
 					tabs={[
-						{ id: 'event', label: 'Event' },
-						{ id: 'chat', label: 'Chat', dot: unreadChat ? 'new messages' : undefined }
+						{ id: 'event', label: 'Event', dot: pinsDot('event') },
+						{ id: 'chat', label: 'Chat', dot: unreadChat ? 'new messages' : undefined },
+						...(layout === 'tab' ? [{ id: 'pinned', label: 'Pinned', dot: pinsDot('pinned') }] : [])
 					]}
 				/>
 			</div>
+			{#if layout === 'popup'}
+				<!-- Kept in place on the Event page, only hidden, so the tabs don't shift. -->
+				<div class="relative" class:invisible={page !== 'chat'}>
+					<Button
+						variant="icon"
+						onClick={() => pinsSheet?.open()}
+						ariaLabel={pinnedLabel(room) + (newPins ? ' (new pins)' : '')}
+					>
+						<Pin class="h-4 w-4" />
+					</Button>
+					{#if newPins}
+						<span
+							class="pointer-events-none absolute top-1 right-1 h-2 w-2 rounded-full bg-accent-primary"
+							aria-hidden="true"
+						></span>
+					{/if}
+				</div>
+			{/if}
 		</div>
 		<ErrorMessage message={error} />
 		<div
@@ -144,6 +198,19 @@
 				class="w-full shrink-0 snap-start snap-always overflow-y-auto pb-3"
 			>
 				<EventSummary {roomId} {room} details={room.details} {reportErrors} />
+				{#if layout === 'event'}
+					<section class="mt-3 flex flex-col gap-3 rounded-md bg-surface p-3">
+						<Title title={pinnedLabel(room)} size="Medium" />
+						<EventPinned
+							{roomId}
+							{room}
+							{reportErrors}
+							{seen}
+							visible={page === pinsPage}
+							onJump={jumpFromPinned}
+						/>
+					</section>
+				{/if}
 			</div>
 			<div
 				id="event-page-panel-chat"
@@ -151,8 +218,36 @@
 				aria-labelledby="event-page-tab-chat"
 				class="flex w-full shrink-0 snap-start snap-always flex-col pb-3"
 			>
-				<EventChat {roomId} {room} {reportErrors} />
+				<EventChat bind:this={chat} {roomId} {room} {reportErrors} {seen} />
 			</div>
+			{#if layout === 'tab'}
+				<div
+					id="event-page-panel-pinned"
+					role="tabpanel"
+					aria-labelledby="event-page-tab-pinned"
+					class="w-full shrink-0 snap-start snap-always overflow-y-auto pb-3"
+				>
+					<div
+						class="flex min-h-full flex-col rounded-md border border-default bg-surface px-4 py-4"
+					>
+						<EventPinned
+							{roomId}
+							{room}
+							{reportErrors}
+							{seen}
+							visible={page === pinsPage}
+							onJump={jumpFromPinned}
+						/>
+					</div>
+				</div>
+			{/if}
 		</div>
+		{#if layout === 'popup'}
+			<Sheet bind:this={pinsSheet} title={pinnedLabel(room)}>
+				<div class="flex flex-col p-4">
+					<EventPinned {roomId} {room} {reportErrors} {seen} onJump={jumpFromPinned} />
+				</div>
+			</Sheet>
+		{/if}
 	{/if}
 </div>

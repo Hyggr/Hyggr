@@ -1,0 +1,59 @@
+<script lang="ts">
+	import { setPinned, type EventRoom, type ReportErrors } from '../lib/eventRoom.svelte.ts';
+	import { endPoll, votePoll } from '../lib/polls.ts';
+	import type { SeenPins } from '../lib/seenPins.svelte.ts';
+	import { pluginForMsgtype } from '../plugins/registry.ts';
+	import ChatPoll from './chatPoll.svelte';
+	import PinnedList from './pinnedList.svelte';
+	import PluginMessage from './pluginMessage.svelte';
+
+	/**
+	 * An event's pinned messages, with polls and bring-lists working as in the
+	 * chat. While `visible`, every pin counts as seen.
+	 */
+	let {
+		roomId,
+		room,
+		reportErrors,
+		seen,
+		visible = true,
+		onJump
+	}: {
+		roomId: string;
+		room: EventRoom;
+		reportErrors: ReportErrors;
+		seen: SeenPins;
+		visible?: boolean;
+		/** "Jump to message": shows it in the chat. */
+		onJump: (id: string) => void;
+	} = $props();
+
+	// Only the current pins are kept, so the list doesn't grow.
+	$effect(() => {
+		if (visible && seen.hasNew(room.pinned)) seen.set(room.pinned.map((m) => m.id));
+	});
+</script>
+
+{#snippet widget(message: (typeof room.pinned)[number])}
+	{#if message.poll}
+		<ChatPoll
+			poll={message.poll}
+			onVote={(answerId) => reportErrors(() => votePoll(roomId, message.id, answerId))}
+			onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
+		/>
+	{:else if message.custom && pluginForMsgtype(message.custom.msgtype)}
+		<PluginMessage {roomId} {room} {message} live={false} {reportErrors} />
+	{:else}
+		<!-- A plugin this app doesn't have: its text, as in the chat. -->
+		<p class="rounded-md border border-default bg-canvas px-4 py-2 break-words whitespace-pre-line">
+			{message.body}
+		</p>
+	{/if}
+{/snippet}
+
+<PinnedList
+	pinned={room.pinned}
+	{onJump}
+	onUnpin={room.canPin ? (id) => reportErrors(() => setPinned(roomId, id, false)) : undefined}
+	{widget}
+/>

@@ -49,6 +49,7 @@
 		ReportErrors
 	} from '../lib/eventRoom.svelte.ts';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
+	import { SeenPins } from '../lib/seenPins.svelte.ts';
 	import { theme, toggleTheme } from '../lib/theme.svelte.ts';
 	import { groups, hex, hues, radii, textStyles } from './tokens.ts';
 
@@ -756,12 +757,17 @@
 
 		{#snippet chats()}
 			<div class="flex h-96 flex-col">
-				<EventChat roomId="!sample" room={sampleRoom} reportErrors={ignoreErrors} />
+				<EventChat
+					roomId="!sample"
+					room={sampleRoom}
+					reportErrors={ignoreErrors}
+					seen={new SeenPins('!sample')}
+				/>
 			</div>
 		{/snippet}
 		{@render component(
 			'eventChat',
-			'The Chat and Pinned tabs: the messages and the composer, and the pinned messages. Sending needs a signed-in client.',
+			'The messages and the composer. Sending needs a signed-in client.',
 			chats
 		)}
 
