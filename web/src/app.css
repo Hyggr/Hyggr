@@ -179,3 +179,11 @@ body {
 main {
 	margin: 0 auto;
 }
+
+/* For strips you swipe through, where the scrollbar would only be in the way. */
+@utility scrollbar-none {
+	scrollbar-width: none;
+	&::-webkit-scrollbar {
+		display: none;
+	}
+}
