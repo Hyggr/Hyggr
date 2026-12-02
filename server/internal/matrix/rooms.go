@@ -42,7 +42,10 @@ type EventDetails struct {
 func (b *Bot) CreateEventRoom(ctx context.Context, event config.Event, organizer string, encrypted bool) (roomID string, err error) {
 	initialState := []map[string]any{
 		{"type": "m.room.guest_access", "state_key": "", "content": map[string]string{"guest_access": "forbidden"}},
-		{"type": "hyggr.event", "state_key": "", "content": EventDetails{Title: event.Title, Description: event.Description, Organizer: organizer}},
+		{"type": "hyggr.event", "state_key": "", "content": EventDetails{
+			Title: event.Title, Description: event.Description,
+			Date: event.Date, Location: event.Location, Organizer: organizer,
+		}},
 	}
 	if encrypted {
 		initialState = append(initialState, map[string]any{

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Hyggr/Hyggr/server/internal/config"
@@ -95,6 +96,24 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	if utf8.RuneCountInString(in.Description) > 2000 {
 		writeError(w, http.StatusBadRequest, "description must be at most 2000 characters")
 		return
+	}
+	if in.Date != nil {
+		if _, err := time.Parse(time.RFC3339, *in.Date); err != nil {
+			writeError(w, http.StatusBadRequest, "date must be a time like 2026-12-12T18:00:00Z")
+			return
+		}
+	}
+	if in.Location != nil {
+		location := strings.TrimSpace(*in.Location)
+		switch {
+		case utf8.RuneCountInString(location) > 200:
+			writeError(w, http.StatusBadRequest, "location must be at most 200 characters")
+			return
+		case location == "":
+			in.Location = nil
+		default:
+			in.Location = &location
+		}
 	}
 
 	isGuest, err := s.store.IsGuest(r.Context(), organizer)

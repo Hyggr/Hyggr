@@ -61,12 +61,9 @@ func run() error {
 		slog.Info("no emails about changes to events: HYGGR_SMTP_HOST is not set")
 	} else {
 		n := &notify.Notifier{
-			Bot:   bot,
-			Store: db,
-			Mail: notify.SMTP{
-				Host: cfg.SMTP.Host, Port: cfg.SMTP.Port,
-				User: cfg.SMTP.User, Password: cfg.SMTP.Password, From: cfg.SMTP.From,
-			},
+			Bot:       bot,
+			Store:     db,
+			Mail:      notify.SMTP(cfg.SMTP),
 			PublicURL: cfg.PublicURL,
 			Location:  cfg.TimeZone,
 		}

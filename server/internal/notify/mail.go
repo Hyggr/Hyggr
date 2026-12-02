@@ -5,8 +5,8 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
-	"encoding/hex"
 	"fmt"
+	"github.com/Hyggr/Hyggr/server/internal/config"
 	"mime"
 	"mime/quotedprintable"
 	"net"
@@ -19,24 +19,21 @@ import (
 
 // SMTP sends email through a mail server, with STARTTLS when it offers it. A
 // login is only sent over TLS (or to localhost, e.g. Mailpit in development).
-type SMTP struct {
-	Host string
-	Port int
-	// User and Password are the login; none if User is "".
-	User, Password string
-	// From is the sender address.
-	From string
-}
+type SMTP config.SMTP
 
 func (m SMTP) Send(ctx context.Context, to, subject, body string) error {
-	msg, err := m.message(to, subject, body)
-	if err != nil {
-		return err
+	if err := m.send(ctx, to, subject, body); err != nil {
+		return fmt.Errorf("smtp: %w", err)
 	}
+	return nil
+}
+
+func (m SMTP) send(ctx context.Context, to, subject, body string) error {
+	msg := m.message(to, subject, body)
 	addr := net.JoinHostPort(m.Host, strconv.Itoa(m.Port))
 	conn, err := (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return fmt.Errorf("smtp: %w", err)
+		return err
 	}
 	defer conn.Close()
 	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
@@ -44,44 +41,40 @@ func (m SMTP) Send(ctx context.Context, to, subject, body string) error {
 	}
 	c, err := smtp.NewClient(conn, m.Host)
 	if err != nil {
-		return fmt.Errorf("smtp: %w", err)
+		return err
 	}
 	defer c.Close()
 	if ok, _ := c.Extension("STARTTLS"); ok {
 		if err := c.StartTLS(&tls.Config{ServerName: m.Host}); err != nil {
-			return fmt.Errorf("smtp: %w", err)
+			return err
 		}
 	}
 	if m.User != "" {
 		if err := c.Auth(smtp.PlainAuth("", m.User, m.Password, m.Host)); err != nil {
-			return fmt.Errorf("smtp: %w", err)
+			return err
 		}
 	}
 	if err := c.Mail(m.From); err != nil {
-		return fmt.Errorf("smtp: %w", err)
+		return err
 	}
 	if err := c.Rcpt(to); err != nil {
-		return fmt.Errorf("smtp: %w", err)
+		return err
 	}
 	w, err := c.Data()
 	if err != nil {
-		return fmt.Errorf("smtp: %w", err)
+		return err
 	}
 	if _, err := w.Write(msg); err != nil {
-		return fmt.Errorf("smtp: %w", err)
+		return err
 	}
 	if err := w.Close(); err != nil {
-		return fmt.Errorf("smtp: %w", err)
+		return err
 	}
 	return c.Quit()
 }
 
 // message is the email as sent: headers, then the body in quoted-printable.
-func (m SMTP) message(to, subject, body string) ([]byte, error) {
-	id := make([]byte, 16)
-	if _, err := rand.Read(id); err != nil {
-		return nil, err
-	}
+func (m SMTP) message(to, subject, body string) []byte {
 	domain := m.From[strings.LastIndexByte(m.From, '@')+1:]
 	var b bytes.Buffer
 	for _, h := range [][2]string{
@@ -89,7 +82,7 @@ func (m SMTP) message(to, subject, body string) ([]byte, error) {
 		{"To", to},
 		{"Subject", mime.QEncoding.Encode("utf-8", subject)},
 		{"Date", time.Now().Format(time.RFC1123Z)},
-		{"Message-ID", "<" + hex.EncodeToString(id) + "@" + domain + ">"},
+		{"Message-ID", "<" + rand.Text() + "@" + domain + ">"},
 		{"MIME-Version", "1.0"},
 		{"Content-Type", "text/plain; charset=utf-8"},
 		{"Content-Transfer-Encoding", "quoted-printable"},
@@ -99,12 +92,9 @@ func (m SMTP) message(to, subject, body string) ([]byte, error) {
 		fmt.Fprintf(&b, "%s: %s\r\n", h[0], h[1])
 	}
 	b.WriteString("\r\n")
+	// Writing to a bytes.Buffer can't fail.
 	qp := quotedprintable.NewWriter(&b)
-	if _, err := qp.Write([]byte(strings.ReplaceAll(body, "\n", "\r\n"))); err != nil {
-		return nil, err
-	}
-	if err := qp.Close(); err != nil {
-		return nil, err
-	}
-	return b.Bytes(), nil
+	qp.Write([]byte(strings.ReplaceAll(body, "\n", "\r\n")))
+	qp.Close()
+	return b.Bytes()
 }

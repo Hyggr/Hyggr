@@ -93,7 +93,8 @@ const (
 	sam    = "@sam:" + matrixtest.ServerName
 )
 
-func newWorld(t *testing.T) *world {
+// newWorld makes the event with a date and place ("" for none).
+func newWorld(t *testing.T, date, location string) *world {
 	t.Helper()
 	ctx := context.Background()
 	syn := matrixtest.New(t, "secret")
@@ -104,7 +105,7 @@ func newWorld(t *testing.T) *world {
 	for id, name := range map[string]string{olivia: "Olivia", mia: "Mia", sam: "Sam"} {
 		syn.Users[id] = &matrixtest.User{ID: id, DisplayName: name, Emails: []string{strings.ToLower(name) + "@example.org"}}
 	}
-	roomID, err := bot.CreateEventRoom(ctx, config.Event{Title: "Movie night"}, olivia, false)
+	roomID, err := bot.CreateEventRoom(ctx, config.Event{Title: "Movie night", Date: ref(date), Location: ref(location)}, olivia, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,10 +115,17 @@ func newWorld(t *testing.T) *world {
 	loc, _ := time.LoadLocation("Europe/Copenhagen")
 	w.n = &Notifier{
 		Bot: bot, Store: &memStore{changes: map[string]*pending{}}, Mail: w.mail,
-		PublicURL: "https://hyggr.example/", Location: loc, Now: func() time.Time { return w.now },
+		PublicURL: "https://hyggr.example", Location: loc, Now: func() time.Time { return w.now },
 	}
 	w.step() // The first sync only finds its position.
 	return w
+}
+
+func ref(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func (w *world) step() {
@@ -148,9 +156,7 @@ func (w *world) later(d time.Duration) {
 }
 
 func TestEmailsMembersOnceAfterTheLastChange(t *testing.T) {
-	w := newWorld(t)
-	// A new event getting its date and place: nobody else to tell.
-	w.set(olivia, "2026-12-12T18:00:00Z", "Olivia's place")
+	w := newWorld(t, "2026-12-12T18:00:00Z", "Olivia's place")
 	w.join(mia, "Mia")
 
 	w.set(olivia, "2026-12-13T17:00:00Z", "Olivia's place")
@@ -188,8 +194,7 @@ func TestEmailsMembersOnceAfterTheLastChange(t *testing.T) {
 }
 
 func TestNoEmailWhenChangedBackOrTurnedOff(t *testing.T) {
-	w := newWorld(t)
-	w.set(olivia, "2026-12-12T18:00:00Z", "")
+	w := newWorld(t, "2026-12-12T18:00:00Z", "")
 	w.join(mia, "Mia")
 	w.join(sam, "Sam")
 	w.syn.Users[sam].AccountData = map[string]any{"hyggr.notifications": map[string]bool{"eventChanges": false}}
@@ -212,7 +217,7 @@ func TestNoEmailWhenChangedBackOrTurnedOff(t *testing.T) {
 }
 
 func TestEveryChangerIsLeftOut(t *testing.T) {
-	w := newWorld(t)
+	w := newWorld(t, "", "")
 	w.join(mia, "Mia")
 	w.join(sam, "Sam")
 	w.set(olivia, "", "Kino")
@@ -227,7 +232,7 @@ func TestEveryChangerIsLeftOut(t *testing.T) {
 }
 
 func TestMailServerDownIsTriedAgain(t *testing.T) {
-	w := newWorld(t)
+	w := newWorld(t, "", "")
 	w.join(mia, "Mia")
 	w.mail.down = true
 	w.set(olivia, "", "Kino")
@@ -242,14 +247,14 @@ func TestMailServerDownIsTriedAgain(t *testing.T) {
 func TestFormatWhen(t *testing.T) {
 	loc, _ := time.LoadLocation("Europe/Copenhagen")
 	for _, tc := range []struct {
-		w    when
+		w    store.When
 		want string
 	}{
-		{when{}, "not decided yet"},
-		{when{date: "2026-07-04T16:00:00Z"}, "Saturday 4 July 2026 at 18:00"},
-		{when{date: "2026-12-12T18:00:00Z", endDate: "2026-12-12T21:00:00Z"}, "Saturday 12 December 2026 at 19:00–22:00"},
-		{when{date: "2026-12-12T18:00:00Z", endDate: "2026-12-13T01:00:00Z"}, "Saturday 12 December 2026 at 19:00 until Sunday 13 December 2026 at 02:00"},
-		{when{date: "next week"}, "next week"},
+		{store.When{}, "not decided yet"},
+		{store.When{Date: "2026-07-04T16:00:00Z"}, "Saturday 4 July 2026 at 18:00"},
+		{store.When{Date: "2026-12-12T18:00:00Z", EndDate: "2026-12-12T21:00:00Z"}, "Saturday 12 December 2026 at 19:00–22:00"},
+		{store.When{Date: "2026-12-12T18:00:00Z", EndDate: "2026-12-13T01:00:00Z"}, "Saturday 12 December 2026 at 19:00 until Sunday 13 December 2026 at 02:00"},
+		{store.When{Date: "next week"}, "next week"},
 	} {
 		if got := formatWhen(tc.w, loc); got != tc.want {
 			t.Errorf("formatWhen(%+v) = %q, want %q", tc.w, got, tc.want)
@@ -258,10 +263,7 @@ func TestFormatWhen(t *testing.T) {
 }
 
 func TestMessageHeaders(t *testing.T) {
-	msg, err := SMTP{From: "hyggr@hyggr.example"}.message("mia@example.org", "Møde: the date changed", "Hej\nmed æ")
-	if err != nil {
-		t.Fatal(err)
-	}
+	msg := SMTP{From: "hyggr@hyggr.example"}.message("mia@example.org", "Møde: the date changed", "Hej\nmed æ")
 	s := string(msg)
 	for _, want := range []string{
 		"From: \"Hyggr\" <hyggr@hyggr.example>\r\n",

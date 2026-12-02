@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/url"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
@@ -45,7 +44,8 @@ type Notifier struct {
 	Bot   *matrix.Bot
 	Store Store
 	Mail  Mailer
-	// PublicURL is where people open the web app, for the links in the email.
+	// PublicURL is where people open the web app, for the links in the email,
+	// without a trailing slash.
 	PublicURL string
 	// Location is the time zone dates are written in.
 	Location *time.Location
@@ -82,19 +82,15 @@ func (n *Notifier) step(ctx context.Context, timeoutMS int) error {
 		return err
 	}
 	for _, c := range res.Changes {
-		if c.Before == nil || whenOf(*c.Before) == whenOf(c.After) {
-			continue
-		}
-		// Nobody to tell, e.g. a new event getting its date and place.
-		alone, err := n.alone(ctx, c.RoomID, c.Sender)
-		if err != nil {
-			return err
-		}
-		if alone {
+		// A new event's first details are no change.
+		if c.Before == nil {
 			continue
 		}
 		before := whenOf(*c.Before)
-		if err := n.Store.RecordChange(ctx, c.RoomID, before.store(), c.Sender, n.now().Add(Delay)); err != nil {
+		if before == whenOf(c.After) {
+			continue
+		}
+		if err := n.Store.RecordChange(ctx, c.RoomID, before, c.Sender, n.now().Add(Delay)); err != nil {
 			return err
 		}
 	}
@@ -104,23 +100,6 @@ func (n *Notifier) step(ctx context.Context, timeoutMS int) error {
 		return err
 	}
 	return n.sendDue(ctx)
-}
-
-// alone reports whether userID is the only one who has joined a room.
-func (n *Notifier) alone(ctx context.Context, roomID, userID string) (bool, error) {
-	members, err := n.Bot.JoinedMembers(ctx, roomID)
-	if matrix.HasCode(err, "M_FORBIDDEN") {
-		return true, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	for id := range members {
-		if id != userID {
-			return false, nil
-		}
-	}
-	return true, nil
 }
 
 func (n *Notifier) sendDue(ctx context.Context) error {
@@ -147,19 +126,18 @@ func (n *Notifier) sendDue(ctx context.Context) error {
 // address that refuses mail is logged and skipped.
 func (n *Notifier) send(ctx context.Context, c store.EventChange) error {
 	details, err := n.Bot.EventDetails(ctx, c.RoomID)
-	if matrix.HasCode(err, "M_NOT_FOUND") || matrix.HasCode(err, "M_FORBIDDEN") {
-		// Deleted, or the bot isn't in it any more.
+	if gone(err) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	before, after := fromStore(c.Before), whenOf(details)
+	before, after := c.Before, whenOf(details)
 	if before == after {
 		return nil
 	}
 	members, err := n.Bot.JoinedMembers(ctx, c.RoomID)
-	if matrix.HasCode(err, "M_NOT_FOUND") || matrix.HasCode(err, "M_FORBIDDEN") {
+	if gone(err) {
 		return nil
 	}
 	if err != nil {
@@ -224,6 +202,12 @@ func (n *Notifier) addresses(ctx context.Context, userID string) ([]string, erro
 	return n.Bot.Emails(ctx, userID)
 }
 
+// gone reports whether err means the room was deleted, or the bot isn't in it
+// any more.
+func gone(err error) bool {
+	return matrix.HasCode(err, "M_NOT_FOUND") || matrix.HasCode(err, "M_FORBIDDEN")
+}
+
 // temporary reports whether err is a server not answering (or failing on its
 // side), which is worth trying again later.
 func temporary(err error) bool {
@@ -240,5 +224,5 @@ func (n *Notifier) now() time.Time {
 }
 
 func (n *Notifier) link(path string) string {
-	return strings.TrimRight(n.PublicURL, "/") + path
+	return n.PublicURL + path
 }

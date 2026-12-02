@@ -328,9 +328,9 @@ func (s *Store) SaveSyncPosition(ctx context.Context, next string) error {
 	return nil
 }
 
-// When is an event's date and place.
+// When is an event's date and place, "" while not decided.
 type When struct {
-	Date, EndDate, Location *string
+	Date, EndDate, Location string
 }
 
 // EventChange is an event whose date or place changed: what they were before,
@@ -347,7 +347,7 @@ type EventChange struct {
 func (s *Store) RecordChange(ctx context.Context, roomID string, before When, by string, due time.Time) error {
 	_, err := s.db.ExecContext(ctx,
 		`INSERT INTO event_changes (room_id, old_date, old_end_date, old_location, changed_by, due_at)
-		 VALUES ($1, $2, $3, $4, ARRAY[$5], $6)
+		 VALUES ($1, NULLIF($2, ''), NULLIF($3, ''), NULLIF($4, ''), ARRAY[$5], $6)
 		 ON CONFLICT (room_id) DO UPDATE SET
 		   changed_by = CASE WHEN $5 = ANY(event_changes.changed_by)
 		     THEN event_changes.changed_by ELSE event_changes.changed_by || $5 END,
@@ -362,7 +362,8 @@ func (s *Store) RecordChange(ctx context.Context, roomID string, before When, by
 // DueChanges is the changes whose email is due at now.
 func (s *Store) DueChanges(ctx context.Context, now time.Time) ([]EventChange, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT room_id, old_date, old_end_date, old_location, array_to_json(changed_by)
+		`SELECT room_id, COALESCE(old_date, ''), COALESCE(old_end_date, ''), COALESCE(old_location, ''),
+		   array_to_json(changed_by)
 		 FROM event_changes WHERE due_at <= $1 ORDER BY due_at`,
 		now)
 	if err != nil {

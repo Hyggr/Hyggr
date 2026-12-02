@@ -12,6 +12,9 @@ import (
 type Event struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
+	// Date (RFC 3339) and Location are nil while not decided.
+	Date     *string `json:"date"`
+	Location *string `json:"location"`
 }
 
 type Config struct {
@@ -77,6 +80,8 @@ func FromEnv() (Config, error) {
 	if err != nil {
 		return c, fmt.Errorf("HYGGR_TIME_ZONE: %w", err)
 	}
+	// Links are made by appending a path.
+	c.PublicURL = strings.TrimRight(c.PublicURL, "/")
 	if c.ServerName == "" {
 		return c, fmt.Errorf("HYGGR_SERVER_NAME must not be empty")
 	}

@@ -93,6 +93,9 @@ export interface GuestLogin {
 export interface Event {
 	title: string;
 	description?: string;
+	/** ISO 8601, or null while not decided. */
+	date?: string | null;
+	location?: string | null;
 	encrypted: boolean;
 }
 

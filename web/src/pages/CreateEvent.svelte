@@ -5,7 +5,7 @@
 	import InputField from '../components/inputField.svelte';
 	import Title from '../components/title.svelte';
 	import { api } from '../lib/api.ts';
-	import { setMyName, setPicture, updateDetails } from '../lib/eventRoom.svelte.ts';
+	import { setMyName, setPicture } from '../lib/eventRoom.svelte.ts';
 	import { eventPath } from '../lib/format.ts';
 	import { joinEvent, matrix } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
@@ -82,24 +82,23 @@
 			// The event shows your account's name, so change that first.
 			if (name !== matrix.displayName) await setMyName(name);
 			const created = await api.createEvent(
-				{ title: title.trim(), description: description.trim() || undefined, encrypted },
+				{
+					title: title.trim(),
+					description: description.trim() || undefined,
+					date: when?.toISOString() ?? null,
+					location: location.trim() || null,
+					encrypted
+				},
 				signedIn.accessToken
 			);
 			await joinEvent(created.roomId);
 
-			// The server takes the title and description; the date, place and picture
-			// go into the room as its organiser. The event exists by now, so open it
-			// even if this fails.
+			// The picture goes into the room as its organiser. The event exists by
+			// now, so open it even if this fails.
 			try {
-				if (when || location.trim()) {
-					await updateDetails(created.roomId, {
-						date: when?.toISOString() ?? null,
-						location: location.trim() || null
-					});
-				}
 				if (image) await setPicture(created.roomId, image);
 			} catch (e) {
-				console.error("Couldn't save all of the event's details:", e);
+				console.error("Couldn't save the event's picture:", e);
 			}
 			navigate(eventPath(created.roomId));
 		} catch (e) {

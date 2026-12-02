@@ -240,7 +240,7 @@ func TestEventChanges(t *testing.T) {
 	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	// A second change keeps the first one's "before", adds who made it, and
 	// moves the email later.
-	if err := s.RecordChange(ctx, "!a:x", When{Date: &date, Location: &place}, "@olivia:x", t0.Add(5*time.Minute)); err != nil {
+	if err := s.RecordChange(ctx, "!a:x", When{Date: date, Location: place}, "@olivia:x", t0.Add(5*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RecordChange(ctx, "!a:x", When{}, "@sam:x", t0.Add(8*time.Minute)); err != nil {
@@ -257,7 +257,7 @@ func TestEventChanges(t *testing.T) {
 		t.Fatalf("DueChanges = %+v, %v", due, err)
 	}
 	c := due[0]
-	if c.RoomID != "!a:x" || *c.Before.Date != date || *c.Before.Location != place || c.Before.EndDate != nil ||
+	if c.RoomID != "!a:x" || c.Before != (When{Date: date, Location: place}) ||
 		strings.Join(c.ChangedBy, ",") != "@olivia:x,@sam:x" {
 		t.Fatalf("change = %+v", c)
 	}
