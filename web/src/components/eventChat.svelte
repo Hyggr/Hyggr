@@ -20,7 +20,7 @@
 	import Tabs from './tabs.svelte';
 
 	/**
-	 * The event's chat, in two tabs: Chat (the messages and the bar to write
+	 * The event's chat, in two tabs: Messages (the messages and the bar to write
 	 * in) and Pinned (the pinned messages, polls and bring-lists working as in
 	 * the chat).
 	 */
@@ -287,7 +287,7 @@
 			label="Event chat"
 			bind:selected={() => tab, selectTab}
 			tabs={[
-				{ id: 'chat', label: 'Chat', dot: unreadChat ? 'new messages' : undefined },
+				{ id: 'chat', label: 'Messages', dot: unreadChat ? 'new messages' : undefined },
 				{
 					id: 'pinned',
 					label: room.pinned.length ? `Pinned (${room.pinned.length})` : 'Pinned',

@@ -43,9 +43,10 @@ test('a pinned bring list works on the Pinned tab', async ({ page, newPage }) =>
 
 	// Jump to message goes back to the chat, where the claim shows too.
 	await pinned.getByRole('button', { name: 'Jump to message' }).click();
-	await expect(
-		guest.getByRole('tablist', { name: 'Event chat' }).getByRole('tab', { name: 'Chat' })
-	).toHaveAttribute('aria-selected', 'true');
+	await expect(guest.getByRole('tab', { name: 'Messages' })).toHaveAttribute(
+		'aria-selected',
+		'true'
+	);
 	const inChat = guest.getByRole('group', { name: 'Message from Olivia Organiser' });
 	await expect(inChat.getByText('You bring it')).toBeVisible();
 
