@@ -387,8 +387,7 @@ func (s *Synapse) joinedRooms(w http.ResponseWriter, r *http.Request, userID str
 func (s *Synapse) overrideRatelimit(w http.ResponseWriter, r *http.Request, userID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if u := s.Users[userID]; u == nil || !u.Admin {
-		fail(w, 403, "M_FORBIDDEN", "You are not a server admin")
+	if !s.requireAdminLocked(w, userID) {
 		return
 	}
 	s.RateLimitLifted = append(s.RateLimitLifted, r.PathValue("userID"))
@@ -400,8 +399,7 @@ func (s *Synapse) overrideRatelimit(w http.ResponseWriter, r *http.Request, user
 func (s *Synapse) deleteRoom(w http.ResponseWriter, r *http.Request, userID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if u := s.Users[userID]; u == nil || !u.Admin {
-		fail(w, 403, "M_FORBIDDEN", "You are not a server admin")
+	if !s.requireAdminLocked(w, userID) {
 		return
 	}
 	roomID := r.PathValue("roomID")
@@ -412,11 +410,20 @@ func (s *Synapse) deleteRoom(w http.ResponseWriter, r *http.Request, userID stri
 	write(w, 200, map[string]any{"kicked_users": []string{}})
 }
 
+// requireAdminLocked writes a 403 and returns false unless caller is a
+// server admin.
+func (s *Synapse) requireAdminLocked(w http.ResponseWriter, caller string) bool {
+	if u := s.Users[caller]; u == nil || !u.Admin {
+		fail(w, 403, "M_FORBIDDEN", "You are not a server admin")
+		return false
+	}
+	return true
+}
+
 // adminUserLocked returns the user an admin request is about, or writes the
 // error and returns nil.
 func (s *Synapse) adminUserLocked(w http.ResponseWriter, r *http.Request, caller string) *User {
-	if u := s.Users[caller]; u == nil || !u.Admin {
-		fail(w, 403, "M_FORBIDDEN", "You are not a server admin")
+	if !s.requireAdminLocked(w, caller) {
 		return nil
 	}
 	u := s.Users[r.PathValue("userID")]

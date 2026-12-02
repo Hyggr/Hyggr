@@ -4,13 +4,11 @@
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import InputField from '../components/inputField.svelte';
 	import Title from '../components/title.svelte';
-	import { upgradeGuest, username } from '../lib/account.ts';
+	import { MIN_PASSWORD_LENGTH, upgradeGuest, username } from '../lib/account.ts';
 	import { goBack } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
 
-	// Kept once the session is upgraded, for the "done" message.
-	const name = username(session.matrix?.userId ?? '');
-	const hadPassword = !!session.matrix?.hasPassword;
+	const name = $derived(username(session.matrix?.userId ?? ''));
 
 	let password = $state('');
 	let repeated = $state('');
@@ -51,7 +49,7 @@
 			Your account is ready. Sign in with the username <strong>{name}</strong> and your password.
 		</p>
 		<Button name="Done" onClick={() => goBack('/home')} />
-	{:else if hadPassword}
+	{:else if session.matrix?.hasPassword}
 		<p class="text-secondary">Your account has a password already.</p>
 	{:else}
 		<p class="text-secondary">
@@ -70,7 +68,7 @@
 				type="password"
 				autocomplete="new-password"
 				bind:value={password}
-				hint="At least 8 characters."
+				hint={`At least ${MIN_PASSWORD_LENGTH} characters.`}
 			/>
 			<InputField
 				label="Repeat password"
