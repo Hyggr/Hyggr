@@ -89,19 +89,19 @@
 /* ---------------------------------------------------------------------------
  * Type: the Figma text styles. Each text-* sets size, line height, letter
  * spacing and weight together, so don't add font-bold etc. to them.
- * Everything is Nunito. Headings use font-display (h1-h3 elements get it below,
- * anything else adds it), so they can get a font of their own here.
+ * Headings (display, h1-h3) are Fraunces: h1-h3 elements get it below, anything
+ * else adds font-display (e.g. the wordmark). Everything else is Nunito.
  * ------------------------------------------------------------------------- */
 @theme static {
 	--font-sans: 'Nunito Variable', system-ui, sans-serif;
-	--font-display: 'Nunito Variable', system-ui, sans-serif;
+	--font-display: 'Fraunces Variable', Georgia, serif;
 
 	/* For emphasis inside body text, e.g. a name in a sentence */
 	--font-weight-normal: 400;
 	--font-weight-semibold: 600;
 	--font-weight-bold: 700;
 
-	/* Headings (SemiBold) */
+	/* Headings (Fraunces SemiBold) */
 	--text-display: 2.5rem; /* 40/48: the wordmark, the large avatar */
 	--text-display--line-height: 3rem;
 	--text-display--letter-spacing: -0.01em;
