@@ -9,28 +9,35 @@
 
 	/**
 	 * An event's pinned messages, with polls and bring-lists working as in the
-	 * chat. While `visible`, every pin counts as seen.
+	 * chat. While they're on screen, every pin counts as seen.
 	 */
 	let {
 		roomId,
 		room,
 		reportErrors,
 		seen,
-		visible = true,
 		onJump
 	}: {
 		roomId: string;
 		room: EventRoom;
 		reportErrors: ReportErrors;
 		seen: SeenPins;
-		visible?: boolean;
 		/** "Jump to message": shows it in the chat. */
 		onJump: (id: string) => void;
 	} = $props();
 
+	let root = $state<HTMLElement>();
+	let onScreen = $state(false);
+	$effect(() => {
+		if (!root) return;
+		const observer = new IntersectionObserver(([entry]) => (onScreen = entry.isIntersecting));
+		observer.observe(root);
+		return () => observer.disconnect();
+	});
+
 	// Only the current pins are kept, so the list doesn't grow.
 	$effect(() => {
-		if (visible && seen.hasNew(room.pinned)) seen.set(room.pinned.map((m) => m.id));
+		if (onScreen && seen.hasNew(room.pinned)) seen.set(room.pinned.map((m) => m.id));
 	});
 </script>
 
@@ -51,9 +58,11 @@
 	{/if}
 {/snippet}
 
-<PinnedList
-	pinned={room.pinned}
-	{onJump}
-	onUnpin={room.canPin ? (id) => reportErrors(() => setPinned(roomId, id, false)) : undefined}
-	{widget}
-/>
+<div bind:this={root} class="flex flex-1 flex-col">
+	<PinnedList
+		pinned={room.pinned}
+		{onJump}
+		onUnpin={room.canPin ? (id) => reportErrors(() => setPinned(roomId, id, false)) : undefined}
+		{widget}
+	/>
+</div>

@@ -11,7 +11,7 @@
 	import Tabs from '../components/tabs.svelte';
 	import Title from '../components/title.svelte';
 	import { openEventRoom, type EventRoom, type ReportErrors } from '../lib/eventRoom.svelte.ts';
-	import { experiments } from '../lib/experiments.svelte.ts';
+	import { experiments, type PinnedLayout } from '../lib/experiments.svelte.ts';
 	import { matrix } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import { SeenPins } from '../lib/seenPins.svelte.ts';
@@ -53,10 +53,15 @@
 	// by side in a strip that snaps to one of them: swipe it, or pick one with
 	// the switcher.
 	type Page = 'event' | 'chat' | 'pinned';
+	// Each layout's pages, and the one the pinned messages are on (the popup
+	// opens over the chat instead).
+	const LAYOUTS: Record<PinnedLayout, { pages: Page[]; pinsPage: Page | null }> = {
+		popup: { pages: ['event', 'chat'], pinsPage: null },
+		event: { pages: ['event', 'chat'], pinsPage: 'event' },
+		tab: { pages: ['event', 'chat', 'pinned'], pinsPage: 'pinned' }
+	};
 	const layout = $derived(experiments.pinnedLayout);
-	const pages = $derived<Page[]>(
-		layout === 'tab' ? ['event', 'chat', 'pinned'] : ['event', 'chat']
-	);
+	const { pages, pinsPage } = $derived(LAYOUTS[layout]);
 	let page = $state<Page>('event');
 	let strip = $state<HTMLElement>();
 	// Where a switcher tap is scrolling to, so the scroll on the way there
@@ -108,25 +113,7 @@
 	// Pins you haven't seen yet get a dot where the pinned messages are opened.
 	const seen = $derived(new SeenPins(roomId));
 	const newPins = $derived(!!room && seen.hasNew(room.pinned));
-	// The page the pinned messages are on, if any (the popup opens over the chat).
-	const pinsPage = $derived<Page | null>(
-		layout === 'event' ? 'event' : layout === 'tab' ? 'pinned' : null
-	);
 	const pinsDot = (where: Page) => (newPins && pinsPage === where ? 'new pins' : undefined);
-
-	// On the Event page the pins sit below the summary: they're only seen once
-	// scrolled into view.
-	let pinsSection = $state<HTMLElement>();
-	let pinsInView = $state(false);
-	$effect(() => {
-		if (!pinsSection) return;
-		const observer = new IntersectionObserver(([entry]) => (pinsInView = entry.isIntersecting));
-		observer.observe(pinsSection);
-		return () => {
-			observer.disconnect();
-			pinsInView = false;
-		};
-	});
 
 	let chat = $state<EventChat>();
 	let pinsSheet = $state<Sheet>();
@@ -214,19 +201,9 @@
 			>
 				<EventSummary {roomId} {room} details={room.details} {reportErrors} />
 				{#if layout === 'event'}
-					<section
-						bind:this={pinsSection}
-						class="mt-3 flex flex-col gap-3 rounded-md bg-surface p-3"
-					>
+					<section class="mt-3 flex flex-col gap-3 rounded-md bg-surface p-3">
 						<Title title={pinnedLabel(room)} size="Medium" />
-						<EventPinned
-							{roomId}
-							{room}
-							{reportErrors}
-							{seen}
-							visible={page === pinsPage && pinsInView}
-							onJump={jumpFromPinned}
-						/>
+						<EventPinned {roomId} {room} {reportErrors} {seen} onJump={jumpFromPinned} />
 					</section>
 				{/if}
 			</div>
@@ -248,14 +225,7 @@
 					<div
 						class="flex min-h-full flex-col rounded-md border border-default bg-surface px-4 py-4"
 					>
-						<EventPinned
-							{roomId}
-							{room}
-							{reportErrors}
-							{seen}
-							visible={page === pinsPage}
-							onJump={jumpFromPinned}
-						/>
+						<EventPinned {roomId} {room} {reportErrors} {seen} onJump={jumpFromPinned} />
 					</div>
 				</div>
 			{/if}

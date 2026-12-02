@@ -796,7 +796,6 @@
 					room={sampleRoom}
 					reportErrors={ignoreErrors}
 					seen={new SeenPins('!sample')}
-					visible={false}
 					onJump={() => {}}
 				/>
 			</div>
@@ -806,7 +805,6 @@
 					room={{ ...sampleRoom, pinned: [], canPin: false }}
 					reportErrors={ignoreErrors}
 					seen={new SeenPins('!sample')}
-					visible={false}
 					onJump={() => {}}
 				/>
 			</div>
