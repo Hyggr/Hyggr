@@ -43,13 +43,6 @@ export const parseSlotId = (id: string) => id.split(':').map(Number) as [number,
 export const dayCount = (av: Availability) =>
 	av.kind === 'days' ? av.dates.length : av.starts.length;
 
-/** Days per page of the times grid: a week, so it fits on a phone. */
-export const DAYS_PER_PAGE = 7;
-
-/** Pages of the grid. Whole days are one list, so one page. */
-export const pageCount = (av: Availability) =>
-	av.kind === 'days' ? 1 : Math.ceil(dayCount(av) / DAYS_PER_PAGE);
-
 /** Slots per day: 1 for whole days. */
 export const slotsPerDay = (av: Availability) => (av.kind === 'days' ? 1 : av.slotsPerDay);
 

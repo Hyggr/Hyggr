@@ -15,7 +15,6 @@
 		answerContent,
 		answers,
 		formatSlots,
-		pageCount,
 		parseSlotId,
 		rangeDate,
 		slotStart,
@@ -93,9 +92,10 @@
 	let sheet = $state<Sheet>();
 	let draft = $state(new SvelteSet<string>());
 	let saving = $state(false);
-	// The week shown. Save is only on the last, so a later week isn't missed.
+	// Save is only on the last week, so a later one isn't missed.
 	let page = $state(0);
-	const lastPage = $derived(!av || page >= pageCount(av) - 1);
+	let lastPage = $state(true);
+	const finish = $derived(draft.size ? 'Save' : 'None work for me');
 
 	let sheetTop = $state<HTMLElement>();
 
@@ -324,7 +324,7 @@
 						? 'Tap the days you can make.'
 						: 'Tap or drag over the times you can make.'}
 				</p>
-				<Grid {av} mode="edit" selected={draft} bind:page />
+				<Grid {av} mode="edit" selected={draft} bind:page bind:lastPage />
 			</div>
 			{#snippet footer()}
 				<Button
@@ -335,7 +335,7 @@
 				/>
 				<!-- One button, not two swapped by an if, so it keeps the keyboard focus. -->
 				<Button
-					name={lastPage ? (draft.size ? 'Save' : 'None work for me') : 'Next'}
+					name={lastPage ? finish : 'Next'}
 					onClick={lastPage ? save : nextPage}
 					disabled={saving}
 				/>

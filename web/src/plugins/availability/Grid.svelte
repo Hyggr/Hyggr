@@ -5,10 +5,8 @@
 	import Button from '../../components/button.svelte';
 	import { formatClock, formatDay } from '../../lib/format.ts';
 	import {
-		DAYS_PER_PAGE,
 		dayCount,
 		formatSlots,
-		pageCount,
 		parseSlotId,
 		SLOT_MINUTES,
 		slotId,
@@ -34,7 +32,8 @@
 		free,
 		answered = 0,
 		focused = $bindable(null),
-		page = $bindable(0)
+		page = $bindable(0),
+		lastPage = $bindable(true)
 	}: {
 		av: Availability;
 		mode: 'edit' | 'heat';
@@ -48,11 +47,17 @@
 		focused?: string | null;
 		/** The week shown in the times grid, from 0. */
 		page?: number;
+		/** Set by the grid: whether the last week is shown (always, for whole days). */
+		lastPage?: boolean;
 	} = $props();
 
-	const pages = $derived(pageCount(av));
+	const PAGE = 7;
+	const pages = $derived(av.kind === 'days' ? 1 : Math.ceil(dayCount(av) / PAGE));
 	const allDays = $derived(Array.from({ length: dayCount(av) }, (_, d) => d));
-	const days = $derived(allDays.slice(page * DAYS_PER_PAGE, (page + 1) * DAYS_PER_PAGE));
+	const days = $derived(allDays.slice(page * PAGE, page * PAGE + PAGE));
+	$effect.pre(() => {
+		lastPage = page >= pages - 1;
+	});
 	const rows = $derived(Array.from({ length: slotsPerDay(av) }, (_, s) => s));
 
 	/**
