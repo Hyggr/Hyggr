@@ -550,19 +550,29 @@ export async function setPinned(roomId: string, eventId: string, pin: boolean): 
 	await client.sendStateEvent(roomId, EventType.RoomPinnedEvents, { pinned }, '');
 }
 
-/** Loads a page of older messages. */
-export async function loadOlder(room: EventRoom, roomId: string): Promise<void> {
-	const client = getClient();
-	const r = client.getRoom(roomId);
-	if (!r || room.loadingOlder) return;
-	room.loadingOlder = true;
-	try {
-		await client.scrollback(r, 30);
-	} finally {
-		// Reaching the start of the room adds no events, so nothing else updates this.
-		room.hasOlder = r.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
-		room.loadingOlder = false;
-	}
+// The page of older messages each room is loading, so a second call waits for
+// it instead of returning before the page is there.
+const loadingOlder = new WeakMap<EventRoom, Promise<void>>();
+
+/** Loads a page of older messages, or waits for the one already loading. */
+export function loadOlder(room: EventRoom, roomId: string): Promise<void> {
+	const pending = loadingOlder.get(room);
+	if (pending) return pending;
+	const load = (async () => {
+		const client = getClient();
+		const r = client.getRoom(roomId);
+		if (!r) return;
+		room.loadingOlder = true;
+		try {
+			await client.scrollback(r, 30);
+		} finally {
+			// Reaching the start of the room adds no events, so nothing else updates this.
+			room.hasOlder = r.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
+			room.loadingOlder = false;
+		}
+	})().finally(() => loadingOlder.delete(room));
+	loadingOlder.set(room, load);
+	return load;
 }
 
 /** Sets the event's picture. Only organisers may. */

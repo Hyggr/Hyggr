@@ -150,23 +150,45 @@
 
 	// A chat too short to scroll never reaches the top by scrolling, e.g. when
 	// the newest events are mostly RSVPs and other non-messages. Keep loading
-	// older ones until it fills up or there are none.
+	// older ones until it fills up or there are none. After a failed load it
+	// waits for one that works (by scrolling), so it doesn't retry forever.
+	let olderFailed = false;
+	function fillChat() {
+		if (chat && !olderFailed && chat.scrollHeight <= chat.clientHeight) loadOlderAtTop();
+	}
+
 	$effect(() => {
 		void messages.length;
 		void room.hasOlder;
 		void room.loadingOlder;
 		void tab;
-		tick().then(() => {
-			if (chat && chat.scrollHeight <= chat.clientHeight) loadOlderAtTop();
-		});
+		tick().then(fillChat);
+	});
+
+	// The chat can also grow taller than its messages, e.g. when the phone turns.
+	$effect(() => {
+		if (!chat) return;
+		const observer = new ResizeObserver(fillChat);
+		observer.observe(chat);
+		return () => observer.disconnect();
 	});
 
 	async function older() {
 		if (!chat) return;
 		// Keep the same messages in view as older ones are added above.
 		const fromBottom = chat.scrollHeight - chat.scrollTop;
-		await reportErrors(() => loadOlder(room, roomId));
+		try {
+			await loadOlder(room, roomId);
+			olderFailed = false;
+		} catch (e) {
+			olderFailed = true;
+			// Only a failure goes to the page's error message, so loading in the
+			// background doesn't clear an error from something else.
+			await reportErrors(() => Promise.reject(e));
+		}
 		await tick();
+		// The chat may have closed while it loaded.
+		if (!chat) return;
 		chat.scrollTop = chat.scrollHeight - fromBottom;
 	}
 
