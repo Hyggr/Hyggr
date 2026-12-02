@@ -111,7 +111,8 @@ export interface EventRoom {
 	myRsvp: Rsvp | null;
 	/** Older messages can still be fetched from the server. */
 	hasOlder: boolean;
-	loadingOlder: boolean;
+	/** The page of older messages being loaded, if any. */
+	loadingOlder: Promise<void> | null;
 	/** Whether you may change the event's details. */
 	canEdit: boolean;
 	/** Whether you may delete the event: only the organiser who created it. */
@@ -164,7 +165,7 @@ export function openEventRoom(
 		rsvps: [],
 		myRsvp: null,
 		hasOlder: false,
-		loadingOlder: false,
+		loadingOlder: null,
 		canEdit: false,
 		canDelete: false,
 		picture: null,
@@ -315,7 +316,7 @@ export function openEventRoom(
 			.filter((m) => m !== null)
 			.map(withRoom);
 		state.messages = messages;
-		state.hasOlder = room.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
+		state.hasOlder = hasOlder(room);
 		state.pinned = pinned(room, ids, messages, withRoom);
 	};
 
@@ -550,17 +551,25 @@ export async function setPinned(roomId: string, eventId: string, pin: boolean): 
 	await client.sendStateEvent(roomId, EventType.RoomPinnedEvents, { pinned }, '');
 }
 
-/** Loads a page of older messages. */
-export async function loadOlder(room: EventRoom, roomId: string): Promise<void> {
+function hasOlder(r: Room): boolean {
+	return r.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
+}
+
+/** Loads a page of older messages, or waits for the one already loading. */
+export function loadOlder(room: EventRoom, roomId: string): Promise<void> {
+	if (room.loadingOlder) return room.loadingOlder;
 	const client = getClient();
 	const r = client.getRoom(roomId);
-	if (!r || room.loadingOlder) return;
-	room.loadingOlder = true;
-	try {
-		await client.scrollback(r, 30);
-	} finally {
-		room.loadingOlder = false;
-	}
+	if (!r) return Promise.resolve();
+	room.loadingOlder = client
+		.scrollback(r, 30)
+		.then(() => {})
+		.finally(() => {
+			// Reaching the start of the room adds no events, so update() doesn't run.
+			room.hasOlder = hasOlder(r);
+			room.loadingOlder = null;
+		});
+	return room.loadingOlder;
 }
 
 /** Sets the event's picture. Only organisers may. */
