@@ -6,7 +6,7 @@
 	import Button from './button.svelte';
 
 	/**
-	 * The event chat's Pinned tab: every pinned message, newest pin first. A
+	 * An event's pinned messages, newest pin first. A
 	 * poll or a plugin's message (e.g. a bring-list) shows as itself through
 	 * `widget`, so it works here just like in the chat.
 	 */

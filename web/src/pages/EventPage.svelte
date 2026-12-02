@@ -82,6 +82,7 @@
 	function onScroll() {
 		if (!strip) return;
 		const at = pages[Math.round(strip.scrollLeft / strip.clientWidth)];
+		if (!at) return;
 		if (scrollingTo) {
 			if (at !== scrollingTo) return;
 			scrollingTo = null;
@@ -95,11 +96,11 @@
 		page = next;
 	}
 
-	// The Chat dot: messages from others that arrived while the summary was open.
-	let leftChatAt = $state(Date.now());
 	const pinnedLabel = (r: EventRoom) =>
 		r.pinned.length ? `Pinned (${r.pinned.length})` : 'Pinned';
 
+	// The Chat dot: messages from others that arrived while the summary was open.
+	let leftChatAt = $state(Date.now());
 	const unreadChat = $derived(
 		page !== 'chat' && !!room?.messages.some((m) => !m.own && m.localTs > leftChatAt)
 	);
@@ -112,6 +113,20 @@
 		layout === 'event' ? 'event' : layout === 'tab' ? 'pinned' : null
 	);
 	const pinsDot = (where: Page) => (newPins && pinsPage === where ? 'new pins' : undefined);
+
+	// On the Event page the pins sit below the summary: they're only seen once
+	// scrolled into view.
+	let pinsSection = $state<HTMLElement>();
+	let pinsInView = $state(false);
+	$effect(() => {
+		if (!pinsSection) return;
+		const observer = new IntersectionObserver(([entry]) => (pinsInView = entry.isIntersecting));
+		observer.observe(pinsSection);
+		return () => {
+			observer.disconnect();
+			pinsInView = false;
+		};
+	});
 
 	let chat = $state<EventChat>();
 	let pinsSheet = $state<Sheet>();
@@ -199,14 +214,17 @@
 			>
 				<EventSummary {roomId} {room} details={room.details} {reportErrors} />
 				{#if layout === 'event'}
-					<section class="mt-3 flex flex-col gap-3 rounded-md bg-surface p-3">
+					<section
+						bind:this={pinsSection}
+						class="mt-3 flex flex-col gap-3 rounded-md bg-surface p-3"
+					>
 						<Title title={pinnedLabel(room)} size="Medium" />
 						<EventPinned
 							{roomId}
 							{room}
 							{reportErrors}
 							{seen}
-							visible={page === pinsPage}
+							visible={page === pinsPage && pinsInView}
 							onJump={jumpFromPinned}
 						/>
 					</section>

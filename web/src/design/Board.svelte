@@ -21,6 +21,7 @@
 	import EventChat from '../components/eventChat.svelte';
 	import EventList from '../components/eventList.svelte';
 	import EventPicture from '../components/eventPicture.svelte';
+	import EventPinned from '../components/eventPinned.svelte';
 	import EventRsvps from '../components/eventRsvps.svelte';
 	import EventSummary from '../components/eventSummary.svelte';
 	import InviteLink from '../components/inviteLink.svelte';
@@ -28,6 +29,7 @@
 	import InputField from '../components/inputField.svelte';
 	import ChatPoll from '../components/chatPoll.svelte';
 	import PinnedList from '../components/pinnedList.svelte';
+	import PluginMessage from '../components/pluginMessage.svelte';
 	import Tabs from '../components/tabs.svelte';
 	import Poll from '../components/poll.svelte';
 	import CreatePoll from '../components/createPoll.svelte';
@@ -67,6 +69,7 @@
 		'eventCard',
 		'eventChat',
 		'eventPicture',
+		'eventPinned',
 		'eventRsvps',
 		'eventSummary',
 		'inviteLink',
@@ -74,6 +77,7 @@
 		'eventList',
 		'inputField',
 		'pinnedList',
+		'pluginMessage',
 		'poll',
 		'RSVPBadge',
 		'rsvpPicker',
@@ -228,7 +232,7 @@
 		{ userId: '@you:localhost', name: 'You', status: 'maybe', outdated: false },
 		{ userId: '@bo:localhost', name: 'Bo', status: 'cant-go', outdated: true }
 	];
-	// The same message in the chat and on the Pinned tab, so Jump to message finds it.
+	// The same message in the chat and pinned, so Jump to message finds it.
 	const samplePin = message({ body: 'Starting at 19:30 sharp.', pinned: true });
 	const sampleRoom: EventRoom = {
 		status: 'ready',
@@ -265,6 +269,20 @@
 			{ name: 'Dan', userId: '@dan:localhost' }
 		]
 	};
+
+	// A plugin's message: a wheel that has picked Pizza.
+	const sampleWheel = message({
+		body: 'Where do we eat? Pizza',
+		custom: {
+			msgtype: 'hyggr.wheel',
+			content: {
+				question: 'Where do we eat?',
+				options: ['Pizza', 'Sushi', 'Tacos'],
+				spin: { index: 0, jitter: 10, turns: 5 }
+			},
+			related: []
+		}
+	});
 
 	const EVENTS = [
 		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null, picture: null },
@@ -607,7 +625,7 @@
 		{/snippet}
 		{@render component(
 			'tabs',
-			'The event chat’s Chat | Pinned switch. A dot marks something new on a tab; arrow keys move between tabs.',
+			'A switch between tabs, e.g. the event page’s Event | Chat. A dot marks something new on a tab; arrow keys move between tabs.',
 			tabRows
 		)}
 
@@ -629,7 +647,7 @@
 		{/snippet}
 		{@render component(
 			'pinnedList',
-			'The Pinned tab: a poll (working as in the chat) and text pins, with Unpin as an organiser; and empty, as a guest.',
+			'The pinned messages: a poll (working as in the chat) and text pins, with Unpin as an organiser; and empty, as a guest.',
 			pinned
 		)}
 
@@ -769,6 +787,49 @@
 			'eventChat',
 			'The messages and the composer. Sending needs a signed-in client.',
 			chats
+		)}
+
+		{#snippet eventPins()}
+			<div class="flex flex-col rounded-md border border-default bg-surface p-4">
+				<EventPinned
+					roomId="!sample"
+					room={sampleRoom}
+					reportErrors={ignoreErrors}
+					seen={new SeenPins('!sample')}
+					visible={false}
+					onJump={() => {}}
+				/>
+			</div>
+			<div class="flex flex-col rounded-md border border-default bg-surface">
+				<EventPinned
+					roomId="!sample"
+					room={{ ...sampleRoom, pinned: [], canPin: false }}
+					reportErrors={ignoreErrors}
+					seen={new SeenPins('!sample')}
+					visible={false}
+					onJump={() => {}}
+				/>
+			</div>
+		{/snippet}
+		{@render component(
+			'eventPinned',
+			"An event's pinned messages, as an organiser (with Unpin); and none yet, as a guest.",
+			eventPins
+		)}
+
+		{#snippet pluginMessages()}
+			<PluginMessage
+				roomId="!sample"
+				room={sampleRoom}
+				message={sampleWheel}
+				live={false}
+				reportErrors={ignoreErrors}
+			/>
+		{/snippet}
+		{@render component(
+			'pluginMessage',
+			"A plugin's message, here a wheel, as in the chat or pinned.",
+			pluginMessages
 		)}
 
 		{#snippet composers()}
