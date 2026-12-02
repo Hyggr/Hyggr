@@ -6,6 +6,7 @@
 	import Header from './components/header.svelte';
 	import Invitation from './pages/Invitation.svelte';
 	import JoinEvent from './pages/JoinEvent.svelte';
+	import ForgotPassword from './pages/ForgotPassword.svelte';
 	import Login from './pages/Login.svelte';
 	import Register from './pages/Register.svelte';
 	import Home from './pages/Home.svelte';
@@ -67,6 +68,8 @@
 		<Register />
 	{:else if route.path === '/login'}
 		<Login />
+	{:else if route.path === '/forgot-password'}
+		<ForgotPassword />
 	{:else if route.path === '/account'}
 		<Account />
 	{:else if route.path === '/create-account'}

@@ -9,10 +9,11 @@ handle /api/* {
 	reverse_proxy {args[0]}
 }
 
-# The Matrix homeserver: the client and federation APIs, and the
-# .well-known files that tell clients and other servers where it is.
-# Synapse's admin API (/_synapse) is deliberately not routed.
-@synapse path /_matrix/* /.well-known/matrix/*
+# The Matrix homeserver: the client and federation APIs, the .well-known
+# files that tell clients and other servers where it is, and Synapse's own
+# pages, e.g. where the link in a password reset email leads. Synapse's admin
+# API (/_synapse/admin) is deliberately not routed.
+@synapse path /_matrix/* /.well-known/matrix/* /_synapse/client/*
 handle @synapse {
 	reverse_proxy {args[1]}
 }
