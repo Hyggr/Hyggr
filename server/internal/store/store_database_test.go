@@ -241,3 +241,21 @@ func TestDeleteGuest(t *testing.T) {
 		t.Errorf("adding the name again: %v", err)
 	}
 }
+
+func TestDeleteGuestAccount(t *testing.T) {
+	ctx, dsn := testDatabase(t)
+	s := openTestStore(t, ctx, dsn)
+	anna := Guest{RoomID: "!one:example.org", Name: "Anna", UserID: "@anna:example.org"}
+	if err := s.SaveGuest(ctx, anna); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.DeleteGuestAccount(ctx, anna.UserID); err != nil || got != anna {
+		t.Fatalf("DeleteGuestAccount = %+v, %v; want %+v", got, err, anna)
+	}
+	if guests, err := s.RoomGuests(ctx, anna.RoomID); err != nil || len(guests) != 0 {
+		t.Fatalf("RoomGuests = %+v, %v; want none", guests, err)
+	}
+	if _, err := s.DeleteGuestAccount(ctx, anna.UserID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleting again = %v; want ErrNotFound", err)
+	}
+}

@@ -12,7 +12,21 @@
 </script>
 
 <div class="grid grid-cols-[1fr_auto_1fr] items-center px-7 pt-4 pb-2">
-	<span aria-hidden="true"></span>
+	{#if session.matrix && !session.matrix.hasPassword}
+		<!-- A guest can keep their account by choosing a password. -->
+		<Button
+			variant="link"
+			onClick={() => navigate('/create-account')}
+			ariaLabel="Create account"
+			class="justify-self-start"
+		>
+			<!-- Phones only have room for a short label next to the title. -->
+			<span class="sm:hidden">Sign up</span>
+			<span class="hidden sm:inline">Create account</span>
+		</Button>
+	{:else}
+		<span aria-hidden="true"></span>
+	{/if}
 	<h1 class="text-center text-display">Hyggr</h1>
 
 	<div class="flex flex-row items-center justify-end gap-2 sm:gap-4">

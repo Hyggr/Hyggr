@@ -1,9 +1,33 @@
-// Your Matrix account's settings: profile picture and email addresses. Your
-// name is changed with setMyName in eventRoom.svelte.ts. Everything here goes
-// straight to Synapse; our Go server isn't involved.
+// Your Matrix account's settings: profile picture and email addresses, and
+// turning a guest account into a normal one. Your name is changed with setMyName
+// in eventRoom.svelte.ts. Everything but the guest upgrade goes straight to
+// Synapse.
 
 import { MatrixError, type IAddThreePidOnlyBody } from 'matrix-js-sdk';
+import { api } from './api.ts';
 import { getClient, matrix } from './matrix.svelte.ts';
+import { saveSession, session } from './session.svelte.ts';
+
+const MIN_PASSWORD_LENGTH = 8;
+
+/** The username you sign in with: your Matrix ID without the @ and server. */
+export function username(userId: string): string {
+	return userId.replace(/^@/, '').split(':')[0];
+}
+
+/**
+ * Turns your guest account into one you sign in to with your username and this
+ * password. You stay signed in here; other devices signed in as you are signed
+ * out.
+ */
+export async function upgradeGuest(password: string): Promise<void> {
+	const s = session.matrix;
+	if (!s) throw new Error('Not signed in');
+	if (password.length < MIN_PASSWORD_LENGTH)
+		throw new Error(`The password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+	await api.upgradeGuest(password, s.accessToken);
+	saveSession({ ...s, hasPassword: true });
+}
 
 const MAX_PICTURE_BYTES = 10 * 1024 * 1024;
 

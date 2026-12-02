@@ -14,22 +14,28 @@ import (
 // with one Synapse doesn't know, a 401 too. It returns false if it wrote an
 // error.
 func (s *Server) caller(w http.ResponseWriter, r *http.Request, signIn string) (string, bool) {
+	userID, _, ok := s.callerDevice(w, r, signIn)
+	return userID, ok
+}
+
+// callerDevice is caller, plus the device the access token is for.
+func (s *Server) callerDevice(w http.ResponseWriter, r *http.Request, signIn string) (userID, deviceID string, ok bool) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || token == "" {
 		writeError(w, http.StatusUnauthorized, signIn)
-		return "", false
+		return "", "", false
 	}
-	userID, err := s.bot.WhoAmI(r.Context(), token)
+	userID, deviceID, err := s.bot.WhoAmI(r.Context(), token)
 	switch {
 	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
 		writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
-		return "", false
+		return "", "", false
 	case err != nil:
 		slog.Error("checking an access token", "err", err)
 		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
-		return "", false
+		return "", "", false
 	}
-	return userID, true
+	return userID, deviceID, true
 }
 
 // eventLevel is userID's power level in an event's room. A room that isn't an

@@ -231,8 +231,15 @@
 
 		{#if !session.matrix?.hasPassword}
 			<p class="text-body-sm text-secondary">
-				You joined as a guest, so an email can't be added to your account.
+				You joined as a guest, so an email can't be added to your account. Create an account to add
+				one.
 			</p>
+			<Button
+				variant="link"
+				name="Create account"
+				onClick={() => navigate('/create-account')}
+				class="self-start"
+			/>
 		{:else if pending}
 			<form onsubmit={confirm} class="flex flex-col gap-3 rounded-md bg-surface p-3">
 				<p>
