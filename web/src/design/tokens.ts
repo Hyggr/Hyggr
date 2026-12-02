@@ -25,7 +25,7 @@ export interface TextStyle {
 	group: string;
 	/** The comment after it, e.g. "14/18: badges, small buttons, links". */
 	note: string;
-	/** Headings use font-display (Fraunces), the rest font-sans. */
+	/** Headings use font-display, the rest font-sans. */
 	heading: boolean;
 }
 

@@ -1,7 +1,6 @@
 // Entry point: puts the App component on the page.
 import { mount } from 'svelte';
 import App from './App.svelte';
-import '@fontsource-variable/fraunces/wght.css';
 import '@fontsource-variable/nunito/wght.css';
 import '@fontsource-variable/nunito/wght-italic.css';
 import './app.css';
