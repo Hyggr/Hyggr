@@ -97,10 +97,18 @@
 	let page = $state(0);
 	const lastPage = $derived(!av || page >= pageCount(av) - 1);
 
+	let sheetTop = $state<HTMLElement>();
+
 	function edit() {
 		draft = new SvelteSet(mine?.slots ?? []);
 		page = 0;
 		sheet?.open();
+	}
+
+	// Back to the top, where the week's dates are, so the change of week is seen.
+	function nextPage() {
+		page++;
+		sheetTop?.scrollIntoView({ block: 'start' });
 	}
 
 	async function save() {
@@ -310,7 +318,7 @@
 
 	{#if send}
 		<Sheet bind:this={sheet} title="Mark when you're free" subtitle={av.title} busy={saving}>
-			<div class="flex flex-col gap-3 p-4">
+			<div bind:this={sheetTop} class="flex flex-col gap-3 p-4">
 				<p class="text-body-sm text-secondary">
 					{av.kind === 'days'
 						? 'Tap the days you can make.'
@@ -325,15 +333,12 @@
 					onClick={() => sheet?.close()}
 					disabled={saving}
 				/>
-				{#if lastPage}
-					<Button
-						name={draft.size ? 'Save' : 'None work for me'}
-						onClick={save}
-						disabled={saving}
-					/>
-				{:else}
-					<Button name="Next" onClick={() => page++} />
-				{/if}
+				<!-- One button, not two swapped by an if, so it keeps the keyboard focus. -->
+				<Button
+					name={lastPage ? (draft.size ? 'Save' : 'None work for me') : 'Next'}
+					onClick={lastPage ? save : nextPage}
+					disabled={saving}
+				/>
 			{/snippet}
 		</Sheet>
 	{/if}
