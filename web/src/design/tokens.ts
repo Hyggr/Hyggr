@@ -3,7 +3,7 @@
 import css from '../app.css?raw';
 
 export interface PaletteColor {
-	/** e.g. "fjord-500", used as bg-fjord-500. */
+	/** e.g. "sage-500", used as bg-sage-500. */
 	name: string;
 	value: string;
 }
@@ -13,7 +13,7 @@ export interface SemanticColor {
 	name: string;
 	/** The heading comment above it in app.css, e.g. "Surfaces". */
 	group: string;
-	/** The palette colors it uses in each theme, e.g. "fjord-500". */
+	/** The palette colors it uses in each theme, e.g. "sage-500". */
 	light: string;
 	dark: string;
 }
@@ -67,7 +67,7 @@ for (const line of css.split('\n')) {
 	else palette.push({ name, value });
 }
 
-/** The palette grouped by hue: frost, amber, ... in the order of app.css. */
+/** The palette grouped by hue (linen, stone, ...) in the order of app.css. */
 export const hues: { hue: string; colors: PaletteColor[] }[] = [];
 for (const c of palette) {
 	const hue = c.name.replace(/-\d+$/, '');

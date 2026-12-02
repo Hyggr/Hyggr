@@ -59,16 +59,16 @@
 	// Slice colors, in order. 10 distinct colors, so neighbours never match
 	// (including the last slice wrapping around to the first).
 	const SLICE_COLORS: { fill: string; text: string }[] = [
-		{ fill: 'var(--color-fjord-300)', text: 'var(--color-ink-900)' },
+		{ fill: 'var(--color-sage-300)', text: 'var(--color-ink-900)' },
 		{ fill: 'var(--color-amber-300)', text: 'var(--color-ink-900)' },
 		{ fill: 'var(--color-pine-300)', text: 'var(--color-ink-900)' },
 		{ fill: 'var(--color-berry-300)', text: 'var(--color-ink-900)' },
-		{ fill: 'var(--color-frost-300)', text: 'var(--color-ink-900)' },
+		{ fill: 'var(--color-linen-300)', text: 'var(--color-ink-900)' },
 		{ fill: 'var(--color-amber-500)', text: 'var(--color-ink-900)' },
-		{ fill: 'var(--color-pine-500)', text: 'var(--color-frost-50)' },
+		{ fill: 'var(--color-pine-500)', text: 'var(--color-linen-50)' },
 		{ fill: 'var(--color-ink-300)', text: 'var(--color-ink-900)' },
-		{ fill: 'var(--color-fjord-500)', text: 'var(--color-frost-50)' },
-		{ fill: 'var(--color-berry-500)', text: 'var(--color-frost-50)' }
+		{ fill: 'var(--color-sage-500)', text: 'var(--color-linen-50)' },
+		{ fill: 'var(--color-berry-500)', text: 'var(--color-linen-50)' }
 	];
 
 	const SIZE = 300;
