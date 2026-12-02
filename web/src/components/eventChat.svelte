@@ -166,24 +166,32 @@
 		return () => observer.disconnect();
 	});
 
-	/** Loads a page of older messages, keeping the same ones in view. Returns whether it worked. */
-	async function older(): Promise<boolean> {
-		if (!chat) return false;
-		const fromBottom = chat.scrollHeight - chat.scrollTop;
-		try {
-			await loadOlder(room, roomId);
-		} catch (e) {
-			// Not through reportErrors directly, which would clear another error first.
-			await reportErrors(async () => {
-				throw e;
-			});
-			return false;
-		}
-		await tick();
-		// The chat may have closed while it loaded.
-		if (!chat) return false;
-		chat.scrollTop = chat.scrollHeight - fromBottom;
-		return true;
+	// The page of older messages being loaded, until it's in view.
+	let loadingOlder: Promise<boolean> | null = null;
+
+	/**
+	 * Loads a page of older messages, keeping the same ones in view, or waits
+	 * for the one loading. Returns whether it worked; a failure is reported.
+	 */
+	function older(): Promise<boolean> {
+		loadingOlder ??= (async () => {
+			if (!chat) return false;
+			const fromBottom = chat.scrollHeight - chat.scrollTop;
+			try {
+				await loadOlder(room, roomId);
+			} catch (e) {
+				// Reported only once it fails, so an error already shown stays while it loads.
+				await reportErrors(async () => {
+					throw e;
+				});
+				return false;
+			}
+			await tick();
+			if (!chat) return false;
+			chat.scrollTop = chat.scrollHeight - fromBottom;
+			return true;
+		})().finally(() => (loadingOlder = null));
+		return loadingOlder;
 	}
 
 	// Jumping to a pinned message: scroll it to the middle of the chat and
@@ -202,6 +210,8 @@
 	});
 
 	async function jumpTo(id: string) {
+		// A load still going would move the chat in the middle of the scroll.
+		await loadingOlder;
 		if (!chat) return;
 		const find = () =>
 			[...chat!.querySelectorAll<HTMLElement>('[data-message-id]')].find(
@@ -209,7 +219,7 @@
 			);
 		let el = find();
 		for (let i = 0; !el && room.hasOlder && i < JUMP_PAGES; i++) {
-			await older();
+			if (!(await older())) return;
 			el = find();
 		}
 		if (!el) {

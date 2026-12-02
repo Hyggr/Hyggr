@@ -31,7 +31,9 @@
 		selected,
 		free,
 		answered = 0,
-		focused = $bindable(null)
+		focused = $bindable(null),
+		page = $bindable(0),
+		lastPage = $bindable(true)
 	}: {
 		av: Availability;
 		mode: 'edit' | 'heat';
@@ -43,13 +45,19 @@
 		answered?: number;
 		/** The slot tapped in the heat view. */
 		focused?: string | null;
+		/** The week shown in the times grid, from 0. */
+		page?: number;
+		/** Set by the grid: whether the last week is shown (always, for whole days). */
+		lastPage?: boolean;
 	} = $props();
 
 	const PAGE = 7;
-	let page = $state(0);
-	const pages = $derived(Math.ceil(dayCount(av) / PAGE));
+	const pages = $derived(av.kind === 'days' ? 1 : Math.ceil(dayCount(av) / PAGE));
 	const allDays = $derived(Array.from({ length: dayCount(av) }, (_, d) => d));
 	const days = $derived(allDays.slice(page * PAGE, page * PAGE + PAGE));
+	$effect.pre(() => {
+		lastPage = page >= pages - 1;
+	});
 	const rows = $derived(Array.from({ length: slotsPerDay(av) }, (_, s) => s));
 
 	/**

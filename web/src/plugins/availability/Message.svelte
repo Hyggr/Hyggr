@@ -92,10 +92,23 @@
 	let sheet = $state<Sheet>();
 	let draft = $state(new SvelteSet<string>());
 	let saving = $state(false);
+	// Save is only on the last week, so a later one isn't missed.
+	let page = $state(0);
+	let lastPage = $state(true);
+	const finish = $derived(draft.size ? 'Save' : 'None work for me');
+
+	let sheetTop = $state<HTMLElement>();
 
 	function edit() {
 		draft = new SvelteSet(mine?.slots ?? []);
+		page = 0;
 		sheet?.open();
+	}
+
+	// Back to the top, where the week's dates are, so the change of week is seen.
+	function nextPage() {
+		page++;
+		sheetTop?.scrollIntoView({ block: 'start' });
 	}
 
 	async function save() {
@@ -305,13 +318,13 @@
 
 	{#if send}
 		<Sheet bind:this={sheet} title="Mark when you're free" subtitle={av.title} busy={saving}>
-			<div class="flex flex-col gap-3 p-4">
+			<div bind:this={sheetTop} class="flex flex-col gap-3 p-4">
 				<p class="text-body-sm text-secondary">
 					{av.kind === 'days'
 						? 'Tap the days you can make.'
 						: 'Tap or drag over the times you can make.'}
 				</p>
-				<Grid {av} mode="edit" selected={draft} />
+				<Grid {av} mode="edit" selected={draft} bind:page bind:lastPage />
 			</div>
 			{#snippet footer()}
 				<Button
@@ -320,7 +333,12 @@
 					onClick={() => sheet?.close()}
 					disabled={saving}
 				/>
-				<Button name={draft.size ? 'Save' : 'None work for me'} onClick={save} disabled={saving} />
+				<!-- One button, not two swapped by an if, so it keeps the keyboard focus. -->
+				<Button
+					name={lastPage ? finish : 'Next'}
+					onClick={lastPage ? save : nextPage}
+					disabled={saving}
+				/>
 			{/snippet}
 		</Sheet>
 	{/if}
