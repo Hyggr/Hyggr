@@ -169,29 +169,29 @@
 	// The page of older messages being loaded, until it's in view.
 	let loadingOlder: Promise<boolean> | null = null;
 
-	/** Loads a page of older messages, keeping the same ones in view. Returns whether it worked. */
+	/**
+	 * Loads a page of older messages, keeping the same ones in view, or waits
+	 * for the one loading. Returns whether it worked; a failure is reported.
+	 */
 	function older(): Promise<boolean> {
-		loadingOlder ??= keepingView().finally(() => (loadingOlder = null));
+		loadingOlder ??= (async () => {
+			if (!chat) return false;
+			const fromBottom = chat.scrollHeight - chat.scrollTop;
+			try {
+				await loadOlder(room, roomId);
+			} catch (e) {
+				// Reported only once it fails, so an error already shown stays while it loads.
+				await reportErrors(async () => {
+					throw e;
+				});
+				return false;
+			}
+			await tick();
+			if (!chat) return false;
+			chat.scrollTop = chat.scrollHeight - fromBottom;
+			return true;
+		})().finally(() => (loadingOlder = null));
 		return loadingOlder;
-	}
-
-	async function keepingView(): Promise<boolean> {
-		if (!chat) return false;
-		const fromBottom = chat.scrollHeight - chat.scrollTop;
-		try {
-			await loadOlder(room, roomId);
-		} catch (e) {
-			// Reported only once it fails, so an error already shown stays while it loads.
-			await reportErrors(async () => {
-				throw e;
-			});
-			return false;
-		}
-		await tick();
-		// The chat may have closed while it loaded.
-		if (!chat) return false;
-		chat.scrollTop = chat.scrollHeight - fromBottom;
-		return true;
 	}
 
 	// Jumping to a pinned message: scroll it to the middle of the chat and
@@ -210,9 +210,8 @@
 	});
 
 	async function jumpTo(id: string) {
-		if (!chat) return;
 		// A load still going would move the chat in the middle of the scroll.
-		if (loadingOlder) await loadingOlder;
+		await loadingOlder;
 		if (!chat) return;
 		const find = () =>
 			[...chat!.querySelectorAll<HTMLElement>('[data-message-id]')].find(
@@ -220,7 +219,6 @@
 			);
 		let el = find();
 		for (let i = 0; !el && room.hasOlder && i < JUMP_PAGES; i++) {
-			// It already reported why.
 			if (!(await older())) return;
 			el = find();
 		}

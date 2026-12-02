@@ -111,8 +111,7 @@ export interface EventRoom {
 	myRsvp: Rsvp | null;
 	/** Older messages can still be fetched from the server. */
 	hasOlder: boolean;
-	/** The page of older messages being loaded, if any. */
-	loadingOlder: Promise<void> | null;
+	loadingOlder: boolean;
 	/** Whether you may change the event's details. */
 	canEdit: boolean;
 	/** Whether you may delete the event: only the organiser who created it. */
@@ -165,7 +164,7 @@ export function openEventRoom(
 		rsvps: [],
 		myRsvp: null,
 		hasOlder: false,
-		loadingOlder: null,
+		loadingOlder: false,
 		canEdit: false,
 		canDelete: false,
 		picture: null,
@@ -368,19 +367,6 @@ export function openEventRoom(
 	const onTimeline = (_ev: MatrixEvent, room: Room | undefined) => {
 		if (room?.roomId === roomId) update();
 	};
-	// A failed send the chat doesn't show, e.g. a vote or a plugin's follow-up,
-	// has no retry button, and while it's unsent the SDK holds back everything
-	// sent after it. So it's dropped; whatever sent it reports the error.
-	const onLocalEcho = (ev: MatrixEvent, room: Room) => {
-		if (room.roomId !== roomId) return;
-		if (ev.status === EventStatus.NOT_SENT && !toMessage(client, ev)) {
-			// Once the SDK is done with it.
-			queueMicrotask(() => {
-				if (ev.status === EventStatus.NOT_SENT) client.cancelPendingEvent(ev);
-			});
-		}
-		update();
-	};
 	const onMembership = (room: Room) => {
 		if (room.roomId === roomId) update();
 	};
@@ -393,7 +379,7 @@ export function openEventRoom(
 	};
 
 	client.on(RoomEvent.Timeline, onTimeline);
-	client.on(RoomEvent.LocalEchoUpdated, onLocalEcho);
+	client.on(RoomEvent.LocalEchoUpdated, onTimeline);
 	client.on(RoomEvent.Redaction, onTimeline);
 	client.on(RoomEvent.MyMembership, onMembership);
 	client.on(RoomStateEvent.Events, onState);
@@ -407,7 +393,7 @@ export function openEventRoom(
 		close: () => {
 			closed = true;
 			client.off(RoomEvent.Timeline, onTimeline);
-			client.off(RoomEvent.LocalEchoUpdated, onLocalEcho);
+			client.off(RoomEvent.LocalEchoUpdated, onTimeline);
 			client.off(RoomEvent.Redaction, onTimeline);
 			client.off(RoomEvent.MyMembership, onMembership);
 			client.off(RoomStateEvent.Events, onState);
@@ -569,25 +555,23 @@ function hasOlder(r: Room): boolean {
 	return r.getLiveTimeline().getPaginationToken(Direction.Backward) !== null;
 }
 
-/** Loads a page of older messages, or waits for the one already loading. */
-export function loadOlder(room: EventRoom, roomId: string): Promise<void> {
-	if (room.loadingOlder) return room.loadingOlder;
+/** Loads a page of older messages. */
+export async function loadOlder(room: EventRoom, roomId: string): Promise<void> {
 	const client = getClient();
 	const r = client.getRoom(roomId);
 	if (!r) {
 		// Not known (any more): nothing to load, so the chat stops asking.
 		room.hasOlder = false;
-		return Promise.resolve();
+		return;
 	}
-	room.loadingOlder = client
-		.scrollback(r, 30)
-		.then(() => {})
-		.finally(() => {
-			// Reaching the start of the room adds no events, so update() doesn't run.
-			room.hasOlder = hasOlder(r);
-			room.loadingOlder = null;
-		});
-	return room.loadingOlder;
+	room.loadingOlder = true;
+	try {
+		await client.scrollback(r, 30);
+	} finally {
+		// Reaching the start of the room adds no events, so update() doesn't run.
+		room.hasOlder = hasOlder(r);
+		room.loadingOlder = false;
+	}
 }
 
 /** Sets the event's picture. Only organisers may. */

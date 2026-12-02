@@ -10,7 +10,9 @@ import {
 	ClientEvent,
 	EventType,
 	createClient,
+	EventStatus,
 	Filter,
+	M_POLL_START,
 	MatrixError,
 	PendingEventOrdering,
 	RoomEvent,
@@ -110,6 +112,24 @@ export async function register(
 	await start({ ...res, hasPassword: true });
 }
 
+/**
+ * With pending events detached (see startClient below), a failed send holds
+ * back every later one in its room until it's resent. Only chat messages and
+ * polls have a retry button, so any other failed send, e.g. a vote, is dropped.
+ * Whatever sent it still gets the error.
+ */
+function dropFailedSendsWithoutRetry(c: MatrixClient) {
+	c.on(RoomEvent.LocalEchoUpdated, (ev) => {
+		if (ev.status !== EventStatus.NOT_SENT) return;
+		const type = ev.getType();
+		if (type === EventType.RoomMessage || M_POLL_START.matches(type)) return;
+		// Not while the SDK is still announcing the failure.
+		queueMicrotask(() => {
+			if (ev.status === EventStatus.NOT_SENT) c.cancelPendingEvent(ev);
+		});
+	});
+}
+
 /** Starts syncing with the session kept from an earlier visit, if there is one. */
 export async function resume(): Promise<void> {
 	if (session.matrix) await start(session.matrix);
@@ -134,6 +154,7 @@ export async function start(s: MatrixSession): Promise<void> {
 		timelineSupport: true
 	});
 	client = c;
+	dropFailedSendsWithoutRetry(c);
 	c.getProfileInfo(s.userId)
 		.then((p) => {
 			if (client !== c) return;
