@@ -5,8 +5,10 @@
 	import Button from '../../components/button.svelte';
 	import { formatClock, formatDay } from '../../lib/format.ts';
 	import {
+		DAYS_PER_PAGE,
 		dayCount,
 		formatSlots,
+		pageCount,
 		parseSlotId,
 		SLOT_MINUTES,
 		slotId,
@@ -31,7 +33,8 @@
 		selected,
 		free,
 		answered = 0,
-		focused = $bindable(null)
+		focused = $bindable(null),
+		page = $bindable(0)
 	}: {
 		av: Availability;
 		mode: 'edit' | 'heat';
@@ -43,13 +46,13 @@
 		answered?: number;
 		/** The slot tapped in the heat view. */
 		focused?: string | null;
+		/** The week shown in the times grid, from 0. */
+		page?: number;
 	} = $props();
 
-	const PAGE = 7;
-	let page = $state(0);
-	const pages = $derived(Math.ceil(dayCount(av) / PAGE));
+	const pages = $derived(pageCount(av));
 	const allDays = $derived(Array.from({ length: dayCount(av) }, (_, d) => d));
-	const days = $derived(allDays.slice(page * PAGE, page * PAGE + PAGE));
+	const days = $derived(allDays.slice(page * DAYS_PER_PAGE, (page + 1) * DAYS_PER_PAGE));
 	const rows = $derived(Array.from({ length: slotsPerDay(av) }, (_, s) => s));
 
 	/**
