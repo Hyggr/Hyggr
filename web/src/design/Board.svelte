@@ -27,6 +27,7 @@
 	import InviteLink from '../components/inviteLink.svelte';
 	import MessageComposer from '../components/messageComposer.svelte';
 	import InputField from '../components/inputField.svelte';
+	import SelectField from '../components/selectField.svelte';
 	import ChatPoll from '../components/chatPoll.svelte';
 	import PinnedList from '../components/pinnedList.svelte';
 	import PluginMessage from '../components/pluginMessage.svelte';
@@ -76,6 +77,7 @@
 		'messageComposer',
 		'eventList',
 		'inputField',
+		'selectField',
 		'pinnedList',
 		'pluginMessage',
 		'poll',
@@ -468,6 +470,17 @@
 			<InputField label="Borderless" value="https://hyggr.example/invitation" borderless readonly />
 		{/snippet}
 		{@render component('inputField', '', inputs)}
+
+		{#snippet selects()}
+			{@const sizes = [
+				{ value: 'small', label: 'Small' },
+				{ value: 'large', label: 'Large' }
+			]}
+			<SelectField label="Size" options={sizes} value="small" />
+			<SelectField label="With a hint" options={sizes} hint="Shown under the dropdown." />
+			<SelectField label="Disabled" options={sizes} disabled />
+		{/snippet}
+		{@render component('selectField', '', selects)}
 
 		{#snippet checkboxes()}
 			<Checkbox label="Encrypt event" bind:checked />

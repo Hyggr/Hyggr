@@ -5,6 +5,7 @@
 	import Button from '../components/button.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import InputField from '../components/inputField.svelte';
+	import SelectField from '../components/selectField.svelte';
 	import Title from '../components/title.svelte';
 	import {
 		confirmEmail,
@@ -285,22 +286,11 @@
 		<p class="text-body-sm text-secondary">
 			Layouts we're trying out. Only changed on this device.
 		</p>
-		<fieldset class="flex flex-col gap-3">
-			<legend class="mb-3 text-label">Pinned messages</legend>
-			{#each Object.entries(PINNED_LAYOUTS) as [value, label] (value)}
-				<label class="flex items-center gap-3">
-					<input
-						type="radio"
-						name="pinned-layout"
-						{value}
-						checked={experiments.pinnedLayout === value}
-						onchange={() => setPinnedLayout(value)}
-						class="size-5 shrink-0 accent-accent-primary"
-					/>
-					{label}
-				</label>
-			{/each}
-		</fieldset>
+		<SelectField
+			label="Pinned messages"
+			options={Object.entries(PINNED_LAYOUTS).map(([value, label]) => ({ value, label }))}
+			bind:value={() => experiments.pinnedLayout, setPinnedLayout}
+		/>
 	</section>
 
 	<Button name="Sign out" variant="danger" onClick={signOutAndLeave} />
