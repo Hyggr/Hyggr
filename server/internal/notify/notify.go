@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/url"
 	"slices"
 	"strings"
@@ -141,7 +142,8 @@ func (n *Notifier) sendDue(ctx context.Context) error {
 }
 
 // send emails the members about one change, unless the date and place are
-// back to what they were. It only fails for what's worth trying again: an
+// back to what they were. It only fails for what's worth trying again, i.e.
+// Synapse or the mail server not answering before anyone has been emailed: an
 // address that refuses mail is logged and skipped.
 func (n *Notifier) send(ctx context.Context, c store.EventChange) error {
 	details, err := n.Bot.EventDetails(ctx, c.RoomID)
@@ -157,6 +159,9 @@ func (n *Notifier) send(ctx context.Context, c store.EventChange) error {
 		return nil
 	}
 	members, err := n.Bot.JoinedMembers(ctx, c.RoomID)
+	if matrix.HasCode(err, "M_NOT_FOUND") || matrix.HasCode(err, "M_FORBIDDEN") {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -173,34 +178,58 @@ func (n *Notifier) send(ctx context.Context, c store.EventChange) error {
 		accountURL: n.link("/account"),
 		loc:        n.Location,
 	})
+	// Every address first, so Synapse not answering is tried again before
+	// anyone has been emailed.
+	var to []string
 	for userID := range members {
 		if slices.Contains(c.ChangedBy, userID) {
 			continue
 		}
-		if err := n.emailMember(ctx, userID, subject, body); err != nil {
-			slog.Warn("emailing a member about an event change", "room_id", c.RoomID, "user_id", userID, "err", err)
+		addresses, err := n.addresses(ctx, userID)
+		if temporary(err) {
+			return err
 		}
+		if err != nil {
+			slog.Warn("emailing a member about an event change", "room_id", c.RoomID, "user_id", userID, "err", err)
+			continue
+		}
+		to = append(to, addresses...)
+	}
+	sent := 0
+	for _, address := range to {
+		err := n.Mail.Send(ctx, address, subject, body)
+		if err == nil {
+			sent++
+			continue
+		}
+		// Trying again later would email those already emailed a second time.
+		if sent == 0 && temporary(err) {
+			return err
+		}
+		slog.Warn("emailing a member about an event change", "room_id", c.RoomID, "err", err)
 	}
 	return nil
 }
 
-func (n *Notifier) emailMember(ctx context.Context, userID, subject, body string) error {
+// addresses is where to email userID about changes: none if they've turned
+// them off.
+func (n *Notifier) addresses(ctx context.Context, userID string) ([]string, error) {
 	settings, err := n.Bot.Notifications(ctx, userID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if settings.EventChanges != nil && !*settings.EventChanges {
-		return nil
+		return nil, nil
 	}
-	emails, err := n.Bot.Emails(ctx, userID)
-	if err != nil {
-		return err
-	}
-	var errs []error
-	for _, to := range emails {
-		errs = append(errs, n.Mail.Send(ctx, to, subject, body))
-	}
-	return errors.Join(errs...)
+	return n.Bot.Emails(ctx, userID)
+}
+
+// temporary reports whether err is a server not answering (or failing on its
+// side), which is worth trying again later.
+func temporary(err error) bool {
+	var netErr net.Error
+	var mxErr *matrix.Error
+	return errors.As(err, &netErr) || errors.As(err, &mxErr) && mxErr.Status >= 500
 }
 
 func (n *Notifier) now() time.Time {

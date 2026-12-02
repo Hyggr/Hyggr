@@ -306,9 +306,11 @@
 			<Title title="Notifications" />
 			<Checkbox
 				label="Email me when an event's date or place changes"
-				hint={emails?.length
-					? 'Sent to your email a few minutes after an organiser changes it.'
-					: 'Add an email above to get these.'}
+				hint={emails === null
+					? undefined
+					: emails.length
+						? 'Sent to your email a few minutes after an organiser changes it.'
+						: 'Add an email above to get these.'}
 				bind:checked={eventChangeEmails}
 				onchange={toggleEventChangeEmails}
 				disabled={busy}

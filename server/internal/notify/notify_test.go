@@ -2,6 +2,8 @@ package notify
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/url"
 	"slices"
 	"strings"
@@ -61,9 +63,16 @@ func (m *memStore) DeleteChange(_ context.Context, roomID string) error {
 
 type sent struct{ to, subject, body string }
 
-type fakeMail struct{ sent []sent }
+type fakeMail struct {
+	sent []sent
+	// down makes Send fail as when the mail server can't be reached.
+	down bool
+}
 
 func (f *fakeMail) Send(_ context.Context, to, subject, body string) error {
+	if f.down {
+		return &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+	}
 	f.sent = append(f.sent, sent{to, subject, body})
 	return nil
 }
@@ -214,6 +223,19 @@ func TestEveryChangerIsLeftOut(t *testing.T) {
 	}
 	if !strings.HasPrefix(w.mail.sent[0].body, "Olivia and Sam changed the place of Movie night.") {
 		t.Errorf("body:\n%s", w.mail.sent[0].body)
+	}
+}
+
+func TestMailServerDownIsTriedAgain(t *testing.T) {
+	w := newWorld(t)
+	w.join(mia, "Mia")
+	w.mail.down = true
+	w.set(olivia, "", "Kino")
+	w.later(Delay)
+	w.mail.down = false
+	w.later(time.Second)
+	if len(w.mail.sent) != 1 || w.mail.sent[0].to != "mia@example.org" {
+		t.Fatalf("sent = %+v, want one email to Mia once the mail server is back", w.mail.sent)
 	}
 }
 
