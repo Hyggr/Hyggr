@@ -20,4 +20,24 @@ printf 'server_name: "%s"\npublic_baseurl: "%s/"\n' "$HYGGR_SERVER_NAME" "$HYGGR
 printf '%s' "$HYGGR_SHARED_SECRET" >/data/shared_secret
 chown 991:991 /data/instance.yaml /data/shared_secret
 
-exec sh /config/start.sh /config/homeserver.yaml /config/prod.yaml /data/instance.yaml
+# Email (confirming an address, a forgotten password), if .env names a mail
+# server. Written as JSON, which Synapse reads as YAML, so any password works.
+set -- /config/homeserver.yaml /config/prod.yaml /data/instance.yaml
+if [ -n "${HYGGR_SMTP_HOST:-}" ]; then
+	python -c '
+import json, os
+e = os.environ
+print(json.dumps({"email": {
+    "smtp_host": e["HYGGR_SMTP_HOST"],
+    "smtp_port": int(e.get("HYGGR_SMTP_PORT") or 587),
+    "smtp_user": e["HYGGR_SMTP_USER"],
+    "smtp_pass": e["HYGGR_SMTP_PASSWORD"],
+    "require_transport_security": True,
+    "notif_from": "%(app)s <" + e["HYGGR_SMTP_FROM"] + ">",
+    "app_name": "Hyggr",
+}}))' >/data/email.yaml
+	chown 991:991 /data/email.yaml
+	set -- "$@" /data/email.yaml
+fi
+
+exec sh /config/start.sh "$@"

@@ -15,7 +15,7 @@ Browser ──▶ Vite :5173 ──┬── /api      ──▶ Go server :3000
                          └── /_matrix  ──▶ Synapse :8008   ──▶ PostgreSQL (synapse)
 ```
 
-In development, Vite serves the web app and forwards `/api` and `/_matrix`, so the browser only talks to one address. In production, Caddy does the same job (see [Hosting](#hosting)).
+In development, Vite serves the web app and forwards `/api`, `/_matrix` and Synapse's own pages (`/_synapse/client`), so the browser only talks to one address. In production, Caddy does the same job (see [Hosting](#hosting)).
 
 ## Getting started
 
@@ -80,7 +80,7 @@ server/
   internal/matrix/        talking to Synapse: accounts and the bot that creates event rooms
 
 web/
-  vite.config.ts          dev server and forwarding to /api and /_matrix
+  vite.config.ts          dev server and forwarding to /api, /_matrix and /_synapse/client
   src/main.ts             puts App.svelte on the page
   src/App.svelte          the top of the app
   src/pages/Home.svelte   the start page
@@ -116,7 +116,7 @@ To update: `git pull`, then the same `up` command again. Logs: `docker compose -
 | `compose.prod.yml` | the production containers |
 | `.env.example` | the settings a host fills in (copy to `.env`) |
 | `Dockerfile` | builds the Go server image and the Caddy image with the web app |
-| `caddy/site.caddy` | routes `/api` to the Go server, `/_matrix` to Synapse, the rest to the web app (`caddy/Caddyfile` wraps it in the domain) |
+| `caddy/site.caddy` | routes `/api` to the Go server, `/_matrix` and `/_synapse/client` to Synapse, the rest to the web app (`caddy/Caddyfile` wraps it in the domain) |
 | `synapse/prod.yaml` | Synapse's production-only settings, on top of `synapse/homeserver.yaml`; `synapse/start-prod.sh` adds the server name and address from `.env` |
 
 ### On NixOS

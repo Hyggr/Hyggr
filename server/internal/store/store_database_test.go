@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"net/url"
@@ -124,29 +123,9 @@ func TestInviteLifecycle(t *testing.T) {
 	}
 }
 
-func TestRecoveryAndRestart(t *testing.T) {
+func TestRestart(t *testing.T) {
 	ctx, dsn := testDatabase(t)
 	s := openTestStore(t, ctx, dsn)
-	token, err := s.CreateRecovery(ctx, "@alice:example.org", "alice@example.org")
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(token)
-	if err != nil || len(raw) != 32 {
-		t.Fatalf("recovery token is not 32 URL-safe random bytes: %v", err)
-	}
-	second, err := s.CreateRecovery(ctx, "@alice:example.org", "alice@example.org")
-	if err != nil || second == token {
-		t.Fatalf("new recovery token = %q, %v", second, err)
-	}
-	if _, err := s.CreateRecovery(ctx, "@bob:example.org", "alice@example.org"); err != nil {
-		t.Fatal("email should not be globally unique:", err)
-	}
-	var email string
-	var created time.Time
-	if err := s.db.QueryRowContext(ctx, `SELECT email, created_at FROM recovery WHERE token = $1`, token).Scan(&email, &created); err != nil || email != "alice@example.org" || created.IsZero() {
-		t.Fatalf("recovery fields: email=%q created=%v err=%v", email, created, err)
-	}
 	if err := s.CreateInvite(ctx, "!persist:example.org", "persisted"); err != nil {
 		t.Fatal(err)
 	}
@@ -154,16 +133,8 @@ func TestRecoveryAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = openTestStore(t, ctx, dsn) // Reruns startup migrations without losing data.
-	for _, value := range []string{token, second, token} {
-		if got, err := s.LookupRecovery(ctx, value); err != nil || got != "@alice:example.org" {
-			t.Fatalf("LookupRecovery after restart = %q, %v", got, err)
-		}
-	}
 	if got, err := s.LookupInvite(ctx, "persisted"); err != nil || got != "!persist:example.org" {
 		t.Fatalf("LookupInvite after restart = %q, %v", got, err)
-	}
-	if _, err := s.LookupRecovery(ctx, "missing"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("missing recovery: %v", err)
 	}
 	var versions int
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM goose_db_version WHERE version_id = 1 AND is_applied`).Scan(&versions); err != nil || versions != 1 {
@@ -178,18 +149,6 @@ func TestSchemaConstraints(t *testing.T) {
 		if err := s.CreateInvite(ctx, in[0], in[1]); err == nil {
 			t.Fatalf("invalid invite accepted: %q", in)
 		}
-	}
-	for _, in := range [][2]string{{"", "alice@example.org"}, {"@alice:example.org", ""}} {
-		if _, err := s.CreateRecovery(ctx, in[0], in[1]); err == nil {
-			t.Fatalf("invalid recovery accepted: %q", in)
-		}
-	}
-	token, err := s.CreateRecovery(ctx, "@alice:example.org", "alice@example.org")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO recovery (token, matrix_user_id, email) VALUES ($1, $2, $3)`, token, "@bob:example.org", "bob@example.org"); err == nil {
-		t.Fatal("duplicate recovery token accepted")
 	}
 }
 

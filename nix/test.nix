@@ -1,7 +1,7 @@
 # Two VMs with the module (services.hyggr):
 #   machine    Caddy serving its site: an account, an event and the web app work
 #              through Caddy. Also fails when the Go server needs a setting the
-#              module doesn't give it.
+#              module doesn't give it. Synapse gets the SMTP settings for email.
 #   deploying  with autoDeploy: the services run from the profile, and the deploy
 #              script decides right on a fake GitHub API (there's no network).
 self:
@@ -45,7 +45,14 @@ in
     {
       imports = [ self.nixosModules.default ];
       virtualisation.memorySize = 2048;
-      services.hyggr = hyggr;
+      services.hyggr = hyggr // {
+        smtp = {
+          host = "smtp.test";
+          from = "hyggr@hyggr.test";
+          userFile = pkgs.writeText "smtp-user" "mailer\n";
+          passwordFile = pkgs.writeText "smtp-password" "p'ss\"word\n";
+        };
+      };
       # Plain HTTP on localhost, with the module's site.
       services.caddy = {
         enable = true;
@@ -87,6 +94,13 @@ in
 
     with subtest("Synapse answers through Caddy"):
         call("GET", "/_matrix/client/versions")
+
+    with subtest("Synapse has the SMTP settings, without the files' newlines"):
+        email = json.loads(machine.succeed("cat /run/hyggr-synapse/email.json"))["email"]
+        assert email["smtp_user"] == "mailer", email
+        assert email["smtp_pass"] == "p'ss\"word", email
+        assert email["notif_from"] == "%(app)s <hyggr@hyggr.test>", email
+        machine.succeed("[ $(stat -c %a /run/hyggr-synapse/email.json) = 600 ]")
 
     with subtest("an account and an event"):
         session = call("POST", "/api/users", {"username": "anna", "password": "password1"})

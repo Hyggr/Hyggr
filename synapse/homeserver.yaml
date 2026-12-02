@@ -36,3 +36,8 @@ suppress_key_server_warning: true
 room_prejoin_state:
   additional_event_types:
     - hyggr.event
+
+# Asking for a link to an email (a forgotten password, or adding it to an
+# account) doesn't tell whether an account has that email already, so nobody
+# can find out who uses Hyggr by trying addresses.
+request_token_inhibit_3pid_errors: true

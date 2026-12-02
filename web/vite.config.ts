@@ -17,6 +17,8 @@ export default defineConfig(() => {
 		'/api': api,
 		// The Matrix homeserver (Synapse).
 		'/_matrix': synapse,
+		// Synapse's own pages, e.g. where the link in a password reset email leads.
+		'/_synapse/client': synapse,
 		'/.well-known/matrix': synapse
 	};
 	// The light theme's canvas (frost-200 in app.css), for the splash screen and
