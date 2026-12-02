@@ -63,12 +63,12 @@
 		{ fill: 'var(--color-amber-300)', text: 'var(--color-ink-900)' },
 		{ fill: 'var(--color-pine-300)', text: 'var(--color-ink-900)' },
 		{ fill: 'var(--color-berry-300)', text: 'var(--color-ink-900)' },
-		{ fill: 'var(--color-frost-300)', text: 'var(--color-ink-900)' },
+		{ fill: 'var(--color-sand-300)', text: 'var(--color-ink-900)' },
 		{ fill: 'var(--color-amber-500)', text: 'var(--color-ink-900)' },
-		{ fill: 'var(--color-pine-500)', text: 'var(--color-frost-50)' },
+		{ fill: 'var(--color-pine-500)', text: 'var(--color-sand-50)' },
 		{ fill: 'var(--color-ink-300)', text: 'var(--color-ink-900)' },
-		{ fill: 'var(--color-fjord-500)', text: 'var(--color-frost-50)' },
-		{ fill: 'var(--color-berry-500)', text: 'var(--color-frost-50)' }
+		{ fill: 'var(--color-fjord-500)', text: 'var(--color-sand-50)' },
+		{ fill: 'var(--color-berry-500)', text: 'var(--color-sand-50)' }
 	];
 
 	const SIZE = 300;

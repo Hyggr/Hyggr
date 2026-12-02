@@ -28,8 +28,11 @@
 		disabled = false,
 		type = 'button',
 		variant = 'primary',
+		pressed,
 		class: className = ''
 	}: {
+		/** For one of a set of choices: whether it's the chosen one. */
+		pressed?: boolean;
 		/** The button's text. Not needed when it has children. */
 		name?: string;
 		/** Content instead of `name`, such as an icon or an avatar. */
@@ -57,6 +60,7 @@
 		' ' +
 		className}
 	aria-label={ariaLabel}
+	aria-pressed={pressed}
 >
 	{#if children}
 		{@render children()}
