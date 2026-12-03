@@ -49,7 +49,12 @@ export const textStyles: TextStyle[] = [];
 export const radii: Radius[] = [];
 
 let group = '';
+// Only the @theme blocks: the palette experiments ([data-palette=...]) repeat the tokens.
+let inTheme = false;
 for (const line of css.split('\n')) {
+	if (line.startsWith('@theme')) inTheme = true;
+	else if (line.startsWith('}')) inTheme = false;
+	if (!inTheme) continue;
 	const comment = line.match(COMMENT);
 	if (comment) group = comment[1];
 	const text = line.match(TEXT);
