@@ -78,12 +78,12 @@ func TestParticipantLimit(t *testing.T) {
 	// Anna is already counted, so she can still sign in.
 	pickName(t, s, movie, anna.UserID, "")
 
-	// Someone who can't go makes room.
+	// Someone who can't go still counts.
 	syn.SetState(movie.RoomID, "hyggr.rsvp", anna.UserID, map[string]any{"status": "cant-go", "version": 0})
-	if lookupFull() {
-		t.Error("full = true after Anna can't go, want false")
+	if !lookupFull() {
+		t.Error("full = false after Anna can't go, want true")
 	}
-	if rec := postAs(s, bo.AccessToken, joinPath, ""); rec.Code != http.StatusOK {
-		t.Errorf("joining after Anna can't go: status = %d, body %s", rec.Code, rec.Body)
+	if rec := postAs(s, bo.AccessToken, joinPath, ""); rec.Code != http.StatusConflict {
+		t.Errorf("joining after Anna can't go: status = %d, want 409", rec.Code)
 	}
 }
