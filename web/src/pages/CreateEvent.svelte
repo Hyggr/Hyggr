@@ -110,7 +110,7 @@
 </script>
 
 <div class="flex flex-col items-center">
-	<form onsubmit={create} class="flex w-100 max-w-full flex-col gap-5 px-4" novalidate>
+	<form onsubmit={create} class="flex w-100 max-w-full flex-col gap-5 px-4 pb-10" novalidate>
 		<Title title="Create an event" size="ExtraLarge" />
 
 		<InputField
