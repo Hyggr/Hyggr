@@ -14,7 +14,7 @@
 	let past = $derived(matrix.events.filter((e) => isPast(e.date)));
 </script>
 
-<div class="mx-auto flex h-[calc(100dvh-6rem)] max-w-md flex-row gap-4 px-3 pb-3">
+<div class="mx-auto flex h-full max-w-md flex-row gap-4 px-3 pb-3">
 	<!-- main content -->
 	<div class="flex w-160 flex-col items-center gap-4 pb-100">
 		<Title title="Plan Your Events" size="Large" />
