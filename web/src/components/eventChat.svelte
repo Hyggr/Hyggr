@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import {
+		deleteMessage,
 		loadOlder,
 		resendMessage,
 		setPinned,
@@ -194,6 +195,10 @@
 				highlighted={highlighted === message.id}
 				onRetry={() => reportErrors(() => resendMessage(roomId, message.id))}
 				onTogglePin={room.canPin ? () => togglePin(message) : undefined}
+				onDelete={message.state === 'sent' &&
+				(message.own ? room.canDeleteOwnMessages : room.canDeleteOthersMessages)
+					? () => reportErrors(() => deleteMessage(roomId, message.id))
+					: undefined}
 				onVote={(answerId) => reportErrors(() => votePoll(roomId, message.id, answerId))}
 				onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
 			/>

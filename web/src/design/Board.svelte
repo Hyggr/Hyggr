@@ -255,6 +255,8 @@
 		picture: null,
 		canChangePicture: true,
 		canPin: true,
+		canDeleteOwnMessages: true,
+		canDeleteOthersMessages: true,
 		myName: 'You',
 		myUserId: '@you:localhost',
 		inviteLink: 'https://hyggr.example/invitation?token=6f2c9a',
@@ -587,6 +589,7 @@
 						highlighted={i === 1}
 						onRetry={() => {}}
 						onTogglePin={() => togglePin(m.id)}
+						onDelete={() => (messages = messages.filter((x) => x.id !== m.id))}
 						onEndPoll={() => endPoll(m.id)}
 					/>
 				{/each}
