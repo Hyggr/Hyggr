@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Clock from '@iconify-svelte/akar-icons/clock';
+	import Location from '@iconify-svelte/akar-icons/location';
 	import Title from './title.svelte';
 	import RSVPBadge, { type RSVPStatus } from './RSVPBadge.svelte';
 	import EventPicture from './eventPicture.svelte';
@@ -8,6 +10,7 @@
 		mxc,
 		icon,
 		date,
+		location,
 		rsvp
 	}: {
 		title: string;
@@ -15,6 +18,8 @@
 		/** The event's icon, shown when it has no picture. */
 		icon?: string | null;
 		date: string;
+		/** The place, if it's decided. */
+		location?: string | null;
 		rsvp?: RSVPStatus;
 	} = $props();
 </script>
@@ -34,8 +39,17 @@
 			</div>
 		{/if}
 	</div>
-	<div class="flex flex-col justify-around">
+	<div class="flex min-w-0 flex-col justify-around gap-1 wrap-break-word">
 		<Title {title} size="Medium" />
-		<p>{date}</p>
+		<p class="flex items-center gap-2">
+			<Clock class="h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />
+			{date}
+		</p>
+		{#if location}
+			<p class="flex items-center gap-2">
+				<Location class="h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />
+				{location}
+			</p>
+		{/if}
 	</div>
 </div>

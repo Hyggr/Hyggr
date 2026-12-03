@@ -3,6 +3,8 @@
 	import CreateEvent from './pages/CreateEvent.svelte';
 	import { navigate, route } from './lib/router.svelte.ts';
 	import { session } from './lib/session.svelte.ts';
+	import { eventPath } from './lib/format.ts';
+	import { matrix } from './lib/matrix.svelte.ts';
 	import Header from './components/header.svelte';
 	import Invitation from './pages/Invitation.svelte';
 	import JoinEvent from './pages/JoinEvent.svelte';
@@ -32,12 +34,20 @@
 	// /home and /account are only for logged-in users: send everyone else to the
 	// login page. Also runs when someone logs out while on one of them.
 	const signedInOnly = ['/', '/account', '/create-event', '/create-account'];
-	// Only accounts with a password may organise: guests on a participant list go home.
-	const passwordOnly = ['/create-event', '/'];
+	// Only accounts with a password may organise.
+	const passwordOnly = ['/create-event'];
 	$effect(() => {
 		if (signedInOnly.includes(route.path) && !session.matrix) navigate('/login', { replace: true });
 		else if (passwordOnly.includes(route.path) && !session.matrix?.hasPassword)
 			navigate('/register', { replace: true });
+	});
+
+	// A guest is on one event's participant list, so their home is that event.
+	const guest = $derived(!!session.matrix && !session.matrix.hasPassword);
+	const onHome = $derived(route.path === '/' || route.path === '/home');
+	const guestEvent = $derived(guest ? (matrix.events[0] ?? matrix.invites[0]) : undefined);
+	$effect(() => {
+		if (onHome && guestEvent) navigate(eventPath(guestEvent.roomId), { replace: true });
 	});
 </script>
 
@@ -95,7 +105,10 @@
 			{#key roomId}
 				<EventPage {roomId} />
 			{/key}
+		{:else if guest && matrix.status === 'starting'}
+			<p class="mx-auto max-w-md p-4 text-secondary">Loading your event…</p>
 		{:else}
+			<!-- Also for a guest whose event is gone. -->
 			<Home />
 		{/if}
 	</main>

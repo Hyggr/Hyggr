@@ -1,21 +1,33 @@
 <script lang="ts">
 	import { errorMessage } from '../lib/errors.ts';
 	import Button from '../components/button.svelte';
-	import SearchField from '../components/searchField.svelte';
-	import TextField from '../components/textField.svelte';
+	import ErrorMessage from '../components/errorMessage.svelte';
+	import InputField from '../components/inputField.svelte';
 	import Title from '../components/title.svelte';
-	import { checkPassword, MAX_NAME_LENGTH, MAX_USERNAME_LENGTH } from '../lib/account.ts';
+	import {
+		checkPassword,
+		confirmEmail,
+		MAX_USERNAME_LENGTH,
+		requestEmail,
+		type PendingEmail
+	} from '../lib/account.ts';
 	import { register as matrixRegister } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte';
 
 	let username = $state('');
-	let displayname = $state('');
+	let email = $state('');
 	let password = $state('');
 	let error = $state('');
-	let registering = $state(false);
+	let busy = $state(false);
+	// Set once the account exists and a link went to the email.
+	let pending = $state<PendingEmail | null>(null);
 
-	// Creates a Matrix account (through our server) and signs in to it.
-	async function register() {
+	// Creates a Matrix account (through our server) and signs in to it. The
+	// username is also the name shown to others, as typed (the username itself
+	// is lowercased).
+	async function register(e: SubmitEvent) {
+		e.preventDefault();
+		if (busy) return;
 		const name = username.trim();
 		if (!name || !password) {
 			error = 'Enter a username and password.';
@@ -28,40 +40,90 @@
 			return;
 		}
 		error = '';
-		registering = true;
+		busy = true;
 		try {
-			await matrixRegister(name, password, displayname.trim());
+			await matrixRegister(name, password, name);
+		} catch (e) {
+			error = errorMessage(e);
+			busy = false;
+			return;
+		}
+		if (email.trim()) {
+			try {
+				pending = await requestEmail(email);
+			} catch (e) {
+				// The account exists; the email can be added on the Account page.
+				console.error("Couldn't send the email link:", e);
+			}
+		}
+		busy = false;
+		if (!pending) navigate('/home');
+	}
+
+	async function finishEmail(e: SubmitEvent) {
+		e.preventDefault();
+		if (!pending || busy) return;
+		busy = true;
+		try {
+			await confirmEmail(pending, password);
 			navigate('/home');
 		} catch (e) {
 			error = errorMessage(e);
 		} finally {
-			registering = false;
+			busy = false;
 		}
 	}
 </script>
 
 <div class="flex flex-col items-center">
-	<div class="flex w-full max-w-100 flex-col gap-5 px-1.25">
-		<div class="flex flex-col items-center">
-			<Title title="Register account Screen" size="Large" />
-		</div>
-
-		<TextField text="Username: " />
-		<SearchField label="Username" bind:value={username} maxlength={MAX_USERNAME_LENGTH} />
-
-		<TextField text="Display name: " />
-		<SearchField label="Display name" bind:value={displayname} maxlength={MAX_NAME_LENGTH} />
-
-		<TextField text="Password: " />
-		<SearchField type="password" label="Password" bind:value={password} />
-
-		{#if error}
-			<p class="text-cant-go">{error}</p>
-		{/if}
-
-		<div class="flex flex-col items-center">
-			<Button name="Register" onClick={register} disabled={registering} />
-			<Button variant="link" name="Have an account?" onClick={() => navigate('/')} class="mt-3" />
-		</div>
-	</div>
+	{#if pending}
+		<form onsubmit={finishEmail} class="flex w-100 max-w-full flex-col gap-5 px-4 pb-10">
+			<Title title="Check your email" size="ExtraLarge" />
+			<p>
+				Unless another account already has <strong>{pending.address}</strong>, we sent a link to it.
+				Open it, then press Done.
+			</p>
+			<ErrorMessage message={error} />
+			<div class="flex flex-col items-center gap-3">
+				<Button type="submit" name="Done" disabled={busy} />
+				<Button variant="mutedLink" name="Skip for now" onClick={() => navigate('/home')} />
+			</div>
+		</form>
+	{:else}
+		<form onsubmit={register} class="flex w-100 max-w-full flex-col gap-5 px-4 pb-10" novalidate>
+			<Title title="Create an account" size="ExtraLarge" />
+			<InputField
+				label="Username"
+				bind:value={username}
+				oninput={() => (error = '')}
+				maxlength={MAX_USERNAME_LENGTH}
+				autocomplete="username"
+				autocapitalize="none"
+				hint="Shown to others, and what you sign in with. Letters, digits and . _ - only."
+				bold
+			/>
+			<InputField
+				label="Email (optional)"
+				type="email"
+				bind:value={email}
+				autocomplete="email"
+				placeholder="you@example.com"
+				hint="Lets you reset your password if you forget it."
+				bold
+			/>
+			<InputField
+				label="Password"
+				type="password"
+				bind:value={password}
+				oninput={() => (error = '')}
+				autocomplete="new-password"
+				bold
+			/>
+			<ErrorMessage message={error} />
+			<div class="flex flex-col items-center gap-3">
+				<Button type="submit" name="Register" disabled={busy} />
+				<Button variant="link" name="Have an account?" onClick={() => navigate('/')} />
+			</div>
+		</form>
+	{/if}
 </div>

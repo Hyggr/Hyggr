@@ -27,13 +27,12 @@
 </script>
 
 {#if !pinned.length}
-	<div class="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-8 text-center">
-		<Pin class="h-6 w-6 text-secondary" aria-hidden="true" />
-		<p class="text-label">No pinned messages yet</p>
-		<p class="text-body-sm text-secondary">
+	<div class="flex items-start gap-2 text-body-sm text-secondary">
+		<Pin class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+		<p>
 			{onUnpin
-				? 'Long press a message (or right click it) and choose Pin message, e.g. a bring list or a poll.'
-				: 'The organisers can pin messages here, e.g. a bring list or a poll.'}
+				? 'Pin what the chat agrees on to show it here: long press a message (or right click it) and choose Pin message.'
+				: 'The organisers pin what the chat agrees on here, e.g. a bring list or a poll.'}
 		</p>
 	</div>
 {:else}

@@ -11,6 +11,7 @@
 	import { toDateField, toTimeField } from '../lib/format.ts';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import Button from './button.svelte';
+	import DateTimeField from './dateTimeField.svelte';
 	import ErrorMessage from './errorMessage.svelte';
 	import { DEFAULT_ICON } from '../lib/eventIcons.ts';
 	import IconPicker from './iconPicker.svelte';
@@ -182,27 +183,12 @@
 				maxlength={120}
 				placeholder="Movie night"
 			/>
-			<div class="flex flex-wrap gap-4">
-				<InputField
-					label="Date"
-					type="date"
-					bind:value={form.date}
-					oninput={() => (error = '')}
-					disabled={mode !== 'edit'}
-					class="min-w-40 flex-1"
-				/>
-				<InputField
-					label="Time"
-					type="time"
-					bind:value={form.time}
-					oninput={() => (error = '')}
-					disabled={mode !== 'edit'}
-					class="min-w-32 flex-1"
-				/>
-			</div>
-			<span class="-mt-3 text-body-sm text-secondary"
-				>Leave both empty if it isn't decided yet.</span
-			>
+			<DateTimeField
+				bind:date={form.date}
+				bind:time={form.time}
+				disabled={mode !== 'edit'}
+				onChange={() => (error = '')}
+			/>
 			<InputField
 				label="Where?"
 				bind:value={form.location}
@@ -217,7 +203,7 @@
 				bind:value={form.description}
 				disabled={mode !== 'edit'}
 				maxlength={2000}
-				placeholder="What should people know or bring?"
+				placeholder="What should people know about the event?"
 			/>
 			<IconPicker
 				bind:value={form.icon}
@@ -236,7 +222,7 @@
 				bind:value={form.limit}
 				disabled={mode !== 'edit'}
 				placeholder="No limit"
-				hint="Those who can't go don't count"
+				hint="Everyone counts, also those who can't go"
 			/>
 			{#if onDelete}
 				<Button

@@ -51,9 +51,15 @@ export function unique(prefix: string): string {
 export async function register(page: Page, displayName: string) {
 	await page.goto('/register');
 	await page.getByRole('textbox', { name: 'Username' }).fill(unique('e2e'));
-	await page.getByRole('textbox', { name: 'Display name' }).fill(displayName);
-	await page.getByLabel('Password').fill('correct horse battery');
+	await page.getByLabel('Password', { exact: true }).fill('correct horse battery');
 	await page.getByRole('button', { name: 'Register', exact: true }).click();
+	await expect(page.getByRole('heading', { name: 'Plan Your Events' })).toBeVisible();
+	// The username is the name to begin with; a name with spaces is set afterwards.
+	await page.goto('/account');
+	await page.getByRole('textbox', { name: 'Display name' }).fill(displayName);
+	await page.getByRole('button', { name: 'Save name' }).click();
+	await expect(page.getByText('Name saved.')).toBeVisible();
+	await page.goto('/home');
 	await expect(page.getByRole('heading', { name: 'Plan Your Events' })).toBeVisible();
 }
 

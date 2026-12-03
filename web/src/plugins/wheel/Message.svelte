@@ -12,8 +12,7 @@
 	/**
 	 * A wheel in the chat, at its newest spin. A spin turns once for those who
 	 * are here when it arrives; anyone opening the event later sees the result.
-	 * Replay only animates it again here. Anyone can spin it again, until
-	 * whoever posted it ends it.
+	 * Anyone can spin it again, until whoever posted it ends it.
 	 */
 	let { message, arrivedLive, send }: MessageProps = $props();
 

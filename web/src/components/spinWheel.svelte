@@ -45,8 +45,7 @@
 		onResult?: (option: string) => void;
 		/**
 		 * A result decided elsewhere, e.g. in a wheel posted in the chat. The wheel
-		 * then shows it, and its button replays the same spin instead of picking
-		 * a new result. Without it, Spin picks a result here.
+		 * then shows it, without a Spin button. Without it, Spin picks a result here.
 		 */
 		spin?: WheelSpin | null;
 		/** With `spin`: spin to it when the wheel appears, instead of showing it at once. */
@@ -169,9 +168,8 @@
 	}
 
 	function spin() {
-		if (spinning || !isValid) return;
-		if (fixed) replay(fixed);
-		else animate(randomSpin(items.length));
+		if (spinning || !isValid || fixed) return;
+		animate(randomSpin(items.length));
 	}
 
 	// A fixed result: spin to it when the wheel appears, or show it straight away.
@@ -285,11 +283,13 @@
 			{/if}
 		</p>
 
-		<Button
-			name={spinning ? 'Spinning…' : fixed ? 'Replay' : result ? 'Spin again!' : 'Spin!'}
-			onClick={spin}
-			disabled={spinning}
-		/>
+		{#if !fixed}
+			<Button
+				name={spinning ? 'Spinning…' : result ? 'Spin again!' : 'Spin!'}
+				onClick={spin}
+				disabled={spinning}
+			/>
+		{/if}
 	{:else}
 		<p class="text-secondary">Add at least {MIN_OPTIONS} options to spin the wheel.</p>
 	{/if}

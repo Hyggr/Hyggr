@@ -15,6 +15,7 @@
 	import Button from '../components/button.svelte';
 	import ChatMessage from '../components/chatMessage.svelte';
 	import Checkbox from '../components/checkbox.svelte';
+	import DateTimeField from '../components/dateTimeField.svelte';
 	import VerifyDevice from '../components/verifyDevice.svelte';
 	import EditEvent from '../components/editEvent.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
@@ -68,6 +69,7 @@
 		'chatMessage',
 		'chatPoll',
 		'checkbox',
+		'dateTimeField',
 		'editEvent',
 		'createPoll',
 		'errorMessage',
@@ -503,6 +505,13 @@
 		{/snippet}
 		{@render component('inputField', '', inputs)}
 
+		{#snippet dateTimes()}
+			<DateTimeField />
+			<DateTimeField date="2026-12-24" time="18:30" />
+			<DateTimeField date="2026-12-24" time="18:30" disabled />
+		{/snippet}
+		{@render component('dateTimeField', '', dateTimes)}
+
 		{#snippet selects()}
 			{@const sizes = [
 				{ value: 'small', label: 'Small' },
@@ -515,7 +524,7 @@
 		{@render component('selectField', '', selects)}
 
 		{#snippet checkboxes()}
-			<Checkbox label="Encrypt event" bind:checked />
+			<Checkbox label="Private event" bind:checked />
 			<Checkbox label="Unchecked" />
 			<Checkbox
 				label="With a hint"
@@ -599,7 +608,12 @@
 		{@render component('avatar', 'Without a picture: the first letter of the name.', avatars)}
 
 		{#snippet cards()}
-			<EventCard title="Movie night" date="Fri, 4 December at 19:00" rsvp="going" />
+			<EventCard
+				title="Movie night"
+				date="Fri, 4 December at 19:00"
+				location="A.C. Meyers Vænge 15"
+				rsvp="going"
+			/>
 			<EventCard title="Rush hour" date="Date not decided yet" rsvp="maybe" />
 			<EventCard title="No answer yet" date="Sat, 5 December at 12:00" />
 		{/snippet}
@@ -781,7 +795,11 @@
 				room={sampleRoom}
 				details={sampleDetails}
 				reportErrors={ignoreErrors}
-			/>
+			>
+				{#snippet pins()}
+					<PinnedList pinned={[]} onJump={() => {}} onUnpin={() => {}} />
+				{/snippet}
+			</EventSummary>
 			<EventSummary
 				roomId="!sample"
 				room={{ ...sampleRoom, membership: 'invite', myRsvp: null }}
@@ -1027,7 +1045,7 @@
 		{/snippet}
 		{@render component(
 			'spinWheel',
-			'On its own (as on the home page), and with a fixed result as in the chat: shown at once, or spinning to it when it appears. Replay spins to the same result again.',
+			'On its own (as on the home page), and with a fixed result as in the chat: shown at once, or spinning to it when it appears.',
 			wheel
 		)}
 	</section>
