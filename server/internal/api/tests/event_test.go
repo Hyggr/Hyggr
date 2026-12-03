@@ -30,7 +30,7 @@ func newTestServerWithStore(t *testing.T) (*api.Server, *matrixtest.Synapse, *me
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := config.Config{ServerName: matrixtest.ServerName, PublicURL: "https://hyggr.example/"}
+	cfg := config.Config{ServerName: matrixtest.ServerName, PublicURL: "https://hyggr.example"}
 	return api.New(cfg, db, bot), syn, db
 }
 
@@ -82,7 +82,8 @@ func TestCreateEvent(t *testing.T) {
 	alex := signUp(t, s, "alex")
 	users := len(syn.Users)
 
-	rec := postAs(s, alex.AccessToken, "/api/events", `{"title": " Movie night ", "encrypted": true}`)
+	rec := postAs(s, alex.AccessToken, "/api/events",
+		`{"title": " Movie night ", "date": "2026-12-12T18:00:00.000Z", "location": " Kino ", "encrypted": true}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body)
 	}
@@ -104,6 +105,13 @@ func TestCreateEvent(t *testing.T) {
 	}
 	if name := syn.Rooms[0].Body["name"]; name != "Movie night" {
 		t.Errorf("room name = %v", name)
+	}
+	// It starts with its date and place, so they're no change to anyone.
+	details, _ := json.Marshal(syn.State(res.RoomID, "hyggr.event", ""))
+	var d matrix.EventDetails
+	if err := json.Unmarshal(details, &d); err != nil || d.Date == nil || *d.Date != "2026-12-12T18:00:00.000Z" ||
+		d.Location == nil || *d.Location != "Kino" {
+		t.Errorf("details = %s", details)
 	}
 	// The invite link's token leads to the new room.
 	token, ok := strings.CutPrefix(res.InviteLink, "https://hyggr.example/invitation?token=")
@@ -132,6 +140,8 @@ func TestCreateEventValidation(t *testing.T) {
 		`{"title": "   "}`,
 		`{"title": "` + strings.Repeat("x", 121) + `"}`,
 		`{"title": "Movie night", "description": "` + strings.Repeat("x", 2001) + `"}`,
+		`{"title": "Movie night", "date": "next Friday"}`,
+		`{"title": "Movie night", "location": "` + strings.Repeat("x", 201) + `"}`,
 		// Events used to be made with a name instead of an account.
 		`{"title": "Movie night", "displayName": "Alex"}`,
 		`not json`,

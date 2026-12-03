@@ -1,7 +1,7 @@
 # Two VMs with the module (services.hyggr):
 #   machine    Caddy serving its site: an account, an event and the web app work
 #              through Caddy. Also fails when the Go server needs a setting the
-#              module doesn't give it. Synapse gets the SMTP settings for email.
+#              module doesn't give it. Synapse and the Go server get the SMTP settings.
 #   deploying  with autoDeploy: the services run from the profile, and the deploy
 #              script decides right on a fake GitHub API (there's no network).
 self:
@@ -101,6 +101,9 @@ in
         assert email["smtp_pass"] == "p'ss\"word", email
         assert email["notif_from"] == "%(app)s <hyggr@hyggr.test>", email
         machine.succeed("[ $(stat -c %a /run/hyggr-synapse/email.json) = 600 ]")
+
+    with subtest("the Go server sends emails about changes to events"):
+        machine.fail("journalctl -u hyggr -o cat | grep -q 'HYGGR_SMTP_HOST is not set'")
 
     with subtest("an account and an event"):
         session = call("POST", "/api/users", {"username": "anna", "password": "password1"})

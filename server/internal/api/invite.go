@@ -248,5 +248,5 @@ func (s *Server) roomInvite(w http.ResponseWriter, r *http.Request) {
 
 // inviteLink is the link people join an event with, for an invite token.
 func (s *Server) inviteLink(token string) string {
-	return strings.TrimRight(s.cfg.PublicURL, "/") + "/invitation?token=" + token
+	return s.cfg.PublicURL + "/invitation?token=" + token
 }

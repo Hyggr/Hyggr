@@ -4,6 +4,7 @@
 	import Pencil from '@iconify-svelte/akar-icons/pencil';
 	import Avatar from '../components/avatar.svelte';
 	import Button from '../components/button.svelte';
+	import Checkbox from '../components/checkbox.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import InputField from '../components/inputField.svelte';
 	import SelectField from '../components/selectField.svelte';
@@ -15,6 +16,8 @@
 		removeEmail,
 		requestEmail,
 		setAvatar,
+		setEmailsOnEventChanges,
+		watchEmailsOnEventChanges,
 		type PendingEmail
 	} from '../lib/account.ts';
 	import { setMyName } from '../lib/eventRoom.svelte.ts';
@@ -122,6 +125,23 @@
 			await removeEmail(address);
 			await loadEmails();
 		}, 'Email removed.');
+	}
+
+	// --- Notifications ---
+	let eventChangeEmails = $state(true);
+	$effect(() => {
+		if (matrix.status === 'ready')
+			return watchEmailsOnEventChanges((on) => (eventChangeEmails = on));
+	});
+
+	async function toggleEventChangeEmails() {
+		const on = eventChangeEmails;
+		await run(
+			() => setEmailsOnEventChanges(on),
+			on ? 'Emails about changes turned on.' : 'Emails about changes turned off.'
+		);
+		// Not saved: back to what it was.
+		if (error) eventChangeEmails = !on;
 	}
 
 	// --- Sign out ---
@@ -286,6 +306,24 @@
 			</form>
 		{/if}
 	</section>
+
+	{#if session.matrix?.hasPassword}
+		<!-- Notifications -->
+		<section class="flex flex-col gap-3">
+			<Title title="Notifications" />
+			<Checkbox
+				label="Email me when an event's date or place changes"
+				hint={emails === null
+					? undefined
+					: emails.length
+						? 'Sent to your email a few minutes after an organiser changes it.'
+						: 'Add an email above to get these.'}
+				bind:checked={eventChangeEmails}
+				onchange={toggleEventChangeEmails}
+				disabled={busy}
+			/>
+		</section>
+	{/if}
 
 	<section class="flex flex-col gap-3">
 		<Title title="Preferences" />

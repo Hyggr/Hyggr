@@ -4,12 +4,17 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 )
 
 type Event struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
+	// Date (RFC 3339) and Location are nil while not decided.
+	Date     *string `json:"date"`
+	Location *string `json:"location"`
 }
 
 type Config struct {
@@ -30,6 +35,20 @@ type Config struct {
 	// BotUsername is the localpart of the bot that creates event rooms, e.g.
 	// "hyggrbot" for @hyggrbot:localhost.
 	BotUsername string
+	// SMTP is the mail server for emails about changes to events. With no
+	// host, none are sent.
+	SMTP SMTP
+	// TimeZone is the time zone dates are written in in emails.
+	TimeZone *time.Location
+}
+
+// SMTP is a mail server, reached with STARTTLS when it offers it.
+type SMTP struct {
+	Host           string
+	Port           int
+	User, Password string
+	// From is the sender address, which the server must be allowed to send for.
+	From string
 }
 
 func FromEnv() (Config, error) {
@@ -42,7 +61,27 @@ func FromEnv() (Config, error) {
 		// The same development value as synapse/dev.yaml.
 		SharedSecret: env("HYGGR_SHARED_SECRET", "hyggr-dev-secret"),
 		BotUsername:  env("HYGGR_BOT_USERNAME", "hyggrbot"),
+		SMTP: SMTP{
+			Host:     env("HYGGR_SMTP_HOST", ""),
+			User:     env("HYGGR_SMTP_USER", ""),
+			Password: env("HYGGR_SMTP_PASSWORD", ""),
+			From:     env("HYGGR_SMTP_FROM", ""),
+		},
 	}
+	port, err := strconv.Atoi(env("HYGGR_SMTP_PORT", "587"))
+	if err != nil {
+		return c, fmt.Errorf("HYGGR_SMTP_PORT: %w", err)
+	}
+	c.SMTP.Port = port
+	if c.SMTP.Host != "" && c.SMTP.From == "" {
+		return c, fmt.Errorf("HYGGR_SMTP_FROM must be set with HYGGR_SMTP_HOST")
+	}
+	c.TimeZone, err = time.LoadLocation(env("HYGGR_TIME_ZONE", "Europe/Copenhagen"))
+	if err != nil {
+		return c, fmt.Errorf("HYGGR_TIME_ZONE: %w", err)
+	}
+	// Links are made by appending a path.
+	c.PublicURL = strings.TrimRight(c.PublicURL, "/")
 	if c.ServerName == "" {
 		return c, fmt.Errorf("HYGGR_SERVER_NAME must not be empty")
 	}

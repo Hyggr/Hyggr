@@ -98,6 +98,8 @@ depends = ["dev:server", "dev:web"]
 [tasks."dev:server"]
 description = "Run the Go server on :3000"
 dir = "server"
+# Emails about changes to events go to Mailpit (http://localhost:8025).
+env = { HYGGR_SMTP_HOST = "127.0.0.1", HYGGR_SMTP_PORT = "1025", HYGGR_SMTP_FROM = "hyggr@localhost" }
 run = "go run ./cmd/hyggr"
 
 [tasks."dev:web"]

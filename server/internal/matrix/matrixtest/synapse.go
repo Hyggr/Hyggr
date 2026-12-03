@@ -43,6 +43,14 @@ type Synapse struct {
 	state map[string]map[string]any
 	// Media is the uploaded files, by mxc:// URL.
 	Media map[string]Media
+	// changes is every SetStateAs, in order; a sync's position is an index in it.
+	changes []stateChange
+}
+
+// stateChange is a state event as a sync shows it.
+type stateChange struct {
+	roomID, eventType, stateKey, sender string
+	content, prevContent                any
 }
 
 // Media is an uploaded file.
@@ -63,6 +71,10 @@ type User struct {
 	DisplayName string
 	Admin       bool
 	Devices     map[string]bool
+	// Emails are the confirmed email addresses on the account.
+	Emails []string
+	// AccountData is the account's global account data, by type.
+	AccountData map[string]any
 }
 
 // Room is a createRoom request as the server sent it.
@@ -109,6 +121,9 @@ func New(t *testing.T, secret string) *Synapse {
 	mux.HandleFunc("POST /_synapse/admin/v1/reset_password/{userID}", s.auth(s.resetPassword))
 	mux.HandleFunc("GET /_synapse/admin/v2/users/{userID}/devices", s.auth(s.devices))
 	mux.HandleFunc("POST /_synapse/admin/v2/users/{userID}/delete_devices", s.auth(s.deleteDevices))
+	mux.HandleFunc("GET /_matrix/client/v3/sync", s.auth(s.sync))
+	mux.HandleFunc("GET /_synapse/admin/v2/users/{userID}", s.auth(s.adminUser))
+	mux.HandleFunc("GET /_synapse/admin/v1/users/{userID}/accountdata", s.auth(s.accountData))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	s.URL = srv.URL
@@ -277,6 +292,16 @@ func (s *Synapse) SetState(roomID, eventType, stateKey string, content any) {
 		s.state[roomID] = map[string]any{}
 	}
 	s.state[roomID][eventType+"\x00"+stateKey] = content
+}
+
+// SetStateAs is SetState sent by sender, as a client would: syncs show it,
+// with the content it replaced.
+func (s *Synapse) SetStateAs(sender, roomID, eventType, stateKey string, content any) {
+	s.mu.Lock()
+	prev := s.state[roomID][eventType+"\x00"+stateKey]
+	s.changes = append(s.changes, stateChange{roomID, eventType, stateKey, sender, content, prev})
+	s.mu.Unlock()
+	s.SetState(roomID, eventType, stateKey, content)
 }
 
 // State returns a state event's content in a room, or nil if it has none.
@@ -554,4 +579,61 @@ func write(w http.ResponseWriter, status int, body any) {
 
 func fail(w http.ResponseWriter, status int, code, msg string) {
 	write(w, status, map[string]string{"errcode": code, "error": msg})
+}
+
+// sync returns the state changes since the position in "since" in the rooms
+// the caller has joined, without waiting. With no "since" it only gives the
+// position.
+func (s *Synapse) sync(w http.ResponseWriter, r *http.Request, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := fmt.Sprint(len(s.changes))
+	join := map[string]any{}
+	if since := r.URL.Query().Get("since"); since != "" {
+		var from int
+		fmt.Sscan(since, &from)
+		events := map[string][]any{}
+		for _, c := range s.changes[min(from, len(s.changes)):] {
+			if !slices.Contains(s.Joined[userID], c.roomID) {
+				continue
+			}
+			e := map[string]any{"type": c.eventType, "state_key": c.stateKey, "sender": c.sender, "content": c.content}
+			if c.prevContent != nil {
+				e["unsigned"] = map[string]any{"prev_content": c.prevContent}
+			}
+			events[c.roomID] = append(events[c.roomID], e)
+		}
+		for roomID, es := range events {
+			join[roomID] = map[string]any{"timeline": map[string]any{"events": es}}
+		}
+	}
+	write(w, 200, map[string]any{"next_batch": next, "rooms": map[string]any{"join": join}})
+}
+
+func (s *Synapse) adminUser(w http.ResponseWriter, r *http.Request, caller string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u := s.adminUserLocked(w, r, caller)
+	if u == nil {
+		return
+	}
+	threepids := []map[string]string{}
+	for _, e := range u.Emails {
+		threepids = append(threepids, map[string]string{"medium": "email", "address": e})
+	}
+	write(w, 200, map[string]any{"name": u.ID, "threepids": threepids})
+}
+
+func (s *Synapse) accountData(w http.ResponseWriter, r *http.Request, caller string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u := s.adminUserLocked(w, r, caller)
+	if u == nil {
+		return
+	}
+	global := u.AccountData
+	if global == nil {
+		global = map[string]any{}
+	}
+	write(w, 200, map[string]any{"account_data": map[string]any{"global": global, "rooms": map[string]any{}}})
 }

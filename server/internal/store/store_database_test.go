@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -216,5 +217,54 @@ func TestDeleteGuestAccount(t *testing.T) {
 	}
 	if _, err := s.DeleteGuestAccount(ctx, anna.UserID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("deleting again = %v; want ErrNotFound", err)
+	}
+}
+
+func TestEventChanges(t *testing.T) {
+	ctx, dsn := testDatabase(t)
+	s := openTestStore(t, ctx, dsn)
+
+	if pos, err := s.SyncPosition(ctx); err != nil || pos != "" {
+		t.Fatalf("first SyncPosition = %q, %v", pos, err)
+	}
+	for _, next := range []string{"s1", "s2"} {
+		if err := s.SaveSyncPosition(ctx, next); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if pos, err := s.SyncPosition(ctx); err != nil || pos != "s2" {
+		t.Fatalf("SyncPosition = %q, %v", pos, err)
+	}
+
+	date, place := "2026-12-12T18:00:00Z", "Kino"
+	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	// A second change keeps the first one's "before", adds who made it, and
+	// moves the email later.
+	if err := s.RecordChange(ctx, "!a:x", When{Date: date, Location: place}, "@olivia:x", t0.Add(5*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordChange(ctx, "!a:x", When{}, "@sam:x", t0.Add(8*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordChange(ctx, "!a:x", When{}, "@olivia:x", t0.Add(9*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if due, err := s.DueChanges(ctx, t0.Add(8*time.Minute)); err != nil || len(due) != 0 {
+		t.Fatalf("due before the last change's time: %+v, %v", due, err)
+	}
+	due, err := s.DueChanges(ctx, t0.Add(9*time.Minute))
+	if err != nil || len(due) != 1 {
+		t.Fatalf("DueChanges = %+v, %v", due, err)
+	}
+	c := due[0]
+	if c.RoomID != "!a:x" || c.Before != (When{Date: date, Location: place}) ||
+		strings.Join(c.ChangedBy, ",") != "@olivia:x,@sam:x" {
+		t.Fatalf("change = %+v", c)
+	}
+	if err := s.DeleteChange(ctx, "!a:x"); err != nil {
+		t.Fatal(err)
+	}
+	if due, _ := s.DueChanges(ctx, t0.Add(time.Hour)); len(due) != 0 {
+		t.Fatalf("still due after DeleteChange: %+v", due)
 	}
 }

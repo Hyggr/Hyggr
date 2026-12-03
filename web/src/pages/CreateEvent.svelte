@@ -77,18 +77,22 @@
 		creating = true;
 		try {
 			const created = await api.createEvent(
-				{ title: title.trim(), description: description.trim() || undefined, encrypted },
+				{
+					title: title.trim(),
+					description: description.trim() || undefined,
+					date: when?.toISOString() ?? null,
+					location: location.trim() || null,
+					encrypted
+				},
 				signedIn.accessToken
 			);
 			await joinEvent(created.roomId);
 
-			// The server takes the title and description; the date, place, icon and picture
-			// go into the room as its organiser. The event exists by now, so open it
-			// even if this fails.
+			// The server takes the title, description, date and place; the icon,
+			// participant limit and picture go into the room as its organiser. The
+			// event exists by now, so open it even if this fails.
 			try {
 				await updateDetails(created.roomId, {
-					date: when?.toISOString() ?? null,
-					location: location.trim() || null,
 					icon,
 					...(maxParticipants ? { maxParticipants } : {})
 				});
