@@ -26,8 +26,7 @@
 	let linkError = $state('');
 
 	// Creates a Matrix account (through our server) and signs in to it. The
-	// username is also the name shown to others, as typed (the username itself
-	// is lowercased).
+	// server shows the username as the name, as typed.
 	async function register(e: SubmitEvent) {
 		e.preventDefault();
 		if (busy) return;
@@ -36,10 +35,11 @@
 			error = 'Enter a username and password.';
 			return;
 		}
+		let address = '';
 		try {
 			checkPassword(password);
 			// Before the account exists, so a mistyped address isn't quietly dropped.
-			if (email.trim()) checkEmail(email);
+			if (email.trim()) address = checkEmail(email);
 		} catch (e) {
 			error = errorMessage(e);
 			return;
@@ -47,15 +47,15 @@
 		error = '';
 		busy = true;
 		try {
-			await matrixRegister(name, password, name);
+			await matrixRegister(name, password, '');
 		} catch (e) {
 			error = errorMessage(e);
 			busy = false;
 			return;
 		}
-		if (email.trim()) {
+		if (address) {
 			try {
-				pending = await requestEmail(email);
+				pending = await requestEmail(address);
 			} catch (e) {
 				linkError = errorMessage(e);
 			}

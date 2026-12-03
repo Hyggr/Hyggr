@@ -168,7 +168,7 @@
 	}
 
 	function spin() {
-		if (spinning || !isValid || fixed) return;
+		if (spinning || !isValid) return;
 		animate(randomSpin(items.length));
 	}
 

@@ -59,7 +59,7 @@
 	{/if}
 {/snippet}
 
-<div bind:this={root} class="flex flex-1 flex-col">
+<div bind:this={root}>
 	<PinnedList
 		pinned={room.pinned}
 		{onJump}

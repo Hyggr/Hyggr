@@ -179,7 +179,7 @@
 				id="event-page-panel-chat"
 				role="tabpanel"
 				aria-labelledby="event-page-tab-chat"
-				class="relative flex w-full shrink-0 snap-start snap-always flex-col"
+				class="flex w-full shrink-0 snap-start snap-always flex-col"
 			>
 				<EventChat bind:this={chat} {roomId} {room} {reportErrors} {seen} />
 			</div>

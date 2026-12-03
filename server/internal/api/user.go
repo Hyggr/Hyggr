@@ -52,7 +52,8 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 	}
 	displayName := strings.TrimSpace(in.DisplayName)
 	if displayName == "" {
-		displayName = username
+		// As typed, so "Alfred" is shown as Alfred although the username is alfred.
+		displayName = strings.TrimSpace(in.Username)
 	} else if utf8.RuneCountInString(displayName) > maxNameLength {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("The display name can be at most %d characters.", maxNameLength))
 		return
