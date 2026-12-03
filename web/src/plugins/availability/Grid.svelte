@@ -1,5 +1,4 @@
 <script lang="ts">
-	import Check from '@iconify-svelte/akar-icons/check';
 	import ChevronLeft from '@iconify-svelte/akar-icons/chevron-left';
 	import ChevronRight from '@iconify-svelte/akar-icons/chevron-right';
 	import type { SvelteSet } from 'svelte/reactivity';
@@ -24,8 +23,8 @@
 	 *   name to mark or clear the whole day.
 	 * - heat: the darker a slot, the more people are free then. Tapping one
 	 *   sets `focused`, so the message can say who. With `onToggle`, tapping a
-	 *   whole day marks or clears it in your answer, like voting in a poll,
-	 *   and its count beside it only sets `focused`.
+	 *   whole day marks or clears it in your answer, like voting in a poll
+	 *   (your days get a ring), and its count beside it only sets `focused`.
 	 * The grid shows a week at a time, so it fits on a phone.
 	 */
 	let {
@@ -50,7 +49,7 @@
 		answered?: number;
 		/** The slot tapped in the heat view. */
 		focused?: string | null;
-		/** Your slots, shown ticked in the heat view when it takes `onToggle`. */
+		/** Your slots, ringed in the heat view when it takes `onToggle`. */
 		mine?: ReadonlySet<string>;
 		/** Marks or clears a whole day in your answer, from the heat view. Days only. */
 		onToggle?: (id: string) => void;
@@ -229,7 +228,8 @@
 {/snippet}
 
 {#if av.kind === 'days' && mode === 'heat' && onToggle}
-	<ul class="flex flex-col gap-1">
+	<!-- Room between the rows for the ring around your days. -->
+	<ul class="flex flex-col gap-2">
 		{#each allDays as d (d)}
 			{@const id = slotId(d, 0)}
 			{@const on = !!mine?.has(id)}
@@ -237,7 +237,8 @@
 			<li
 				class={'flex items-stretch rounded-md ' +
 					cellClass(id) +
-					(dark(id) ? ' text-on-accent' : '')}
+					(dark(id) ? ' text-on-accent' : '') +
+					(on ? ' ring-2 ring-accent-primary ring-offset-2 ring-offset-surface' : '')}
 			>
 				<button
 					type="button"
@@ -245,17 +246,8 @@
 					aria-pressed={on}
 					aria-label={label(d, 0)}
 					onclick={() => onToggle(id)}
-					class="flex flex-1 items-center gap-3 rounded-md py-2 pl-3 text-left"
+					class="flex flex-1 items-center rounded-md py-2 pl-3 text-left"
 				>
-					<span
-						aria-hidden="true"
-						class={'flex size-5 shrink-0 items-center justify-center rounded-sm border-2 text-on-accent ' +
-							(on ? 'border-accent-primary bg-accent-primary' : 'border-default bg-surface')}
-					>
-						{#if on}
-							<Check class="size-3.5" />
-						{/if}
-					</span>
 					<span class="text-label-sm">{day}</span>
 				</button>
 				<button
