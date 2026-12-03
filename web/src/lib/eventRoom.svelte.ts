@@ -122,6 +122,9 @@ export interface EventRoom {
 	canChangePicture: boolean;
 	/** Whether you may pin and unpin messages. */
 	canPin: boolean;
+	/** Whether you may delete your own messages, and other people's (organisers). */
+	canDeleteOwnMessages: boolean;
+	canDeleteOthersMessages: boolean;
 	/** Your name in this event. */
 	myName: string;
 	/** Your user ID. */
@@ -170,6 +173,8 @@ export function openEventRoom(
 		picture: null,
 		canChangePicture: false,
 		canPin: false,
+		canDeleteOwnMessages: false,
+		canDeleteOthersMessages: false,
 		myName: '',
 		myUserId: '',
 		inviteLink: null,
@@ -263,6 +268,10 @@ export function openEventRoom(
 		state.canDelete = (room.getMember(me)?.powerLevel ?? 0) >= CREATOR_LEVEL;
 		state.canChangePicture = room.currentState.maySendStateEvent(EventType.RoomAvatar, me);
 		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
+		state.canDeleteOwnMessages = room.currentState.maySendEvent(EventType.RoomRedaction, me);
+		state.canDeleteOthersMessages =
+			state.canDeleteOwnMessages &&
+			room.currentState.hasSufficientPowerLevelFor('redact', room.getMember(me)?.powerLevel ?? 0);
 		state.picture = room.getMxcAvatarUrl();
 		state.myName = room.getMember(me)?.name ?? matrix.displayName;
 		state.myUserId = me;
@@ -529,6 +538,24 @@ export async function resendMessage(roomId: string, id: string): Promise<void> {
 export async function answer(roomId: string, status: Answer, version: number): Promise<void> {
 	const client = getClient();
 	await client.sendStateEvent(roomId, HYGGR_RSVP, { status, version }, client.getSafeUserId());
+}
+
+/**
+ * Deletes a message for everyone, and unpins it if it was pinned: with the
+ * message gone, its pin couldn't be removed any more. The message leaves the
+ * chat at once; if the deletion fails, dropFailedSendsWithoutRetry (in
+ * matrix.svelte.ts) cancels it and the message comes back.
+ */
+export async function deleteMessage(roomId: string, eventId: string): Promise<void> {
+	const client = getClient();
+	await client.redactEvent(roomId, eventId);
+	const room = client.getRoom(roomId);
+	if (
+		room &&
+		pinnedIds(room).includes(eventId) &&
+		room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, client.getSafeUserId())
+	)
+		await setPinned(roomId, eventId, false);
 }
 
 /**

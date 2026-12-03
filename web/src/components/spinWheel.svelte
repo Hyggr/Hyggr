@@ -76,7 +76,9 @@
 	const RADIUS = SIZE / 2 - 4;
 	const HUB_RADIUS = 18;
 	const SPIN_MS = 4500;
-	const MAX_LABEL_CHARS = 12;
+	// Room for a label along its slice, from the hub to the rim, in SVG units.
+	const LABEL_LENGTH = RADIUS - HUB_RADIUS - 20;
+	const LINE_HEIGHT = 1.15;
 
 	const items = $derived(options.slice(0, MAX_OPTIONS));
 	const isValid = $derived(items.length >= MIN_OPTIONS);
@@ -110,8 +112,37 @@
 		return `translate(${p.x} ${p.y}) rotate(${mid})`;
 	}
 
-	function shorten(label: string) {
-		return label.length > MAX_LABEL_CHARS ? label.slice(0, MAX_LABEL_CHARS - 1) + '…' : label;
+	// Labels wrap onto as many lines as fit across the slice where they're drawn.
+	const charsPerLine = $derived(Math.floor(LABEL_LENGTH / (fontSize * 0.6)));
+	const maxLines = $derived.by(() => {
+		const r = (RADIUS + HUB_RADIUS) / 2 + 6;
+		const across = 2 * r * Math.sin((Math.min(segment, 180) * Math.PI) / 360);
+		return Math.max(1, Math.min(4, Math.floor((across * 0.75) / (fontSize * LINE_HEIGHT))));
+	});
+
+	/** A label split into lines at spaces, breaking long words, with … if it doesn't fit. */
+	function wrap(label: string): string[] {
+		const lines: string[] = [];
+		let line = '';
+		for (let word of label.trim().split(/\s+/)) {
+			while (word.length > charsPerLine) {
+				if (line) lines.push(line);
+				lines.push(word.slice(0, charsPerLine));
+				word = word.slice(charsPerLine);
+				line = '';
+			}
+			if (!line) line = word;
+			else if (line.length + 1 + word.length <= charsPerLine) line += ' ' + word;
+			else {
+				lines.push(line);
+				line = word;
+			}
+		}
+		if (line) lines.push(line);
+		if (lines.length <= maxLines) return lines;
+		const kept = lines.slice(0, maxLines);
+		kept[maxLines - 1] = kept[maxLines - 1].slice(0, charsPerLine - 1) + '…';
+		return kept;
 	}
 
 	/** Rotation (mod 360) that puts the spin's slice under the top pointer. */
@@ -212,6 +243,7 @@
 				>
 					{#each items as item, i (i)}
 						{@const color = SLICE_COLORS[i % SLICE_COLORS.length]}
+						{@const lines = wrap(item)}
 						<path
 							d={slicePath(i)}
 							fill={color.fill}
@@ -228,7 +260,11 @@
 							dominant-baseline="central"
 						>
 							<title>{item}</title>
-							{shorten(item)}
+							{#each lines as line, l (l)}
+								<tspan x="0" dy="{l ? LINE_HEIGHT : (-(lines.length - 1) / 2) * LINE_HEIGHT}em"
+									>{line}</tspan
+								>
+							{/each}
 						</text>
 					{/each}
 				</g>
