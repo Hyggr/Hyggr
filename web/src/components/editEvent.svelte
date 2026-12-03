@@ -1,12 +1,19 @@
 <script lang="ts">
-	import { untrack, type Snippet } from 'svelte';
-	import { LIMIT_ERROR, parseLimit, type DetailsChanges } from '../lib/eventRoom.svelte.ts';
+	import { untrack } from 'svelte';
+	import {
+		LIMIT_ERROR,
+		parseLimit,
+		pictureError,
+		pictureUrl,
+		type DetailsChanges
+	} from '../lib/eventRoom.svelte.ts';
 	import { toDateField, toTimeField } from '../lib/format.ts';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import Button from './button.svelte';
 	import ErrorMessage from './errorMessage.svelte';
 	import { DEFAULT_ICON } from '../lib/eventIcons.ts';
 	import IconPicker from './iconPicker.svelte';
+	import IntegerField from './integerField.svelte';
 	import InputField from './inputField.svelte';
 
 	let {
@@ -14,17 +21,24 @@
 		onSave,
 		onClose,
 		onDelete,
-		picture
+		picture = null,
+		canChangePicture = false
 	}: {
-		/** Shown first in the form, above the title field, e.g. the event's picture with a button to change it. */
-		picture?: Snippet;
+		/** The event's picture as an mxc:// URL, or null when its icon shows. */
+		picture?: string | null;
+		/** Whether you may change the picture. Otherwise you only pick the icon. */
+		canChangePicture?: boolean;
 		/** What the form starts from. Later changes don't overwrite what's being typed. */
 		details: Pick<
 			EventDetails,
 			'title' | 'description' | 'date' | 'location' | 'icon' | 'maxParticipants'
 		>;
-		/** Saves the changed fields. If it throws, the pop-up stays open with the error. */
-		onSave: (changes: DetailsChanges) => Promise<void>;
+		/**
+		 * Saves the changed fields, and the new picture: a file to upload, null
+		 * to remove it, or undefined to keep it. If it throws, the pop-up stays
+		 * open with the error.
+		 */
+		onSave: (changes: DetailsChanges, picture?: File | null) => Promise<void>;
 		/** Called when the pop-up has closed, saved or not. */
 		onClose: () => void;
 		/**
@@ -52,6 +66,28 @@
 		...toFields(details.date)
 	}));
 	let form = $state({ ...initial });
+
+	// The current picture, loaded with the access token (see pictureUrl).
+	let currentPicture = $state<string | null>(null);
+	$effect(() => {
+		currentPicture = null;
+		if (!picture) return;
+		let current = true;
+		pictureUrl(picture, 800, 400)
+			.then((url) => current && (currentPicture = url))
+			.catch(() => {});
+		return () => (current = false);
+	});
+	// A file to upload, null to remove the picture, undefined to keep it.
+	let newPicture = $state<File | null | undefined>(undefined);
+	const preview = $derived(newPicture ? URL.createObjectURL(newPicture) : null);
+	$effect(() => {
+		const url = preview;
+		return () => {
+			if (url) URL.revokeObjectURL(url);
+		};
+	});
+	const shownPicture = $derived(newPicture === undefined ? currentPicture : preview);
 	let error = $state('');
 	// "confirm" asks whether to delete the event; the fields are locked then.
 	let mode = $state<'edit' | 'saving' | 'confirm' | 'deleting'>('edit');
@@ -118,8 +154,11 @@
 			}
 			changes.date = when?.toISOString() ?? null;
 		}
+		// Picking an icon only removes a picture there was.
+		const pictureChange = newPicture === null && !picture ? undefined : newPicture;
 		await run('saving', async () => {
-			if (Object.keys(changes).length) await onSave(changes);
+			if (Object.keys(changes).length || pictureChange !== undefined)
+				await onSave(changes, pictureChange);
 		});
 	}
 </script>
@@ -134,7 +173,6 @@
 	<form onsubmit={save} class="flex min-h-0 flex-col" novalidate>
 		<h2 id="{uid}-title" class="border-b border-default px-4 py-3 text-h2">Edit event</h2>
 		<div class="flex flex-col gap-5 overflow-y-auto p-4">
-			{@render picture?.()}
 			<InputField
 				label="What's happening?"
 				bind:value={form.title}
@@ -180,12 +218,21 @@
 				maxlength={2000}
 				placeholder="What should people know or bring?"
 			/>
-			<IconPicker bind:value={form.icon} disabled={mode !== 'edit'} />
-			<InputField
+			<IconPicker
+				bind:value={form.icon}
+				picture={canChangePicture ? shownPicture : null}
+				onPicture={canChangePicture
+					? (file) => {
+							error = pictureError(file);
+							if (!error) newPicture = file;
+						}
+					: undefined}
+				onRemovePicture={() => (newPicture = null)}
+				disabled={mode !== 'edit'}
+			/>
+			<IntegerField
 				label="Participant limit"
-				inputmode="numeric"
 				bind:value={form.limit}
-				oninput={() => (error = '')}
 				disabled={mode !== 'edit'}
 				placeholder="No limit"
 				hint="Those who can't go don't count"

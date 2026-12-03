@@ -4,10 +4,17 @@
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import IconPicker from '../components/iconPicker.svelte';
 	import { DEFAULT_ICON } from '../lib/eventIcons.ts';
+	import IntegerField from '../components/integerField.svelte';
 	import InputField from '../components/inputField.svelte';
 	import Title from '../components/title.svelte';
 	import { api } from '../lib/api.ts';
-	import { LIMIT_ERROR, parseLimit, setPicture, updateDetails } from '../lib/eventRoom.svelte.ts';
+	import {
+		LIMIT_ERROR,
+		parseLimit,
+		pictureError,
+		setPicture,
+		updateDetails
+	} from '../lib/eventRoom.svelte.ts';
 	import { eventPath } from '../lib/format.ts';
 	import { joinEvent } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
@@ -22,7 +29,7 @@
 	let image = $state<File | null>(null);
 	let icon = $state<string>(DEFAULT_ICON);
 	let limit = $state('');
-	// Shown under the picture field before uploading.
+	// The chosen picture, shown before it's uploaded. It replaces the icon.
 	let preview = $derived(image ? URL.createObjectURL(image) : null);
 	$effect(() => {
 		const url = preview;
@@ -63,14 +70,6 @@
 		const when = date ? new Date(`${date}T${time}`) : null;
 		if (when && Number.isNaN(when.getTime())) {
 			error = "That date or time doesn't look right.";
-			return;
-		}
-		if (image && !image.type.startsWith('image/')) {
-			error = 'The picture must be an image file.';
-			return;
-		}
-		if (image && image.size > 10 * 1024 * 1024) {
-			error = 'The picture can be at most 10 MB.';
 			return;
 		}
 		error = '';
@@ -147,42 +146,19 @@
 			placeholder="A.C. Meyers Vænge 15"
 		/>
 
-		<IconPicker bind:value={icon} disabled={creating} />
-
-		<div class="flex flex-col gap-2">
-			<label for="event-picture" class="text-label">Picture</label>
-			<input
-				id="event-picture"
-				type="file"
-				accept="image/*"
-				disabled={creating}
-				onchange={(e) => {
-					image = e.currentTarget.files?.[0] ?? null;
-					error = '';
-				}}
-				class="text-body-sm text-secondary file:mr-3 file:rounded-md file:border-0 file:bg-accent-primary file:px-4 file:py-2 file:text-label-sm file:text-on-accent"
-			/>
-			{#if preview}
-				<img src={preview} alt="" class="h-40 w-full rounded-md object-cover" />
-				<button
-					type="button"
-					onclick={() => {
-						image = null;
-						const input = document.getElementById('event-picture') as HTMLInputElement | null;
-						if (input) input.value = '';
-					}}
-					disabled={creating}
-					class="w-fit text-body-sm text-secondary underline"
-				>
-					Remove picture
-				</button>
-			{/if}
-		</div>
-		<InputField
+		<IconPicker
+			bind:value={icon}
+			picture={preview}
+			onPicture={(file) => {
+				error = pictureError(file);
+				if (!error) image = file;
+			}}
+			onRemovePicture={() => (image = null)}
+			disabled={creating}
+		/>
+		<IntegerField
 			label="Participant limit"
-			inputmode="numeric"
 			bind:value={limit}
-			oninput={() => (error = '')}
 			disabled={creating}
 			placeholder="No limit"
 			hint="Those who can't go don't count"

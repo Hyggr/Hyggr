@@ -669,13 +669,25 @@ export async function loadOlder(room: EventRoom, roomId: string): Promise<void> 
 	}
 }
 
+/** Why the file can't be the event's picture, or '' if it can. */
+export function pictureError(file: File): string {
+	if (!file.type.startsWith('image/')) return 'The picture must be an image file.';
+	if (file.size > 10 * 1024 * 1024) return 'The picture can be at most 10 MB.';
+	return '';
+}
+
 /** Sets the event's picture. Only organisers may. */
 export async function setPicture(roomId: string, file: File): Promise<void> {
-	if (!file.type.startsWith('image/')) throw new Error('Choose an image file.');
-	if (file.size > 10 * 1024 * 1024) throw new Error('The picture can be at most 10 MB.');
+	const error = pictureError(file);
+	if (error) throw new Error(error);
 	const client = getClient();
 	const { content_uri } = await client.uploadContent(file, { type: file.type });
 	await client.sendStateEvent(roomId, EventType.RoomAvatar, { url: content_uri }, '');
+}
+
+/** Removes the event's picture, so its icon shows instead. */
+export async function removePicture(roomId: string): Promise<void> {
+	await getClient().sendStateEvent(roomId, EventType.RoomAvatar, {}, '');
 }
 
 /**

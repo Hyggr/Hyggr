@@ -22,6 +22,7 @@
 	import EventList from '../components/eventList.svelte';
 	import EventPicture from '../components/eventPicture.svelte';
 	import IconPicker from '../components/iconPicker.svelte';
+	import IntegerField from '../components/integerField.svelte';
 	import EventPinned from '../components/eventPinned.svelte';
 	import EventRsvps from '../components/eventRsvps.svelte';
 	import EventSummary from '../components/eventSummary.svelte';
@@ -41,6 +42,7 @@
 	import RSVPBadge, { type RSVPStatus } from '../components/RSVPBadge.svelte';
 	import RsvpPicker from '../components/rsvpPicker.svelte';
 	import clock from '../../static/clock-1.svg';
+	import rushHour from '../../static/rush_hour_2.jpg';
 	import SearchField from '../components/searchField.svelte';
 	import SpinWheel from '../components/spinWheel.svelte';
 	import TextField from '../components/textField.svelte';
@@ -75,6 +77,7 @@
 		'eventRsvps',
 		'eventSummary',
 		'iconPicker',
+		'integerField',
 		'inviteLink',
 		'messageComposer',
 		'eventList',
@@ -201,6 +204,8 @@
 
 	// The scheme and state of the open edit pop-up.
 	let editing = $state<string | null>(null);
+	let samplePicture = $state<string | null>(null);
+
 	const EDIT_DETAILS = {
 		title: 'Movie night',
 		description: 'Bring snacks!',
@@ -712,26 +717,15 @@
 										await new Promise((r) => setTimeout(r, 1000));
 										if (state === 'fails to save') throw new Error("Couldn't delete the event.");
 									}}
-							picture={state === 'filled' ? editPicture : undefined}
+							canChangePicture={state === 'filled'}
 						/>
 					{/if}
 				{/each}
 			</div>
 		{/snippet}
-		{#snippet editPicture()}
-			<div class="flex justify-center">
-				<EventPicture
-					roomId="!sample"
-					mxc={null}
-					canChange
-					size="small"
-					reportErrors={ignoreErrors}
-				/>
-			</div>
-		{/snippet}
 		{@render component(
 			'editEvent',
-			'A pop-up: tap to open it. "filled" has the picture at the top. "empty" has no delete button, as for organisers who didn\'t create the event.',
+			'A pop-up: tap to open it. "filled" can upload a picture instead of an icon. "empty" has no delete button, as for organisers who didn\'t create the event.',
 			editEvents
 		)}
 
@@ -828,14 +822,34 @@
 			rsvpLists
 		)}
 
+		{#snippet integerFields()}
+			<IntegerField
+				label="Participant limit"
+				placeholder="No limit"
+				hint="Those who can't go don't count"
+			/>
+			<IntegerField label="Participant limit (set)" value="8" />
+			<IntegerField label="Participant limit (disabled)" value="8" disabled />
+		{/snippet}
+		{@render component(
+			'integerField',
+			'Interactive: type digits only, or step with − and +; − from 1 empties it. Then with a number, and disabled.',
+			integerFields
+		)}
+
 		{#snippet iconPickers()}
-			<IconPicker />
-			<IconPicker value="dinner" label="Icon (another chosen)" />
-			<IconPicker disabled label="Icon (disabled)" />
+			<IconPicker
+				picture={samplePicture}
+				onPicture={(file) => (samplePicture = URL.createObjectURL(file))}
+				onRemovePicture={() => (samplePicture = null)}
+			/>
+			<IconPicker picture={rushHour} onPicture={() => {}} label="Picture (one chosen)" />
+			<IconPicker value="dinner" label="Icon (without uploading)" />
+			<IconPicker disabled onPicture={() => {}} label="Picture (disabled)" />
 		{/snippet}
 		{@render component(
 			'iconPicker',
-			'Interactive: tap to choose; one is always chosen, the default first. Then another chosen, and disabled.',
+			'Interactive: upload a picture or tap an icon, one or the other; the default icon first. Then with a picture, icons only (for those who may not change the picture), and disabled.',
 			iconPickers
 		)}
 

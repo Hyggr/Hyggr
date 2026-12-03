@@ -5,6 +5,8 @@
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import {
 		deleteEvent,
+		removePicture,
+		setPicture,
 		updateDetails,
 		type EventRoom,
 		type ReportErrors
@@ -106,7 +108,11 @@
 {#if editing}
 	<EditEvent
 		{details}
-		onSave={(changes) => updateDetails(roomId, changes)}
+		onSave={async (changes, newPicture) => {
+			if (Object.keys(changes).length) await updateDetails(roomId, changes);
+			if (newPicture) await setPicture(roomId, newPicture);
+			else if (newPicture === null) await removePicture(roomId);
+		}}
 		onClose={() => (editing = false)}
 		onDelete={room.canDelete
 			? async () => {
@@ -115,18 +121,7 @@
 					navigate('/home', { replace: true });
 				}
 			: undefined}
-		picture={room.canChangePicture ? picture : undefined}
+		picture={room.picture}
+		canChangePicture={room.canChangePicture}
 	/>
-	{#snippet picture()}
-		<div class="flex justify-center">
-			<EventPicture
-				{roomId}
-				mxc={room.picture}
-				icon={details.icon}
-				canChange
-				size="small"
-				{reportErrors}
-			/>
-		</div>
-	{/snippet}
 {/if}
