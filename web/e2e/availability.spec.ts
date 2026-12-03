@@ -49,20 +49,22 @@ test('people mark the days they can make, and the organiser picks one', async ({
 	await markWhenFree(guest, ['Fri 21 Jun', 'Sun 23 Jun']);
 
 	const mine = card(page);
-	await expect(mine.getByText('Everyone (2) can make')).toBeVisible();
+	await mine.getByRole('button', { name: 'Fri 21 Jun: 2 of 2 free' }).click();
 	await mine.getByRole('button', { name: 'Use this time' }).click();
 	await mine.getByLabel('What time does it start?').fill('19:00');
 	await mine.getByRole('button', { name: 'Set the date' }).click();
 	await expect(guest.getByText(/Fri,? 21 June.*19:00/)).toBeVisible();
 });
 
-test('people paint the times they can make', async ({ page }) => {
+test('people paint the times they can make, and the organiser changes the times', async ({
+	page
+}) => {
 	await register(page, 'Olivia Organiser');
 	await createEvent(page, { title: unique('Games ') });
 
 	const sheet = await askWhenFree(page, { kind: 'Times', from: '2030-06-20', to: '2030-06-21' });
-	await sheet.getByLabel('From').fill('18:00');
-	await sheet.getByLabel('To').fill('20:00');
+	await sheet.getByLabel('From').selectOption('18:00');
+	await sheet.getByLabel('To').selectOption('20:00');
 	await sheet.getByRole('button', { name: 'Ask' }).click();
 	await expect(sheet).toBeHidden();
 
@@ -74,5 +76,21 @@ test('people paint the times they can make', async ({ page }) => {
 	await answer.getByRole('button', { name: 'Thu 20 Jun, 19:00–20:00' }).hover();
 	await page.mouse.up();
 	await answer.getByRole('button', { name: 'Save' }).click();
-	await expect(card(page).getByText('Thu 20 Jun, 18:00–20:00')).toBeVisible();
+	const mine = card(page);
+	await expect(
+		mine.getByRole('button', { name: 'Thu 20 Jun, 19:00–20:00: 1 of 1 free' })
+	).toBeVisible();
+
+	// An hour later: the answer stays on the times that are still there.
+	await mine.getByRole('button', { name: 'Change the days and times' }).click();
+	const change = page.getByRole('dialog', { name: 'Change the days and times' });
+	await change.getByLabel('To').selectOption('21:00');
+	await change.getByRole('button', { name: 'Save' }).click();
+	await expect(change).toBeHidden();
+	await expect(
+		mine.getByRole('button', { name: 'Thu 20 Jun, 20:00–21:00: 0 of 1 free' })
+	).toBeVisible();
+	await expect(
+		mine.getByRole('button', { name: 'Thu 20 Jun, 19:00–20:00: 1 of 1 free' })
+	).toBeVisible();
 });

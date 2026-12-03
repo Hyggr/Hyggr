@@ -30,7 +30,7 @@ export type CreateSheet = Component<CreateProps, { open: () => void }>;
 
 /** What a plugin's message may read about its event. */
 export type PluginEvent = Readonly<
-	Pick<EventRoom, 'details' | 'myUserId'> & {
+	Pick<EventRoom, 'details' | 'myUserId' | 'organizers'> & {
 		/** Everyone taking part. */
 		participants: Participant[];
 	}
