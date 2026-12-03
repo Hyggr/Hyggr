@@ -1,7 +1,13 @@
 <script lang="ts">
 	import Sheet from '../../components/sheet.svelte';
 	import type { CreateProps } from '../types.ts';
-	import { postAvailability, type Availability, type FormInput } from './availability.ts';
+	import {
+		datesBetween,
+		DEFAULT_WINDOW,
+		postAvailability,
+		type Availability,
+		type FormInput
+	} from './availability.ts';
 	import Form from './Form.svelte';
 	import { toDateField } from '../../lib/format.ts';
 
@@ -10,25 +16,21 @@
 
 	let sheet = $state<Sheet>();
 	let sending = $state(false);
-	// Set by open(): the form is made again each time, starting from this.
+	// Set by open(): a new object each time, so the form is made again from it.
 	let initial = $state<FormInput>();
-	let opened = $state(0);
 
 	/** Opens the sheet with the coming week picked. */
 	export function open() {
-		const week = Array.from({ length: 7 }, (_, i) => {
-			const d = new Date();
-			d.setDate(d.getDate() + i);
-			return toDateField(d);
-		});
+		const today = new Date();
+		const inAWeek = new Date(today);
+		inAWeek.setDate(today.getDate() + 6);
+		const week = datesBetween(toDateField(today), toDateField(inAWeek));
 		initial = {
 			title: '',
 			kind: 'days',
-			dates: week,
-			fromTime: '17:00',
-			toTime: '22:00'
+			dates: typeof week === 'string' ? [] : week,
+			...DEFAULT_WINDOW
 		};
-		opened++;
 		sheet?.open();
 	}
 
@@ -45,8 +47,8 @@
 </script>
 
 <Sheet bind:this={sheet} title="When are you free?" busy={sending}>
-	{#if initial}
-		{#key opened}
+	{#key initial}
+		{#if initial}
 			<Form
 				{initial}
 				submitName="Ask"
@@ -54,6 +56,6 @@
 				onsubmit={send}
 				oncancel={() => sheet?.close()}
 			/>
-		{/key}
-	{/if}
+		{/if}
+	{/key}
 </Sheet>

@@ -61,14 +61,13 @@
 	const dates = $derived(typeof range === 'string' ? [] : range);
 	const chosen = $derived(dates.filter((d) => !skipped.includes(d)));
 
-	const fromHours = Array.from({ length: 24 }, (_, h) => ({
+	// 00:00 to 24:00: a window starts by 23:00 and ends from 01:00.
+	const hours = Array.from({ length: 25 }, (_, h) => ({
 		value: hourClock(h),
 		label: hourClock(h)
 	}));
-	const toHours = Array.from({ length: 24 }, (_, h) => ({
-		value: hourClock(h + 1),
-		label: hourClock(h + 1)
-	}));
+	const fromHours = hours.slice(0, -1);
+	const toHours = hours.slice(1);
 
 	/** A new first or last day: start again with every day in between. */
 	function onRangeInput() {

@@ -34,7 +34,7 @@ export function formatTime(ts: number): string {
 	return `${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`;
 }
 
-const pad = (n: number, length = 2) => String(n).padStart(length, '0');
+export const pad = (n: number, length = 2) => String(n).padStart(length, '0');
 
 /** "2026-12-05", as a date field takes it, in your timezone. */
 export const toDateField = (d: Date) =>

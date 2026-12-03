@@ -58,7 +58,9 @@
 			original ? resolve(original, message.custom?.related ?? [], mayEdit) : null
 		);
 	});
-	const av = $derived(resolved?.av ?? null);
+	// Parsed back from text, so `av` stays the same object until the days and times change.
+	const avText = $derived(JSON.stringify(resolved?.av ?? null));
+	const av = $derived(JSON.parse(avText) as Availability | null);
 	const all = $derived(resolved?.answers ?? []);
 	const summary = $derived(av && summarize(av, all));
 	const mine = $derived(all.find((a) => a.own));
@@ -153,7 +155,6 @@
 	// The slot tapped in the heat map, to show who can make it.
 	let focused = $state<string | null>(null);
 	// A slot id means another time once the days and times change, so let go of it then.
-	const avText = $derived(JSON.stringify(av));
 	$effect(() => {
 		void avText;
 		focused = null;
@@ -171,15 +172,12 @@
 	});
 
 	// Making the tapped time the event's date: for a whole day, also the time.
-	let using = $state(false);
+	// The slot whose form is open, so tapping another slot closes it.
+	let usingSlot = $state<string | null>(null);
+	const using = $derived(usingSlot !== null && usingSlot === focused);
 	let time = $state('');
 	let useError = $state('');
 	let settingDate = $state(false);
-
-	$effect(() => {
-		void focused;
-		using = false;
-	});
 
 	/** The event's current time of day ("19:00"), to suggest for a whole day. */
 	function currentTime(): string {
@@ -188,7 +186,7 @@
 	}
 
 	function startUsing() {
-		using = true;
+		usingSlot = focused;
 		time = currentTime();
 		useError = '';
 	}
@@ -204,7 +202,7 @@
 		settingDate = true;
 		try {
 			await setDetails(when);
-			using = false;
+			usingSlot = null;
 		} catch {
 			// Shown on the event page.
 		} finally {
@@ -267,7 +265,7 @@
 								<Button
 									variant="secondary"
 									name="Cancel"
-									onClick={() => (using = false)}
+									onClick={() => (usingSlot = null)}
 									disabled={settingDate}
 								/>
 								<Button type="submit" name="Set the date" disabled={settingDate} />

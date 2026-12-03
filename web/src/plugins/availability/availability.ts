@@ -22,7 +22,7 @@
 // means none work for them, which is still an answer.
 
 import type { RelatedEvent } from '../../lib/relations.ts';
-import { formatClock, formatDay, toDateField } from '../../lib/format.ts';
+import { formatClock, formatDay, pad, toDateField } from '../../lib/format.ts';
 import { getClient } from '../../lib/matrix.svelte.ts';
 
 export const AVAILABILITY_MSGTYPE = 'hyggr.availability';
@@ -74,7 +74,7 @@ export function slotStart(av: Availability, day: number, slot: number): Date {
 }
 
 /** A slot by when it is, as answers name it: its date, or its start in ISO. */
-export function slotKey(av: Availability, day: number, slot: number): string {
+function slotKey(av: Availability, day: number, slot: number): string {
 	return av.kind === 'days' ? av.dates[day] : slotStart(av, day, slot).toISOString();
 }
 
@@ -140,7 +140,10 @@ function atClock(date: Date, minutes: number): Date {
 }
 
 /** "07:00" for 7, and "24:00" for midnight at the end of the day. */
-export const hourClock = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
+export const hourClock = (hour: number) => `${pad(hour)}:00`;
+
+/** The daily window the form suggests for times. */
+export const DEFAULT_WINDOW = { fromTime: '17:00', toTime: '22:00' };
 
 export interface FormInput {
 	title: string;
@@ -176,7 +179,7 @@ export function buildAvailability(input: FormInput): Availability | string {
 export function formInput(av: Availability): FormInput {
 	const dates = Array.from({ length: dayCount(av) }, (_, d) => toDateField(slotStart(av, d, 0)));
 	if (av.kind === 'days') {
-		return { title: av.title, kind: 'days', dates, fromTime: '17:00', toTime: '22:00' };
+		return { title: av.title, kind: 'days', dates, ...DEFAULT_WINDOW };
 	}
 	const hour = slotStart(av, 0, 0).getHours();
 	return {
@@ -243,22 +246,19 @@ export function resolve(
 		}
 	}
 
-	const final = av;
 	const idOf = new Map(
-		allSlots(final).map((id) => {
+		allSlots(av).map((id) => {
 			const [d, s] = parseSlotId(id);
-			return [normalKey(final, slotKey(final, d, s)), id];
+			return [normalKey(av, slotKey(av, d, s)), id];
 		})
 	);
 	const answers = [...byUser.values()].map(({ ev, keys }) => ({
 		userId: ev.senderId,
 		name: ev.senderName,
 		own: ev.own,
-		slots: new Set(
-			keys.map((k) => idOf.get(normalKey(final, k))).filter((id): id is string => !!id)
-		)
+		slots: new Set(keys.map((k) => idOf.get(normalKey(av, k))).filter((id): id is string => !!id))
 	}));
-	return { av: final, answers };
+	return { av, answers };
 }
 
 /** Consecutive slots on one day. */
