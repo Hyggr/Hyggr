@@ -8,15 +8,18 @@
 	import { session } from '../lib/session.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import type { EventDetails } from '../lib/matrix.svelte';
+	import { eventIcon } from '../lib/eventIcons.ts';
 	import clock from '../../static/clock-1.svg';
 	import pin from '../../static/Map-pin-icon.svg';
 
 	/** The invite link's token, from /invitation?token=… */
 	let { token }: { token: string } = $props();
 
-	let event: EventDetails | null = $state(null);
+	let event = $state<EventDetails | null>(null);
 	let organizerName = $state('');
 	let picture: string | null = $state(null);
+	let full = $state(false);
+	const Icon = $derived(eventIcon(event?.icon)?.icon);
 	let loading = $state(true);
 
 	// Loads the event each time the page opens (or the token changes). Someone
@@ -35,6 +38,7 @@
 				event = invite.details;
 				organizerName = invite.organizerName;
 				picture = invite.picture;
+				full = invite.full;
 			})
 			.catch(() => {
 				// Unknown or revoked link: event stays null.
@@ -85,7 +89,11 @@
 					<img src={picture} alt={event.title} class="h-full w-full object-cover" />
 				</div>
 			{:else}
-				<div class="-mx-4 h-65 self-stretch bg-subtle sm:mx-0 sm:rounded-md"></div>
+				<div
+					class="-mx-4 flex h-65 items-center justify-center self-stretch bg-subtle text-accent-primary sm:mx-0 sm:rounded-md"
+				>
+					{#if Icon}<Icon class="h-24 w-24" aria-hidden="true" />{/if}
+				</div>
 			{/if}
 			<TextField text={formatDate(event.date)} symbol={clock} />
 			{#if event.location}
@@ -95,7 +103,19 @@
 				<TextField text={event.description} />
 			{/if}
 			<ErrorMessage message={error} />
-			<Button name={joining ? 'Joining…' : 'Join Event'} disabled={joining} onClick={join} />
+			{#if full}
+				<p class="rounded-md bg-surface p-4 text-center">
+					This event is full. Ask {organizerName || 'the organiser'} to make room.
+				</p>
+				<!-- Names already on the participant list don't count as new, so they can still sign in. -->
+				<Button
+					variant="link"
+					name="Already on the guest list? Pick your name"
+					onClick={() => navigate(`/join?token=${encodeURIComponent(token)}`)}
+				/>
+			{:else}
+				<Button name={joining ? 'Joining…' : 'Join Event'} disabled={joining} onClick={join} />
+			{/if}
 		{/if}
 	</div>
 </div>

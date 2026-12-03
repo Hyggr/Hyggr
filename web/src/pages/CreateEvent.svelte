@@ -2,23 +2,25 @@
 	import Button from '../components/button.svelte';
 	import Checkbox from '../components/checkbox.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
+	import IconPicker from '../components/iconPicker.svelte';
 	import InputField from '../components/inputField.svelte';
 	import Title from '../components/title.svelte';
 	import { api } from '../lib/api.ts';
-	import { setMyName, setPicture, updateDetails } from '../lib/eventRoom.svelte.ts';
+	import { LIMIT_ERROR, parseLimit, setPicture, updateDetails } from '../lib/eventRoom.svelte.ts';
 	import { eventPath } from '../lib/format.ts';
-	import { joinEvent, matrix } from '../lib/matrix.svelte.ts';
+	import { joinEvent } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
 
 	// TODO: the real design. This is the smallest form that makes an event.
 	let title = $state('');
-	let displayName = $state('');
 	let description = $state('');
 	let date = $state('');
 	let time = $state('');
 	let location = $state('');
 	let image = $state<File | null>(null);
+	let icon = $state<string | null>(null);
+	let limit = $state('');
 	// Shown under the picture field before uploading.
 	let preview = $derived(image ? URL.createObjectURL(image) : null);
 	$effect(() => {
@@ -30,12 +32,6 @@
 	let error = $state('');
 	let creating = $state(false);
 	let encrypted = $state(false);
-	// Start from your current name (it loads after the first sync), unless you've
-	// already typed one.
-	let nameTouched = false;
-	$effect(() => {
-		if (!nameTouched) displayName = matrix.displayName;
-	});
 
 	// The event is created for your account: only accounts with a password get
 	// here (App.svelte sends guests home). You are invited to the event's room,
@@ -45,13 +41,13 @@
 		if (creating) return;
 		const signedIn = session.matrix;
 		if (!signedIn) return;
-		const name = displayName.trim();
 		if (!title.trim()) {
 			error = 'Enter a title.';
 			return;
 		}
-		if (!name) {
-			error = 'Enter your name.';
+		const maxParticipants = parseLimit(limit);
+		if (maxParticipants === undefined) {
+			error = LIMIT_ERROR;
 			return;
 		}
 		if (time && !date) {
@@ -79,8 +75,6 @@
 		error = '';
 		creating = true;
 		try {
-			// The event shows your account's name, so change that first.
-			if (name !== matrix.displayName) await setMyName(name);
 			const created = await api.createEvent(
 				{ title: title.trim(), description: description.trim() || undefined, encrypted },
 				signedIn.accessToken
@@ -91,10 +85,12 @@
 			// go into the room as its organiser. The event exists by now, so open it
 			// even if this fails.
 			try {
-				if (when || location.trim()) {
+				if (when || location.trim() || icon || maxParticipants) {
 					await updateDetails(created.roomId, {
 						date: when?.toISOString() ?? null,
-						location: location.trim() || null
+						location: location.trim() || null,
+						...(icon ? { icon } : {}),
+						...(maxParticipants ? { maxParticipants } : {})
 					});
 				}
 				if (image) await setPicture(created.roomId, image);
@@ -121,20 +117,6 @@
 			disabled={creating}
 			maxlength={120}
 			placeholder="Movie night"
-		/>
-
-		<InputField
-			label="Your name"
-			bind:value={displayName}
-			oninput={() => {
-				nameTouched = true;
-				error = '';
-			}}
-			disabled={creating}
-			maxlength={80}
-			autocomplete="nickname"
-			placeholder="Alfred"
-			hint="Changing it changes your name in all your events"
 		/>
 
 		<div class="flex flex-wrap gap-4">
@@ -166,6 +148,8 @@
 			placeholder="A.C. Meyers Vænge 15"
 		/>
 
+		<IconPicker bind:value={icon} disabled={creating} />
+
 		<div class="flex flex-col gap-2">
 			<label for="event-picture" class="text-label">Picture</label>
 			<input
@@ -195,6 +179,15 @@
 				</button>
 			{/if}
 		</div>
+		<InputField
+			label="Participant limit"
+			inputmode="numeric"
+			bind:value={limit}
+			oninput={() => (error = '')}
+			disabled={creating}
+			placeholder="No limit"
+			hint="Those who can't go don't count"
+		/>
 		<Checkbox
 			label="Encrypt event"
 			hint="If enabled, only people in the event can read the chat. This can't be turned off later."

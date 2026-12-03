@@ -101,6 +101,8 @@ func New(t *testing.T, secret string) *Synapse {
 	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/state/{type}/{key...}", s.auth(s.roomState))
 	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/state/{type}", s.auth(s.roomState))
 	mux.HandleFunc("POST /_matrix/client/v3/rooms/{roomID}/invite", s.auth(s.invite))
+	mux.HandleFunc("POST /_matrix/client/v3/rooms/{roomID}/kick", s.auth(s.kick))
+	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/state", s.auth(s.allState))
 	mux.HandleFunc("GET /_matrix/client/v3/rooms/{roomID}/joined_members", s.auth(s.joinedMembers))
 	mux.HandleFunc("GET /_matrix/client/v1/media/thumbnail/{server}/{mediaID}", s.auth(s.thumbnail))
 	mux.HandleFunc("DELETE /_synapse/admin/v1/rooms/{roomID}", s.auth(s.deleteRoom))
@@ -307,6 +309,56 @@ func (s *Synapse) invite(w http.ResponseWriter, r *http.Request, userID string) 
 	}
 	s.state[roomID]["m.room.member\x00"+body.UserID] = map[string]any{"membership": "invite"}
 	write(w, 200, map[string]any{})
+}
+
+// kick lets members of a room remove someone from it, or withdraw their
+// invitation. It doesn't check power levels.
+func (s *Synapse) kick(w http.ResponseWriter, r *http.Request, userID string) {
+	var body struct {
+		UserID string `json:"user_id"`
+	}
+	if json.NewDecoder(r.Body).Decode(&body) != nil || body.UserID == "" {
+		fail(w, 400, "M_NOT_JSON", "bad JSON")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	roomID := r.PathValue("roomID")
+	if !slices.Contains(s.Joined[userID], roomID) {
+		fail(w, 403, "M_FORBIDDEN", "You aren't a member of the room")
+		return
+	}
+	s.Joined[body.UserID] = slices.DeleteFunc(s.Joined[body.UserID], func(id string) bool { return id == roomID })
+	s.state[roomID]["m.room.member\x00"+body.UserID] = map[string]any{"membership": "leave"}
+	write(w, 200, map[string]any{})
+}
+
+// allState serves a room's state events to members of the room. Those who
+// joined with Join get a "join" membership event, whatever was set before.
+func (s *Synapse) allState(w http.ResponseWriter, r *http.Request, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	roomID := r.PathValue("roomID")
+	if !slices.Contains(s.Joined[userID], roomID) {
+		fail(w, 403, "M_FORBIDDEN", "You aren't a member of the room")
+		return
+	}
+	events := []map[string]any{}
+	joined := map[string]bool{}
+	for member, rooms := range s.Joined {
+		if slices.Contains(rooms, roomID) {
+			joined[member] = true
+			events = append(events, map[string]any{"type": "m.room.member", "state_key": member, "content": map[string]any{"membership": "join"}})
+		}
+	}
+	for key, content := range s.state[roomID] {
+		typ, stateKey, _ := strings.Cut(key, "\x00")
+		if typ == "m.room.member" && joined[stateKey] {
+			continue
+		}
+		events = append(events, map[string]any{"type": typ, "state_key": stateKey, "content": content})
+	}
+	write(w, 200, events)
 }
 
 // roomState serves a state event to members of the room.

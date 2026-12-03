@@ -186,7 +186,7 @@
 		{#each messages as message, i (message.id)}
 			{@const plugin = message.custom && pluginForMsgtype(message.custom.msgtype)}
 			{#snippet pluginMessage()}
-				<PluginMessage {roomId} {room} {message} live={message.localTs > openedAt} {reportErrors} />
+				<PluginMessage {roomId} {room} {message} {openedAt} {reportErrors} />
 			{/snippet}
 			<ChatMessage
 				content={plugin ? pluginMessage : undefined}

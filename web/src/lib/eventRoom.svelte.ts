@@ -9,6 +9,7 @@ import {
 	MatrixError,
 	MatrixEventEvent,
 	MsgType,
+	ReceiptType,
 	RoomEvent,
 	RoomStateEvent,
 	type MatrixClient,
@@ -109,6 +110,11 @@ export interface EventRoom {
 	pinned: ChatMessage[];
 	rsvps: Rsvp[];
 	myRsvp: Rsvp | null;
+	/**
+	 * Messages from others after your read receipt, which the chat sends as you
+	 * read it: how many, and the first one's ID.
+	 */
+	unread: { count: number; first: string | null };
 	/** Older messages can still be fetched from the server. */
 	hasOlder: boolean;
 	loadingOlder: boolean;
@@ -122,6 +128,10 @@ export interface EventRoom {
 	canChangePicture: boolean;
 	/** Whether you may pin and unpin messages. */
 	canPin: boolean;
+	/** Whether you may remove participants (not other organisers). */
+	canRemoveParticipants: boolean;
+	/** Everyone who may change the event's details, e.g. the organiser who created it. */
+	organizers: string[];
 	/** Whether you may delete your own messages, and other people's (organisers). */
 	canDeleteOwnMessages: boolean;
 	canDeleteOthersMessages: boolean;
@@ -166,6 +176,7 @@ export function openEventRoom(
 		pinned: [],
 		rsvps: [],
 		myRsvp: null,
+		unread: { count: 0, first: null },
 		hasOlder: false,
 		loadingOlder: false,
 		canEdit: false,
@@ -173,6 +184,8 @@ export function openEventRoom(
 		picture: null,
 		canChangePicture: false,
 		canPin: false,
+		canRemoveParticipants: false,
+		organizers: [],
 		canDeleteOwnMessages: false,
 		canDeleteOthersMessages: false,
 		myName: '',
@@ -251,6 +264,8 @@ export function openEventRoom(
 	const related = watchRelated(() => update());
 
 	let membersRequested = false;
+	// Where each event is in the loaded chat, by ID, as of the last update.
+	let order = new Map<string, number>();
 	const update = () => {
 		const room = client.getRoom(roomId);
 		const details = room && eventDetails(room);
@@ -268,6 +283,11 @@ export function openEventRoom(
 		state.canDelete = (room.getMember(me)?.powerLevel ?? 0) >= CREATOR_LEVEL;
 		state.canChangePicture = room.currentState.maySendStateEvent(EventType.RoomAvatar, me);
 		state.canPin = room.currentState.maySendStateEvent(EventType.RoomPinnedEvents, me);
+		state.canRemoveParticipants = room.currentState.hasSufficientPowerLevelFor(
+			'kick',
+			room.getMember(me)?.powerLevel ?? 0
+		);
+		state.organizers = organizers(room);
 		state.canDeleteOwnMessages = room.currentState.maySendEvent(EventType.RoomRedaction, me);
 		state.canDeleteOthersMessages =
 			state.canDeleteOwnMessages &&
@@ -305,7 +325,7 @@ export function openEventRoom(
 		// Messages still being sent go last, after everything on the server.
 		const events = [...room.getLiveTimeline().getEvents(), ...room.getPendingEvents()];
 		// Where each event is in the chat, for ordering plugin follow-ups.
-		const order = new Map(events.map((ev, i) => [ev.getId() ?? '', i]));
+		order = new Map(events.map((ev, i) => [ev.getId() ?? '', i]));
 		// Adds what only the room knows: pinned, a poll's votes, a plugin's follow-ups.
 		const withRoom = (m: ChatMessage): ChatMessage => ({
 			...m,
@@ -325,6 +345,7 @@ export function openEventRoom(
 			.filter((m) => m !== null)
 			.map(withRoom);
 		state.messages = messages;
+		state.unread = unread(room, me, messages, order);
 		state.hasOlder = hasOlder(room);
 		state.pinned = pinned(room, ids, messages, withRoom);
 	};
@@ -376,6 +397,11 @@ export function openEventRoom(
 	const onTimeline = (_ev: MatrixEvent, room: Room | undefined) => {
 		if (room?.roomId === roomId) update();
 	};
+	// Receipts only change what's unread, and arrive far more often than messages.
+	const onReceipt = (_ev: MatrixEvent, room: Room) => {
+		if (room.roomId === roomId && state.status === 'ready')
+			state.unread = unread(room, client.getSafeUserId(), state.messages, order);
+	};
 	const onMembership = (room: Room) => {
 		if (room.roomId === roomId) update();
 	};
@@ -390,6 +416,7 @@ export function openEventRoom(
 	client.on(RoomEvent.Timeline, onTimeline);
 	client.on(RoomEvent.LocalEchoUpdated, onTimeline);
 	client.on(RoomEvent.Redaction, onTimeline);
+	client.on(RoomEvent.Receipt, onReceipt);
 	client.on(RoomEvent.MyMembership, onMembership);
 	client.on(RoomStateEvent.Events, onState);
 	client.on(ClientEvent.Room, update);
@@ -404,6 +431,7 @@ export function openEventRoom(
 			client.off(RoomEvent.Timeline, onTimeline);
 			client.off(RoomEvent.LocalEchoUpdated, onTimeline);
 			client.off(RoomEvent.Redaction, onTimeline);
+			client.off(RoomEvent.Receipt, onReceipt);
 			client.off(RoomEvent.MyMembership, onMembership);
 			client.off(RoomStateEvent.Events, onState);
 			client.off(ClientEvent.Room, update);
@@ -460,6 +488,46 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 	};
 }
 
+/**
+ * Messages from others after your read receipt. None while there's no receipt
+ * in the loaded chat, e.g. in an event you've never opened the chat of.
+ */
+function unread(
+	room: Room,
+	me: string,
+	messages: ChatMessage[],
+	order: Map<string, number>
+): EventRoom['unread'] {
+	const readUpTo = room.getEventReadUpTo(me);
+	let readAt = readUpTo === null ? undefined : order.get(readUpTo);
+	// A receipt older than the loaded chat: everything loaded came after it.
+	if (readAt === undefined && readUpTo !== null && hasOlder(room)) readAt = -1;
+	if (readAt === undefined) return { count: 0, first: null };
+	const after = messages.filter(
+		(m) => !m.own && m.state === 'sent' && (order.get(m.id) ?? -1) > readAt
+	);
+	return { count: after.length, first: after[0]?.id ?? null };
+}
+
+/** Sends a read receipt for the newest event in the chat, unless it's read already. */
+export async function markRead(roomId: string): Promise<void> {
+	const client = getClient();
+	const room = client.getRoom(roomId);
+	const newest = room?.getLiveTimeline().getEvents().at(-1);
+	const id = newest?.getId();
+	if (!room || !newest || !id || room.hasUserReadEvent(client.getSafeUserId(), id)) return;
+	await client.sendReadReceipt(newest, ReceiptType.Read, true);
+}
+
+/** Those whose power level lets them change the event's details. */
+function organizers(room: Room): string[] {
+	const levels = room.currentState.getStateEvents(EventType.RoomPowerLevels, '')?.getContent();
+	const needed = levels?.events?.[HYGGR_EVENT] ?? levels?.state_default ?? 50;
+	return Object.entries((levels?.users ?? {}) as Record<string, number>)
+		.filter(([, level]) => level >= needed)
+		.map(([userId]) => userId);
+}
+
 /** The IDs of the room's pinned events, oldest pin first. */
 function pinnedIds(room: Room): string[] {
 	const ids: unknown = room.currentState
@@ -472,18 +540,18 @@ function toIds(ids: unknown): string[] {
 	return Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : [];
 }
 
-/** The organiser, the names on the list and the room's members, maybe repeated. */
-function inEvent(room: EventRoom): Participant[] {
-	return [...(room.organizer ? [room.organizer] : []), ...room.guests, ...room.members];
-}
-
 /**
  * Everyone taking part: the organiser, the names on the list, then anyone
  * else who has joined or answered, each once.
  */
 export function participants(room: EventRoom): Participant[] {
 	const byId = new Map<string, Participant>();
-	for (const p of [...inEvent(room), ...room.rsvps.map(({ userId, name }) => ({ userId, name }))])
+	for (const p of [
+		...(room.organizer ? [room.organizer] : []),
+		...room.guests,
+		...room.members,
+		...room.rsvps.map(({ userId, name }) => ({ userId, name }))
+	])
 		if (!byId.has(p.userId)) byId.set(p.userId, p);
 	return [...byId.values()];
 }
@@ -623,23 +691,19 @@ export async function setMyName(name: string): Promise<void> {
 }
 
 /**
- * Puts a name on the event's participant list. The Hyggr server makes its
- * account, so whoever picks the name from the invite link can sign in as it on
- * any device. The name is added to room.guests. Only organisers may: the server
- * refuses anyone else.
+ * Takes someone out of the event: off the participant list and out of the
+ * room. Only organisers may, and not other organisers: the server refuses.
+ * They can come back through the invite link.
  */
-export async function createGuest(room: EventRoom, roomId: string, name: string): Promise<void> {
-	const trimmed = name.trim();
-	if (!trimmed) throw new Error("A participant's name can't be empty.");
-	if (trimmed.length > 80) throw new Error("That participant's name is too long.");
-	// As the server checks: not people who answered and left.
-	if (inEvent(room).some((p) => p.name.toLowerCase() === trimmed.toLowerCase())) {
-		throw new Error(`${trimmed} is already in the event.`);
-	}
+export async function removeParticipant(
+	room: EventRoom,
+	roomId: string,
+	userId: string
+): Promise<void> {
 	const token = getClient().getAccessToken();
-	if (!token) throw new Error('Sign in to add participants.');
-	const added = await api.addGuest(roomId, trimmed, token);
-	room.guests = [...room.guests, added];
+	if (!token) throw new Error('Sign in to remove participants.');
+	await api.removeParticipant(roomId, userId, token);
+	room.guests = room.guests.filter((g) => g.userId !== userId);
 }
 
 /**
@@ -682,8 +746,25 @@ async function fetchPicture(mxc: string, width: number, height: number): Promise
 
 /** What an organiser can change about an event. */
 export type DetailsChanges = Partial<
-	Pick<EventDetails, 'title' | 'description' | 'date' | 'endDate' | 'location'>
+	Pick<
+		EventDetails,
+		'title' | 'description' | 'date' | 'endDate' | 'location' | 'icon' | 'maxParticipants'
+	>
 >;
+
+/** What to say when a participant limit typed in a form isn't valid. */
+export const LIMIT_ERROR = 'The participant limit must be a whole number of at least 1.';
+
+/**
+ * A participant limit typed in a form: null when it's empty (no limit),
+ * undefined when it isn't a whole number of at least 1.
+ */
+export function parseLimit(text: string): number | null | undefined {
+	const t = text.trim();
+	if (!t) return null;
+	const n = Number(t);
+	return Number.isInteger(n) && n >= 1 ? n : undefined;
+}
 
 /**
  * The end time once the start moves without a new end: moved along with it,

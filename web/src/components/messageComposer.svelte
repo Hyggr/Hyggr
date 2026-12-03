@@ -54,9 +54,12 @@
 		maxlength="4000"
 		class="min-w-0 flex-1 rounded-md border border-default bg-subtle px-3 py-2 text-body placeholder:text-secondary placeholder:italic focus:outline-2 focus:outline-accent-primary"
 	/>
+	<!-- Kept from taking the focus, so the keyboard stays open after sending
+	     (Safari on iPhone closes it when the message box loses focus). -->
 	<button
 		type="submit"
 		disabled={!draft.trim()}
+		onpointerdown={(e) => e.preventDefault()}
 		aria-label="Send"
 		class="text-accent-primary disabled:opacity-40"
 	>

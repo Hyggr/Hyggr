@@ -101,17 +101,9 @@ export async function openDetails(page: Page, title: string) {
 	}
 }
 
-/**
- * As the organiser, on the event's page: puts a name on the participant list
- * and returns the event's invite link.
- */
-export async function inviteParticipant(page: Page, title: string, name: string): Promise<string> {
+/** As someone in the event, on the event's page: returns the event's invite link. */
+export async function inviteLink(page: Page, title: string): Promise<string> {
 	await openDetails(page, title);
-	await page.getByRole('button', { name: '+ Add participant' }).click();
-	await page.getByLabel("Participant's name").fill(name);
-	await page.getByRole('button', { name: 'Add', exact: true }).click();
-	await expect(page.getByText(`${name} hasn't answered yet`)).toBeVisible();
-
 	const link = page.getByRole('textbox', { name: 'Invite link' });
 	await expect(link).toHaveValue(/\/invitation\?token=/);
 	return link.inputValue();
@@ -119,9 +111,8 @@ export async function inviteParticipant(page: Page, title: string, name: string)
 
 /**
  * In a browser of their own (nobody signed in, opened with the `newPage`
- * fixture), opens the invite link, joins and
- * picks `name` from the participant list. Returns the participant's page, on
- * the event's page.
+ * fixture), opens the invite link, joins and enters `name`. Returns the
+ * participant's page, on the event's page.
  */
 export async function acceptInvite(
 	newPage: () => Promise<Page>,
@@ -133,7 +124,8 @@ export async function acceptInvite(
 	await page.getByRole('button', { name: 'Join Event' }).click();
 
 	await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeVisible();
-	await page.getByRole('button', { name, exact: true }).click();
+	await page.getByLabel('Your name').fill(name);
+	await page.getByRole('button', { name: 'Join', exact: true }).click();
 	await expect(page).toHaveURL(/\/event\//);
 	return page;
 }

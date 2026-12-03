@@ -1,6 +1,6 @@
 // People mark when they're free, and the organiser makes the best time the event's date.
 import { expect, type Page } from '@playwright/test';
-import { acceptInvite, test, createEvent, inviteParticipant, register, unique } from './helpers.ts';
+import { acceptInvite, test, createEvent, inviteLink, register, unique } from './helpers.ts';
 
 /** On the event's page: asks when people are free, from the + menu. */
 async function askWhenFree(
@@ -34,7 +34,7 @@ test('people mark the days they can make, and the organiser picks one', async ({
 	await register(page, 'Olivia Organiser');
 	const title = unique('Dinner ');
 	await createEvent(page, { title });
-	const link = await inviteParticipant(page, title, 'Gus Guest');
+	const link = await inviteLink(page, title);
 
 	const sheet = await askWhenFree(page, {
 		kind: 'Whole days',

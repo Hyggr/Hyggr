@@ -21,6 +21,7 @@
 	import EventChat from '../components/eventChat.svelte';
 	import EventList from '../components/eventList.svelte';
 	import EventPicture from '../components/eventPicture.svelte';
+	import IconPicker from '../components/iconPicker.svelte';
 	import EventPinned from '../components/eventPinned.svelte';
 	import EventRsvps from '../components/eventRsvps.svelte';
 	import EventSummary from '../components/eventSummary.svelte';
@@ -73,6 +74,7 @@
 		'eventPinned',
 		'eventRsvps',
 		'eventSummary',
+		'iconPicker',
 		'inviteLink',
 		'messageComposer',
 		'eventList',
@@ -248,6 +250,7 @@
 		pinned: [samplePin],
 		rsvps: sampleRsvps,
 		myRsvp: sampleRsvps[1],
+		unread: { count: 0, first: null },
 		hasOlder: false,
 		loadingOlder: false,
 		canEdit: true,
@@ -255,6 +258,8 @@
 		picture: null,
 		canChangePicture: true,
 		canPin: true,
+		canRemoveParticipants: true,
+		organizers: ['@anna:localhost'],
 		canDeleteOwnMessages: true,
 		canDeleteOthersMessages: true,
 		myName: 'You',
@@ -289,8 +294,15 @@
 	});
 
 	const EVENTS = [
-		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null, picture: null },
-		{ roomId: '!b', title: 'Julefrokost', date: null, location: null, picture: null }
+		{
+			roomId: '!a',
+			title: 'Movie night',
+			date: '2026-12-04T19:00',
+			location: null,
+			picture: null,
+			icon: 'movie'
+		},
+		{ roomId: '!b', title: 'Julefrokost', date: null, location: null, picture: null, icon: null }
 	];
 </script>
 
@@ -454,13 +466,16 @@
 				<Button name="Disabled" disabled />
 				<Button name="Link" variant="link" />
 				<Button name="Muted link" variant="mutedLink" />
+				<Button name="Danger link" variant="dangerLink" />
+				<Button name="Small" size="small" />
+				<Button name="Large" size="large" />
 				<Button variant="icon" ariaLabel="Back"><ChevronLeft class="h-6 w-6" /></Button>
 				<Button variant="pill" ariaLabel="Account"><Avatar mxc="" name="Anna" /></Button>
 			</div>
 		{/snippet}
 		{@render component(
 			'button',
-			'Variants: primary, secondary, danger, link, mutedLink, icon, pill.',
+			'Variants: primary, secondary, danger, link, mutedLink, dangerLink, icon, pill. Sizes small and large (primary, secondary, danger).',
 			buttons
 		)}
 
@@ -515,7 +530,7 @@
 		{/snippet}
 		{@render component('verifyDevice', '', verifyDevices)}
 		{#snippet search()}
-			<SearchField showSearchIcon label="Search" />
+			<SearchField showSearchIcon label="Search events" placeholder="Search events" />
 		{/snippet}
 		{@render component('searchField', '', search)}
 
@@ -760,11 +775,25 @@
 			<div class="flex gap-3">
 				<EventPicture mxc={null} canChange={false} size="square" reportErrors={ignoreErrors} />
 				<EventPicture mxc={null} canChange={false} size="small" reportErrors={ignoreErrors} />
+				<EventPicture
+					mxc={null}
+					icon="birthday"
+					canChange={false}
+					size="square"
+					reportErrors={ignoreErrors}
+				/>
+				<EventPicture
+					mxc={null}
+					icon="birthday"
+					canChange={false}
+					size="small"
+					reportErrors={ignoreErrors}
+				/>
 			</div>
 		{/snippet}
 		{@render component(
 			'eventPicture',
-			'No picture yet: a banner as an organiser and as a guest, then square and small. A real picture needs a signed-in client.',
+			'No picture yet: a banner as an organiser and as a guest, then square and small, without and with an icon. A real picture needs a signed-in client.',
 			pictures
 		)}
 
@@ -772,7 +801,12 @@
 			<EventRsvps roomId="!sample" room={sampleRoom} reportErrors={ignoreErrors} />
 			<EventRsvps
 				roomId="!sample"
-				room={{ ...sampleRoom, canEdit: false }}
+				room={{
+					...sampleRoom,
+					canEdit: false,
+					canRemoveParticipants: false,
+					details: { ...sampleDetails, maxParticipants: 6 }
+				}}
 				reportErrors={ignoreErrors}
 			/>
 			<EventRsvps
@@ -790,14 +824,25 @@
 		{/snippet}
 		{@render component(
 			'eventRsvps',
-			"Who's coming (one answer is from before the plan changed) and who hasn't answered: as an organiser, with Add participant, and as a guest. Then nobody yet.",
+			"Who's coming by answer (one is from before the plan changed) and who hasn't answered: as an organiser, who can remove participants, and as a guest in an event with a limit of 6. Then nobody yet.",
 			rsvpLists
+		)}
+
+		{#snippet iconPickers()}
+			<IconPicker />
+			<IconPicker value="dinner" label="Icon (one chosen)" />
+			<IconPicker disabled label="Icon (disabled)" />
+		{/snippet}
+		{@render component(
+			'iconPicker',
+			'Interactive: tap to choose, tap again to unchoose. Then one chosen, and disabled.',
+			iconPickers
 		)}
 
 		{#snippet invites()}
 			<InviteLink link={sampleRoom.inviteLink ?? ''} reportErrors={ignoreErrors} />
 		{/snippet}
-		{@render component('inviteLink', 'Copy puts the link on the clipboard.', invites)}
+		{@render component('inviteLink', 'Tapping the link or Copy puts it on the clipboard.', invites)}
 
 		{#snippet chats()}
 			<div class="flex h-96 flex-col">
@@ -846,7 +891,7 @@
 				roomId="!sample"
 				room={sampleRoom}
 				message={sampleWheel}
-				live={false}
+				openedAt={null}
 				reportErrors={ignoreErrors}
 			/>
 		{/snippet}

@@ -49,7 +49,7 @@
 			onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
 		/>
 	{:else if message.custom && pluginForMsgtype(message.custom.msgtype)}
-		<PluginMessage {roomId} {room} {message} live={false} {reportErrors} />
+		<PluginMessage {roomId} {room} {message} openedAt={null} {reportErrors} />
 	{:else}
 		<!-- A plugin this app doesn't have: its text, as in the chat. -->
 		<p class="rounded-md border border-default bg-canvas px-4 py-2 break-words whitespace-pre-line">

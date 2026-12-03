@@ -5,7 +5,7 @@
 	import Button from './button.svelte';
 	import InputField from './inputField.svelte';
 
-	/** The event's invite link, with a button that copies it. */
+	/** The event's invite link. Tapping it, or the button next to it, copies it. */
 	let { link, reportErrors }: { link: string; reportErrors: ReportErrors } = $props();
 
 	let copied = $state(false);
@@ -33,7 +33,7 @@
 		{#if copied}
 			<Check class="-mr-1 -ml-0.5 h-4 w-4" /> Copied:
 		{:else}
-			<!-- The icon has empty space on its left: pulled in, it lines up with "+ Add participant".
+			<!-- The icon has empty space on its left: pulled in, it lines up with the title.
 			     -mr-1 halves the button's gap between icon and text. -->
 			<Copy class="-mr-1 -ml-0.5 h-4 w-4" /> Copy invite link:
 		{/if}
@@ -44,7 +44,7 @@
 		borderless
 		readonly
 		value={link}
-		onfocus={(e) => e.currentTarget.select()}
+		onclick={copy}
 		class="min-w-0 flex-1"
 	/>
 </div>

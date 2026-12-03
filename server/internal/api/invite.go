@@ -28,6 +28,9 @@ type InviteResponse struct {
 	OrganizerName string `json:"organizerName"`
 	// HasPicture says whether GET /api/invites/{token}/picture has a picture.
 	HasPicture bool `json:"hasPicture"`
+	// Full says the event has reached its participant limit, so nobody new
+	// can join.
+	Full bool `json:"full"`
 }
 
 // inviteRoom returns the room an invite link's token leads to. If it can't, it
@@ -69,11 +72,20 @@ func (s *Server) lookupInvite(w http.ResponseWriter, r *http.Request) {
 	if err != nil && !matrix.HasCode(err, "M_NOT_FOUND") {
 		slog.Warn("reading an invited event's organiser", "room_id", roomID, "err", err)
 	}
+	full := false
+	if details.MaxParticipants != nil {
+		full, err = s.isFull(ctx, roomID, "")
+		if err != nil {
+			// Joining checks it again.
+			slog.Warn("counting an invited event's participants", "room_id", roomID, "err", err)
+		}
+	}
 	writeJSON(w, http.StatusOK, InviteResponse{
 		RoomID:        roomID,
 		Details:       details,
 		OrganizerName: name,
 		HasPicture:    picture != "",
+		Full:          full,
 	})
 }
 
@@ -133,6 +145,11 @@ func (s *Server) joinInvite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "pick your name from the participant list instead")
 		return
 	}
+	unlock, ok := s.admit(w, r, roomID, userID)
+	if !ok {
+		return
+	}
+	defer unlock()
 	if s.inviteCaller(w, r, roomID, userID) {
 		writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
 	}

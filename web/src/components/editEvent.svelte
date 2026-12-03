@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
-	import type { DetailsChanges } from '../lib/eventRoom.svelte.ts';
+	import { LIMIT_ERROR, parseLimit, type DetailsChanges } from '../lib/eventRoom.svelte.ts';
 	import { toDateField, toTimeField } from '../lib/format.ts';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import Button from './button.svelte';
 	import ErrorMessage from './errorMessage.svelte';
+	import IconPicker from './iconPicker.svelte';
 	import InputField from './inputField.svelte';
 
 	let {
@@ -17,7 +18,10 @@
 		/** Shown first in the form, above the title field, e.g. the event's picture with a button to change it. */
 		picture?: Snippet;
 		/** What the form starts from. Later changes don't overwrite what's being typed. */
-		details: Pick<EventDetails, 'title' | 'description' | 'date' | 'location'>;
+		details: Pick<
+			EventDetails,
+			'title' | 'description' | 'date' | 'location' | 'icon' | 'maxParticipants'
+		>;
 		/** Saves the changed fields. If it throws, the pop-up stays open with the error. */
 		onSave: (changes: DetailsChanges) => Promise<void>;
 		/** Called when the pop-up has closed, saved or not. */
@@ -42,6 +46,8 @@
 		title: details.title ?? '',
 		description: details.description ?? '',
 		location: details.location ?? '',
+		icon: details.icon || null,
+		limit: details.maxParticipants ? String(details.maxParticipants) : '',
 		...toFields(details.date)
 	}));
 	let form = $state({ ...initial });
@@ -86,6 +92,15 @@
 		if (title !== initial.title) changes.title = title;
 		if (description !== initial.description) changes.description = description;
 		if (location !== initial.location) changes.location = location || null;
+		if (form.icon !== initial.icon) changes.icon = form.icon ?? '';
+		if (form.limit.trim() !== initial.limit) {
+			const limit = parseLimit(form.limit);
+			if (limit === undefined) {
+				error = LIMIT_ERROR;
+				return;
+			}
+			changes.maxParticipants = limit;
+		}
 		if (form.date !== initial.date || form.time !== initial.time) {
 			if (form.time && !form.date) {
 				error = 'Pick a date for the time.';
@@ -113,7 +128,7 @@
 	onclose={onClose}
 	oncancel={(e) => busy && e.preventDefault()}
 	aria-labelledby="{uid}-title"
-	class="mx-auto mt-auto mb-0 max-h-[90dvh] w-full max-w-lg rounded-t-md border border-b-0 border-default bg-surface p-0 text-primary shadow-lg transition-transform duration-200 backdrop:bg-scrim/40 open:flex open:flex-col sm:mb-auto sm:rounded-b-md sm:border-b starting:open:translate-y-full"
+	class="mx-auto mt-auto above-keyboard w-full max-w-lg rounded-t-md border border-b-0 border-default bg-surface p-0 text-primary shadow-lg transition-transform duration-200 backdrop:bg-scrim/40 open:flex open:flex-col sm:mb-auto sm:rounded-b-md sm:border-b starting:open:translate-y-full"
 >
 	<form onsubmit={save} class="flex min-h-0 flex-col" novalidate>
 		<h2 id="{uid}-title" class="border-b border-default px-4 py-3 text-h2">Edit event</h2>
@@ -164,15 +179,26 @@
 				maxlength={2000}
 				placeholder="What should people know or bring?"
 			/>
+			<IconPicker bind:value={form.icon} disabled={mode !== 'edit'} />
+			<InputField
+				label="Participant limit"
+				inputmode="numeric"
+				bind:value={form.limit}
+				oninput={() => (error = '')}
+				disabled={mode !== 'edit'}
+				placeholder="No limit"
+				hint="Those who can't go don't count"
+			/>
 			{#if onDelete}
 				<Button
 					name="Delete event"
-					variant="danger"
+					variant="dangerLink"
 					onClick={() => {
 						error = '';
 						mode = 'confirm';
 					}}
 					disabled={mode !== 'edit'}
+					class="self-start"
 				/>
 			{/if}
 		</div>

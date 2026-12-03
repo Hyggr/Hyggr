@@ -257,6 +257,11 @@
 			{@render item('Copy text', Copy, copy)}
 			{#if canPin}
 				{@render item(message.pinned ? 'Unpin message' : 'Pin message', Pin, togglePin)}
+			{:else if !onTogglePin && message.state === 'sent'}
+				<p class="flex items-center gap-3 px-4 py-2.5 text-body-sm text-secondary">
+					<Pin class="h-4 w-4 shrink-0" aria-hidden="true" />
+					Only organisers can pin messages
+				</p>
 			{/if}
 			{#if onDelete}
 				{@render item('Delete message', TrashCan, remove, true)}

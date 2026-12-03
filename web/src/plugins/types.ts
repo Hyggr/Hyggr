@@ -56,10 +56,11 @@ export interface MessageProps {
 	 */
 	send?: (type: string, content: Record<string, unknown>) => Promise<void>;
 	/**
-	 * Whether it arrived while the chat was open, rather than being there
-	 * already or loaded from older messages. E.g. a wheel spins only then.
+	 * Whether something with this localTs (ChatMessage.localTs or
+	 * RelatedEvent.localTs) arrived while the chat was open, rather than being
+	 * there already or loaded from older messages. E.g. a wheel spins only then.
 	 */
-	live: boolean;
+	arrivedLive: (localTs: number) => boolean;
 }
 
 export interface Plugin {

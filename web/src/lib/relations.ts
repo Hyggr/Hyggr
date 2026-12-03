@@ -27,6 +27,8 @@ export interface RelatedEvent {
 	senderName: string;
 	/** When it was sent, by the server's clock. */
 	ts: number;
+	/** When it was sent by this device's clock, as ChatMessage.localTs. */
+	localTs: number;
 	own: boolean;
 	/** sending: your own, not on the server yet. Ones that failed to send are left out. */
 	state: 'sent' | 'sending';
@@ -128,6 +130,7 @@ export function watchRelated(onChange: () => void) {
 						senderId,
 						senderName: room.getMember(senderId)?.name ?? senderId,
 						ts: ev.getTs(),
+						localTs: ev.localTimestamp,
 						own: senderId === me,
 						state: ev.status && ev.status !== EventStatus.SENT ? 'sending' : 'sent',
 						content: ev.getContent()

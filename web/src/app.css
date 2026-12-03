@@ -244,6 +244,13 @@ main {
 	margin: 0 auto;
 }
 
+/* For bottom sheets: at the bottom of the screen, or above an on-screen keyboard
+   that covers it (lib/keyboard.ts), and never taller than what's visible. */
+@utility above-keyboard {
+	margin-bottom: var(--keyboard-inset, 0px);
+	max-height: calc(var(--visible-height, 100dvh) * 0.9);
+}
+
 /* For strips you swipe through, where the scrollbar would only be in the way. */
 @utility scrollbar-none {
 	scrollbar-width: none;

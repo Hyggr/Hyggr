@@ -13,6 +13,8 @@ export interface EventInvitation {
 	organizerName: string;
 	/** The event's picture as a URL an <img> can show, or null if it has none. */
 	picture: string | null;
+	/** The event has reached its participant limit. */
+	full: boolean;
 }
 
 /** Loads the event an invite link's token leads to. Throws if the link isn't valid. */
@@ -22,6 +24,7 @@ export async function loadInvite(token: string): Promise<EventInvitation> {
 		roomId: invite.roomId,
 		details: invite.details,
 		organizerName: invite.organizerName,
+		full: invite.full,
 		// Served by our server, so it needs no sign-in. The time stops the browser
 		// showing an old picture after the organiser changes it.
 		picture: invite.hasPicture
