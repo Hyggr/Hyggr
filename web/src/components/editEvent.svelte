@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '../lib/errors.ts';
 	import { untrack } from 'svelte';
 	import {
 		LIMIT_ERROR,
@@ -109,7 +110,7 @@
 			await action();
 			dialog?.close();
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = errorMessage(e);
 			mode = from;
 		}
 	}

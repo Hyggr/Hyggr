@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '../lib/errors.ts';
 	import Button from '../components/button.svelte';
 	import Checkbox from '../components/checkbox.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
@@ -97,7 +98,7 @@
 			}
 			navigate(eventPath(created.roomId));
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = errorMessage(e);
 		} finally {
 			creating = false;
 		}

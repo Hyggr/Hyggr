@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '../../lib/errors.ts';
 	import Button from '../../components/button.svelte';
 	import ErrorMessage from '../../components/errorMessage.svelte';
 	import InputField from '../../components/inputField.svelte';
@@ -83,7 +84,7 @@
 			await postAvailability(roomId, av);
 			sheet?.close();
 		} catch (err) {
-			error = err instanceof Error ? err.message : String(err);
+			error = errorMessage(err);
 		} finally {
 			sending = false;
 		}

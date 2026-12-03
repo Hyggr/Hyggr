@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '../lib/errors.ts';
 	import Button from '../components/button.svelte';
 	import SearchField from '../components/searchField.svelte';
 	import TextField from '../components/textField.svelte';
@@ -23,7 +24,7 @@
 		try {
 			checkPassword(password);
 		} catch (e) {
-			error = (e as Error).message;
+			error = errorMessage(e);
 			return;
 		}
 		error = '';
@@ -32,7 +33,7 @@
 			await matrixRegister(name, password, displayname.trim());
 			navigate('/home');
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = errorMessage(e);
 		} finally {
 			registering = false;
 		}
@@ -46,10 +47,10 @@
 		</div>
 
 		<TextField text="Username: " />
-		<SearchField label="Username" bind:value={username} />
+		<SearchField label="Username" bind:value={username} maxlength={64} />
 
 		<TextField text="Display name: " />
-		<SearchField label="Display name" bind:value={displayname} />
+		<SearchField label="Display name" bind:value={displayname} maxlength={80} />
 
 		<TextField text="Password: " />
 		<SearchField type="password" label="Password" bind:value={password} />

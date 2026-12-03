@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '../lib/errors.ts';
 	import Cross from '@iconify-svelte/akar-icons/cross';
 	import Button from './button.svelte';
 	import ErrorMessage from './errorMessage.svelte';
@@ -51,7 +52,7 @@
 			await onCreate(question.trim(), filled);
 			close();
 		} catch (err) {
-			error = err instanceof Error ? err.message : String(err);
+			error = errorMessage(err);
 		} finally {
 			sending = false;
 		}

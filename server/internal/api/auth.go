@@ -28,11 +28,11 @@ func (s *Server) callerDevice(w http.ResponseWriter, r *http.Request, signIn str
 	userID, deviceID, err := s.bot.WhoAmI(r.Context(), token)
 	switch {
 	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
-		writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
+		writeError(w, http.StatusUnauthorized, "You've been signed out. Sign in again.")
 		return "", "", false
 	case err != nil:
 		slog.Error("checking an access token", "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		writeError(w, http.StatusBadGateway, "Something went wrong on our side. Try again in a moment.")
 		return "", "", false
 	}
 	return userID, deviceID, true
@@ -62,11 +62,11 @@ func (s *Server) requireEvent(w http.ResponseWriter, r *http.Request, roomID str
 func (s *Server) eventError(w http.ResponseWriter, roomID, doing string, err error) bool {
 	switch {
 	case matrix.HasCode(err, "M_FORBIDDEN"), matrix.HasCode(err, "M_NOT_FOUND"):
-		writeError(w, http.StatusNotFound, "this event doesn't exist")
+		writeError(w, http.StatusNotFound, "This event doesn't exist.")
 		return false
 	case err != nil:
 		slog.Error(doing, "room_id", roomID, "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		writeError(w, http.StatusBadGateway, "Something went wrong on our side. Try again in a moment.")
 		return false
 	}
 	return true
