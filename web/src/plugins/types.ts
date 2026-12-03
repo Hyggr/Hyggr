@@ -81,4 +81,10 @@ export interface Plugin {
 	 * they collected into message.custom.related (fetched per message).
 	 */
 	followUps?: boolean;
+	/**
+	 * Follow-up types that also show as a row of their own in the chat, with
+	 * what the sender did, e.g. { "hyggr.wheel.spin": "spun the wheel" } for
+	 * "Alfred spun the wheel". Tapping it shows the message it follows up.
+	 */
+	notices?: Record<string, string>;
 }

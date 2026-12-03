@@ -23,6 +23,7 @@
 
 	// Plugins whose messages get follow-ups, e.g. claims on a bring-list.
 	const followUpMsgtypes = PLUGINS.filter((p) => p.followUps).map((p) => p.msgtype);
+	const notices = Object.assign({}, ...PLUGINS.map((p) => p.notices ?? {}));
 
 	let { roomId }: { roomId: string } = $props();
 
@@ -36,7 +37,7 @@
 			room = null;
 			return;
 		}
-		const opened = openEventRoom(roomId, followUpMsgtypes);
+		const opened = openEventRoom(roomId, followUpMsgtypes, notices);
 		room = opened.room;
 		return opened.close;
 	});

@@ -160,10 +160,14 @@
 		highlightTimer = setTimeout(() => (highlighted = null), 2000);
 	}
 
-	/** Show the sender's name only above the first of consecutive messages from them. */
+	/**
+	 * Show the sender's name only above the first of consecutive messages from
+	 * them. A notice row in between starts a new run.
+	 */
 	function showSender(i: number) {
 		const m = messages[i];
-		return !m.own && messages[i - 1]?.senderId !== m.senderId;
+		const before = messages[i - 1];
+		return !m.own && (!before || before.notice !== undefined || before.senderId !== m.senderId);
 	}
 </script>
 
@@ -184,24 +188,41 @@
 			<li class="text-center text-secondary">No messages yet. Say hi!</li>
 		{/if}
 		{#each messages as message, i (message.id)}
-			{@const plugin = message.custom && pluginForMsgtype(message.custom.msgtype)}
-			{#snippet pluginMessage()}
-				<PluginMessage {roomId} {room} {message} {openedAt} {reportErrors} />
-			{/snippet}
-			<ChatMessage
-				content={plugin ? pluginMessage : undefined}
-				{message}
-				showSender={showSender(i)}
-				highlighted={highlighted === message.id}
-				onRetry={() => reportErrors(() => resendMessage(roomId, message.id))}
-				onTogglePin={room.canPin ? () => togglePin(message) : undefined}
-				onDelete={message.state === 'sent' &&
-				(message.own ? room.canDeleteOwnMessages : room.canDeleteOthersMessages)
-					? () => reportErrors(() => deleteMessage(roomId, message.id))
-					: undefined}
-				onVote={(answerId) => reportErrors(() => votePoll(roomId, message.id, answerId))}
-				onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
-			/>
+			{#if message.notice}
+				{@const parentId = message.notice.parentId}
+				<li data-message-id={message.id} class="flex justify-center">
+					<button
+						type="button"
+						onclick={() => jumpTo(parentId)}
+						class={[
+							'rounded-full px-3 py-1 text-body-sm text-secondary hover:bg-subtle hover:text-primary',
+							message.state === 'sending' && 'opacity-60'
+						]}
+					>
+						{message.own ? 'You' : message.senderName}
+						{message.body} · <span class="underline">Show</span>
+					</button>
+				</li>
+			{:else}
+				{@const plugin = message.custom && pluginForMsgtype(message.custom.msgtype)}
+				{#snippet pluginMessage()}
+					<PluginMessage {roomId} {room} {message} {openedAt} {reportErrors} />
+				{/snippet}
+				<ChatMessage
+					content={plugin ? pluginMessage : undefined}
+					{message}
+					showSender={showSender(i)}
+					highlighted={highlighted === message.id}
+					onRetry={() => reportErrors(() => resendMessage(roomId, message.id))}
+					onTogglePin={room.canPin ? () => togglePin(message) : undefined}
+					onDelete={message.state === 'sent' &&
+					(message.own ? room.canDeleteOwnMessages : room.canDeleteOthersMessages)
+						? () => reportErrors(() => deleteMessage(roomId, message.id))
+						: undefined}
+					onVote={(answerId) => reportErrors(() => votePoll(roomId, message.id, answerId))}
+					onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
+				/>
+			{/if}
 		{/each}
 	</ol>
 

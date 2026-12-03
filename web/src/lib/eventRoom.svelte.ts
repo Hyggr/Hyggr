@@ -10,6 +10,7 @@ import {
 	MatrixEventEvent,
 	MsgType,
 	ReceiptType,
+	RelationType,
 	RoomEvent,
 	RoomStateEvent,
 	type MatrixClient,
@@ -82,6 +83,14 @@ export interface ChatMessage {
 		 * first. Empty until it's on the server. See lib/relations.ts.
 		 */
 		related: RelatedEvent[];
+	};
+	/**
+	 * Set when it's a plugin follow-up shown as its own row (Plugin.notices),
+	 * e.g. a wheel spun again. body is then what the sender did.
+	 */
+	notice?: {
+		/** The message it follows up. */
+		parentId: string;
 	};
 }
 
@@ -162,11 +171,13 @@ export interface EventRoom {
  * Follows the room with this ID. Returns the reactive state and a function
  * that stops following it. Call it again after the client (re)starts.
  * `followUpMsgtypes`: the msgtypes of plugin messages that can have follow-ups;
- * only theirs are fetched from the server.
+ * only theirs are fetched from the server. `notices`: the follow-up types that
+ * also show as rows of their own, with what the sender did (Plugin.notices).
  */
 export function openEventRoom(
 	roomId: string,
-	followUpMsgtypes: string[] = []
+	followUpMsgtypes: string[] = [],
+	notices: Record<string, string> = {}
 ): { room: EventRoom; close: () => void } {
 	const state = $state<EventRoom>({
 		status: 'loading',
@@ -341,7 +352,7 @@ export function openEventRoom(
 			}
 		});
 		const messages = events
-			.map((ev) => toMessage(client, ev))
+			.map((ev) => toMessage(client, ev, notices))
 			.filter((m) => m !== null)
 			.map(withRoom);
 		state.messages = messages;
@@ -365,7 +376,7 @@ export function openEventRoom(
 				continue;
 			}
 			const ev = room.findEventById(id) ?? fetchedPins.get(id);
-			const msg = ev && toMessage(client, ev);
+			const msg = ev && toMessage(client, ev, notices);
 			if (msg) {
 				// A fetched event has no member attached, so look up the sender's name.
 				const senderName = room.getMember(msg.senderId)?.name ?? msg.senderName;
@@ -443,13 +454,23 @@ export function openEventRoom(
 	};
 }
 
-function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
+function toMessage(
+	client: MatrixClient,
+	ev: MatrixEvent,
+	notices: Record<string, string>
+): ChatMessage | null {
 	if (ev.isRedacted()) return null;
 	const type = ev.getType();
 	let body: string;
 	let poll: PollInfo | undefined;
 	let custom: ChatMessage['custom'];
-	if (isPollStart(type)) {
+	let notice: ChatMessage['notice'];
+	if (Object.hasOwn(notices, type)) {
+		const relation = ev.getRelation();
+		if (relation?.rel_type !== RelationType.Reference || !relation.event_id) return null;
+		body = notices[type];
+		notice = { parentId: relation.event_id };
+	} else if (isPollStart(type)) {
 		poll = toPoll(type, ev.getContent());
 		if (!poll) return null;
 		body = poll.question;
@@ -479,6 +500,7 @@ function toMessage(client: MatrixClient, ev: MatrixEvent): ChatMessage | null {
 		pinned: false,
 		poll,
 		custom,
+		notice,
 		state:
 			ev.status === EventStatus.NOT_SENT
 				? 'failed'
