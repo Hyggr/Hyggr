@@ -104,7 +104,7 @@
 <div class="flex flex-col gap-3 rounded-md border border-default bg-subtle p-2">
 	<div class="flex flex-col items-start gap-1 px-2">
 		<h2 class="text-h3">
-			Guest list ({limit ? `${total - counts['cant-go']} of ${limit}` : total})
+			Guest list ({limit ? `${total} of ${limit}` : total})
 		</h2>
 		{#if room.inviteLink}
 			<div class="w-full pt-1">

@@ -39,7 +39,7 @@ type EventDetails struct {
 	// event has no picture. Empty for none.
 	Icon string `json:"icon,omitempty"`
 	// MaxParticipants is how many may take part, or nil for no limit. Those
-	// who answered "can't go" don't count.
+	// who answered "can't go" count too.
 	MaxParticipants *int `json:"maxParticipants,omitempty"`
 }
 

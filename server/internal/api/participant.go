@@ -119,8 +119,7 @@ func (s *Server) isFull(ctx context.Context, roomID, newcomer string) (bool, err
 
 // takingPart is who counts towards an event's participant limit, from its
 // room state: everyone in the room or invited to it, and the names on the
-// participant list, apart from those who answered "can't go". The bot doesn't
-// take part.
+// participant list, whatever they answered. The bot doesn't take part.
 func (s *Server) takingPart(ctx context.Context, roomID string, state []matrix.StateEvent) (map[string]bool, error) {
 	guests, err := s.store.RoomGuests(ctx, roomID)
 	if err != nil {
@@ -130,27 +129,16 @@ func (s *Server) takingPart(ctx context.Context, roomID string, state []matrix.S
 	for _, g := range guests {
 		taking[g.UserID] = true
 	}
-	var cantGo []string
 	for _, ev := range state {
-		switch ev.Type {
-		case "m.room.member":
-			var m struct {
-				Membership string `json:"membership"`
-			}
-			if json.Unmarshal(ev.Content, &m) == nil && (m.Membership == "join" || m.Membership == "invite") {
-				taking[ev.StateKey] = true
-			}
-		case "hyggr.rsvp":
-			var a struct {
-				Status string `json:"status"`
-			}
-			if json.Unmarshal(ev.Content, &a) == nil && a.Status == "cant-go" {
-				cantGo = append(cantGo, ev.StateKey)
-			}
+		if ev.Type != "m.room.member" {
+			continue
 		}
-	}
-	for _, id := range cantGo {
-		delete(taking, id)
+		var m struct {
+			Membership string `json:"membership"`
+		}
+		if json.Unmarshal(ev.Content, &m) == nil && (m.Membership == "join" || m.Membership == "invite") {
+			taking[ev.StateKey] = true
+		}
 	}
 	delete(taking, s.bot.UserID)
 	return taking, nil
