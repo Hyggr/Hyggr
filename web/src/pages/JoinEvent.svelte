@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { errorMessage } from '../lib/errors.ts';
+	import { errorMessage, UserError } from '../lib/errors.ts';
 	import Button from '../components/button.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import InputField from '../components/inputField.svelte';
@@ -104,7 +104,7 @@
 	function joinSelf() {
 		join(NEW, async () => {
 			const roomId = await joinAsYourself(token);
-			if (!roomId) throw new Error("Couldn't join with your account. Try signing in again.");
+			if (!roomId) throw new UserError("Couldn't join with your account. Try signing in again.");
 			return roomId;
 		});
 	}

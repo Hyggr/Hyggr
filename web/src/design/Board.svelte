@@ -6,6 +6,7 @@
 	(the board lists the ones it doesn't show yet).
 -->
 <script lang="ts">
+	import { UserError } from '../lib/errors.ts';
 	import ChevronLeft from '@iconify-svelte/akar-icons/chevron-left';
 	import Moon from '@iconify-svelte/akar-icons/moon';
 	import Sun from '@iconify-svelte/akar-icons/sun';
@@ -535,7 +536,12 @@
 		{/snippet}
 		{@render component('verifyDevice', '', verifyDevices)}
 		{#snippet search()}
-			<SearchField showSearchIcon label="Search events" placeholder="Search events" />
+			<SearchField
+				showSearchIcon
+				label="Search events"
+				placeholder="Search events"
+				maxlength={40}
+			/>
 		{/snippet}
 		{@render component('searchField', '', search)}
 
@@ -708,14 +714,15 @@
 								: EDIT_DETAILS}
 							onSave={async () => {
 								await new Promise((r) => setTimeout(r, 1000));
-								if (state === 'fails to save') throw new Error("Couldn't save the changes.");
+								if (state === 'fails to save') throw new UserError("Couldn't save the changes.");
 							}}
 							onClose={() => (editing = null)}
 							onDelete={state === 'empty'
 								? undefined
 								: async () => {
 										await new Promise((r) => setTimeout(r, 1000));
-										if (state === 'fails to save') throw new Error("Couldn't delete the event.");
+										if (state === 'fails to save')
+											throw new UserError("Couldn't delete the event.");
 									}}
 							canChangePicture={state === 'filled'}
 						/>

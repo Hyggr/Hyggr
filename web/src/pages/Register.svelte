@@ -4,7 +4,7 @@
 	import SearchField from '../components/searchField.svelte';
 	import TextField from '../components/textField.svelte';
 	import Title from '../components/title.svelte';
-	import { checkPassword } from '../lib/account.ts';
+	import { checkPassword, MAX_NAME_LENGTH, MAX_USERNAME_LENGTH } from '../lib/account.ts';
 	import { register as matrixRegister } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte';
 
@@ -47,10 +47,10 @@
 		</div>
 
 		<TextField text="Username: " />
-		<SearchField label="Username" bind:value={username} maxlength={64} />
+		<SearchField label="Username" bind:value={username} maxlength={MAX_USERNAME_LENGTH} />
 
 		<TextField text="Display name: " />
-		<SearchField label="Display name" bind:value={displayname} maxlength={80} />
+		<SearchField label="Display name" bind:value={displayname} maxlength={MAX_NAME_LENGTH} />
 
 		<TextField text="Password: " />
 		<SearchField type="password" label="Password" bind:value={password} />

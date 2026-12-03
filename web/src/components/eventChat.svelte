@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { UserError } from '../lib/errors.ts';
 	import { tick } from 'svelte';
 	import {
 		deleteMessage,
@@ -142,7 +143,7 @@
 		}
 		if (!el) {
 			await reportErrors(async () => {
-				throw new Error('That message is too far back in the chat to show.');
+				throw new UserError('That message is too far back in the chat to show.');
 			});
 			return;
 		}

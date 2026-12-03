@@ -28,6 +28,7 @@ import {
 	matrix,
 	type EventDetails
 } from './matrix.svelte.ts';
+import { UserError } from './errors.ts';
 
 /** The state event holding one person's answer. Its state key is their user ID. */
 export const HYGGR_RSVP = 'hyggr.rsvp';
@@ -701,7 +702,7 @@ export function pictureError(file: File): string {
 /** Sets the event's picture. Only organisers may. */
 export async function setPicture(roomId: string, file: File): Promise<void> {
 	const error = pictureError(file);
-	if (error) throw new Error(error);
+	if (error) throw new UserError(error);
 	const client = getClient();
 	const { content_uri } = await client.uploadContent(file, { type: file.type });
 	await client.sendStateEvent(roomId, EventType.RoomAvatar, { url: content_uri }, '');
@@ -718,8 +719,8 @@ export async function removePicture(roomId: string): Promise<void> {
  */
 export async function setMyName(name: string): Promise<void> {
 	const trimmed = name.trim();
-	if (!trimmed) throw new Error("Your name can't be empty.");
-	if (trimmed.length > 80) throw new Error('Your name is too long.');
+	if (!trimmed) throw new UserError("Your name can't be empty.");
+	if (trimmed.length > 80) throw new UserError('Your name is too long.');
 	await getClient().setDisplayName(trimmed);
 	matrix.displayName = trimmed;
 }
@@ -735,7 +736,7 @@ export async function removeParticipant(
 	userId: string
 ): Promise<void> {
 	const token = getClient().getAccessToken();
-	if (!token) throw new Error('Sign in to remove participants.');
+	if (!token) throw new UserError('Sign in to remove participants.');
 	await api.removeParticipant(roomId, userId, token);
 	room.guests = room.guests.filter((g) => g.userId !== userId);
 }
@@ -746,7 +747,7 @@ export async function removeParticipant(
  */
 export async function deleteEvent(roomId: string): Promise<void> {
 	const token = getClient().getAccessToken();
-	if (!token) throw new Error('Sign in to delete the event.');
+	if (!token) throw new UserError('Sign in to delete the event.');
 	await api.deleteEvent(roomId, token);
 }
 
