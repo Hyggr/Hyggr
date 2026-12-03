@@ -21,6 +21,7 @@
 		confirmEmoji,
 		rejectEmoji,
 		cancelVerification,
+		later,
 		close
 	} from './lib/verification.svelte.ts';
 
@@ -45,16 +46,22 @@
 	<Header />
 	<main class="min-h-0 w-full flex-1 overflow-y-auto bg-canvas">
 		{#if verifyStep !== 'idle'}
-			<VerifyDevice
-				step={verifyStep}
-				emoji={verification.emoji}
-				onStart={requestVerification}
-				onAccept={acceptVerification}
-				onConfirm={confirmEmoji}
-				onReject={rejectEmoji}
-				onCancel={cancelVerification}
-				onClose={close}
-			/>
+			<!-- Floats over the bottom of the page instead of pushing it down. -->
+			<div
+				class="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-md shadow-lg"
+			>
+				<VerifyDevice
+					step={verifyStep}
+					emoji={verification.emoji}
+					onStart={requestVerification}
+					onAccept={acceptVerification}
+					onConfirm={confirmEmoji}
+					onReject={rejectEmoji}
+					onCancel={cancelVerification}
+					onLater={later}
+					onClose={close}
+				/>
+			</div>
 		{/if}
 		{#if route.path === '/create-event'}
 			<CreateEvent />
