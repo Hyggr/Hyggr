@@ -793,7 +793,7 @@
 		{/snippet}
 		{@render component(
 			'eventPicture',
-			'No picture yet: a banner as an organiser and as a guest, then square and small, without and with an icon. A real picture needs a signed-in client.',
+			'No picture yet, so the icon shows: a banner as an organiser and as a guest, then square and small with the default icon and with another one. A real picture needs a signed-in client.',
 			pictures
 		)}
 
@@ -830,12 +830,12 @@
 
 		{#snippet iconPickers()}
 			<IconPicker />
-			<IconPicker value="dinner" label="Icon (one chosen)" />
+			<IconPicker value="dinner" label="Icon (another chosen)" />
 			<IconPicker disabled label="Icon (disabled)" />
 		{/snippet}
 		{@render component(
 			'iconPicker',
-			'Interactive: tap to choose, tap again to unchoose. Then one chosen, and disabled.',
+			'Interactive: tap to choose; one is always chosen, the default first. Then another chosen, and disabled.',
 			iconPickers
 		)}
 

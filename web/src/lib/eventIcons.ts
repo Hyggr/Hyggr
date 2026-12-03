@@ -1,4 +1,4 @@
-// The predefined icons an event can have instead of a picture. Its key is
+// The predefined icons an event shows when it has no picture. Its key is
 // saved in the event's details (EventDetails.icon), so keys must never change.
 
 import Cake from '@iconify-svelte/akar-icons/cake';
@@ -36,7 +36,10 @@ export const EVENT_ICONS = {
 
 export type EventIcon = keyof typeof EVENT_ICONS;
 
-/** The icon for a saved key, or undefined for none or one this version doesn't know. */
+/** Every event has an icon: this one until another is picked. */
+export const DEFAULT_ICON: EventIcon = 'party';
+
+/** The icon for a saved key: the default one for none or one this version doesn't know. */
 export function eventIcon(key: string | null | undefined) {
-	return key && Object.hasOwn(EVENT_ICONS, key) ? EVENT_ICONS[key as EventIcon] : undefined;
+	return EVENT_ICONS[key && Object.hasOwn(EVENT_ICONS, key) ? (key as EventIcon) : DEFAULT_ICON];
 }

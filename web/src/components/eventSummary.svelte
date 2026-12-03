@@ -67,15 +67,13 @@
 		{/if}
 	</div>
 	<div class="flex items-center gap-3">
-		{#if room.picture || details.icon}
-			<EventPicture
-				mxc={room.picture}
-				icon={details.icon}
-				canChange={false}
-				size="square"
-				{reportErrors}
-			/>
-		{/if}
+		<EventPicture
+			mxc={room.picture}
+			icon={details.icon}
+			canChange={false}
+			size="square"
+			{reportErrors}
+		/>
 		<div class="flex min-w-0 flex-col gap-2">
 			<span class="flex items-center gap-2 text-body-lg text-secondary">
 				<Clock class="h-5 w-5 shrink-0 text-primary" />

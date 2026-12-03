@@ -3,6 +3,7 @@
 	import Checkbox from '../components/checkbox.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import IconPicker from '../components/iconPicker.svelte';
+	import { DEFAULT_ICON } from '../lib/eventIcons.ts';
 	import InputField from '../components/inputField.svelte';
 	import Title from '../components/title.svelte';
 	import { api } from '../lib/api.ts';
@@ -19,7 +20,7 @@
 	let time = $state('');
 	let location = $state('');
 	let image = $state<File | null>(null);
-	let icon = $state<string | null>(null);
+	let icon = $state<string>(DEFAULT_ICON);
 	let limit = $state('');
 	// Shown under the picture field before uploading.
 	let preview = $derived(image ? URL.createObjectURL(image) : null);
@@ -81,18 +82,16 @@
 			);
 			await joinEvent(created.roomId);
 
-			// The server takes the title and description; the date, place and picture
+			// The server takes the title and description; the date, place, icon and picture
 			// go into the room as its organiser. The event exists by now, so open it
 			// even if this fails.
 			try {
-				if (when || location.trim() || icon || maxParticipants) {
-					await updateDetails(created.roomId, {
-						date: when?.toISOString() ?? null,
-						location: location.trim() || null,
-						...(icon ? { icon } : {}),
-						...(maxParticipants ? { maxParticipants } : {})
-					});
-				}
+				await updateDetails(created.roomId, {
+					date: when?.toISOString() ?? null,
+					location: location.trim() || null,
+					icon,
+					...(maxParticipants ? { maxParticipants } : {})
+				});
 				if (image) await setPicture(created.roomId, image);
 			} catch (e) {
 				console.error("Couldn't save all of the event's details:", e);

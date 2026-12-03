@@ -1,15 +1,15 @@
 <script lang="ts">
-	import { EVENT_ICONS } from '../lib/eventIcons.ts';
+	import { DEFAULT_ICON, EVENT_ICONS } from '../lib/eventIcons.ts';
 
-	/** A grid of the predefined event icons to pick one from. Tapping the chosen one again unpicks it. */
+	/** A grid of the predefined event icons to pick one from. One is always picked. */
 	let {
-		value = $bindable(null),
+		value = $bindable(DEFAULT_ICON),
 		disabled = false,
 		label = 'Icon',
 		hint = "Shown when there's no picture"
 	}: {
-		/** The chosen icon's key, or null for none. */
-		value?: string | null;
+		/** The chosen icon's key. */
+		value?: string;
 		disabled?: boolean;
 		label?: string;
 		hint?: string;
@@ -29,7 +29,7 @@
 				aria-label={name}
 				aria-pressed={chosen}
 				{disabled}
-				onclick={() => (value = chosen ? null : key)}
+				onclick={() => (value = key)}
 				class={[
 					'flex h-11 w-11 items-center justify-center rounded-md border transition-colors disabled:opacity-60',
 					chosen

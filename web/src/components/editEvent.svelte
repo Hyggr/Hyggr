@@ -5,6 +5,7 @@
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import Button from './button.svelte';
 	import ErrorMessage from './errorMessage.svelte';
+	import { DEFAULT_ICON } from '../lib/eventIcons.ts';
 	import IconPicker from './iconPicker.svelte';
 	import InputField from './inputField.svelte';
 
@@ -46,7 +47,7 @@
 		title: details.title ?? '',
 		description: details.description ?? '',
 		location: details.location ?? '',
-		icon: details.icon || null,
+		icon: details.icon || DEFAULT_ICON,
 		limit: details.maxParticipants ? String(details.maxParticipants) : '',
 		...toFields(details.date)
 	}));
@@ -92,7 +93,7 @@
 		if (title !== initial.title) changes.title = title;
 		if (description !== initial.description) changes.description = description;
 		if (location !== initial.location) changes.location = location || null;
-		if (form.icon !== initial.icon) changes.icon = form.icon ?? '';
+		if (form.icon !== initial.icon) changes.icon = form.icon;
 		if (form.limit.trim() !== initial.limit) {
 			const limit = parseLimit(form.limit);
 			if (limit === undefined) {

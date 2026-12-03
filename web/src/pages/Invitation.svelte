@@ -19,7 +19,7 @@
 	let organizerName = $state('');
 	let picture: string | null = $state(null);
 	let full = $state(false);
-	const Icon = $derived(eventIcon(event?.icon)?.icon);
+	const Icon = $derived(eventIcon(event?.icon).icon);
 	let loading = $state(true);
 
 	// Loads the event each time the page opens (or the token changes). Someone
@@ -92,7 +92,7 @@
 				<div
 					class="-mx-4 flex h-65 items-center justify-center self-stretch bg-subtle text-accent-primary sm:mx-0 sm:rounded-md"
 				>
-					{#if Icon}<Icon class="h-24 w-24" aria-hidden="true" />{/if}
+					<Icon class="h-24 w-24" aria-hidden="true" />
 				</div>
 			{/if}
 			<TextField text={formatDate(event.date)} symbol={clock} />
