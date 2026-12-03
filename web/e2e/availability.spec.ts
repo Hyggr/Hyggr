@@ -46,6 +46,14 @@ test('people mark the days they can make, and the organiser picks one', async ({
 
 	await tapDays(page, ['Thu 20 Jun', 'Fri 21 Jun']);
 	const guest = await acceptInvite(newPage, link, 'Gus Guest');
+	// Clearing your only day takes the answer back.
+	await tapDays(guest, ['Sat 22 Jun']);
+	await expect(card(page).getByRole('button', { name: 'Sat 22 Jun: 1 of 2 free' })).toBeVisible();
+	await card(guest)
+		.getByRole('button', { name: /^Sat 22 Jun:/ })
+		.click();
+	await expect(card(guest)).toContainText('Waiting for you');
+	await expect(card(page)).toContainText('Waiting for Gus Guest');
 	await tapDays(guest, ['Fri 21 Jun', 'Sun 23 Jun']);
 
 	const mine = card(page);

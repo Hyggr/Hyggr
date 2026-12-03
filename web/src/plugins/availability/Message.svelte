@@ -23,6 +23,7 @@
 		slotStart,
 		summarize,
 		toAvailability,
+		withdrawnContent,
 		type Answer,
 		type Availability,
 		type Range
@@ -66,14 +67,16 @@
 	const answers = $derived(resolved?.answers ?? []);
 	const sentMine = $derived(answers.find((a) => a.own));
 
-	// Your newest days tapped, until the chat has them: the echo of an earlier
-	// tap mustn't undo them, or the next tap would build on the older answer.
-	let tapped = $state.raw<Set<string> | null>(null);
+	// Your newest days tapped, or 'withdrawn' after taking your answer back,
+	// until the chat has them: the echo of an earlier tap mustn't undo them, or
+	// the next tap would build on the older answer.
+	let tapped = $state.raw<Set<string> | 'withdrawn' | null>(null);
 	$effect(() => {
 		const got = sentMine?.slots;
-		if (tapped && got && tapped.size === got.size && [...tapped].every((id) => got.has(id)))
-			tapped = null;
+		if (tapped === 'withdrawn' ? !sentMine : sameSlots(tapped, got)) tapped = null;
 	});
+	const sameSlots = (a: Set<string> | null, b: Set<string> | undefined) =>
+		!!a && !!b && a.size === b.size && [...a].every((id) => b.has(id));
 	// Slot ids mean other days once the days change.
 	$effect(() => {
 		void avText;
@@ -83,6 +86,7 @@
 	const all = $derived.by(() => {
 		const slots = tapped;
 		if (!slots) return answers;
+		if (slots === 'withdrawn') return answers.filter((a) => !a.own);
 		if (sentMine) return answers.map((a) => (a.own ? { ...a, slots } : a));
 		const me: Answer = { userId: event.myUserId, name: 'You', own: true, slots };
 		return [...answers, me];
@@ -156,15 +160,16 @@
 		}
 	}
 
-	/** Marks or clears a whole day in your answer. */
+	/** Marks or clears a whole day in your answer. Clearing your last day takes the answer back. */
 	function toggleDay(id: string) {
 		if (!send || !av) return;
 		const next = new Set(mine?.slots ?? []);
 		if (!next.delete(id)) next.add(id);
-		tapped = next;
-		send(ANSWER_TYPE, answerContent(av, next)).catch(() => {
+		const sent = next.size ? next : 'withdrawn';
+		tapped = sent;
+		send(ANSWER_TYPE, next.size ? answerContent(av, next) : withdrawnContent()).catch(() => {
 			// Shown on the event page.
-			if (tapped === next) tapped = null;
+			if (tapped === sent) tapped = null;
 		});
 	}
 
