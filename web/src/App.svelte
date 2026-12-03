@@ -41,8 +41,14 @@
 	});
 </script>
 
-<!-- The page fills the screen below the header, so the event page can fit its chat to it. -->
-<div class="flex h-dvh flex-col">
+<!-- The page fills the screen below the header, so the event page can fit its chat to it.
+     Fixed to the window rather than 100dvh tall: in an installed app on Android, dvh
+     can stay too tall after pull-to-refresh, making the whole page scroll.
+     The page also draws behind the phone's bars (viewport-fit=cover in index.html), so
+     they show the theme's canvas; the padding keeps the content clear of them. -->
+<div
+	class="fixed inset-0 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+>
 	<Header />
 	<main class="min-h-0 w-full flex-1 overflow-y-auto bg-canvas">
 		{#if verifyStep !== 'idle'}
