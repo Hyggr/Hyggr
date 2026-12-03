@@ -18,13 +18,13 @@ async function askWhenFree(
 
 const card = (page: Page) => page.getByRole('group', { name: 'Message from Olivia Organiser' });
 
-/** Marks the days or times you can make, then saves. */
-async function markWhenFree(page: Page, slots: string[]) {
-	await card(page).getByRole('button', { name: "Mark when you're free" }).click();
-	const sheet = page.getByRole('dialog', { name: "Mark when you're free" });
-	for (const slot of slots) await sheet.getByRole('button', { name: slot }).click();
-	await sheet.getByRole('button', { name: 'Save' }).click();
-	await expect(sheet).toBeHidden();
+/** Taps the days you can make in the card, like voting in a poll. */
+async function tapDays(page: Page, days: string[]) {
+	for (const day of days) {
+		const toggle = card(page).getByRole('button', { name: new RegExp(`^${day}:`) });
+		await toggle.click();
+		await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+	}
 }
 
 test('people mark the days they can make, and the organiser picks one', async ({
@@ -44,13 +44,15 @@ test('people mark the days they can make, and the organiser picks one', async ({
 	await sheet.getByRole('button', { name: 'Ask' }).click();
 	await expect(sheet).toBeHidden();
 
-	await markWhenFree(page, ['Thu 20 Jun', 'Fri 21 Jun']);
+	await tapDays(page, ['Fri 21 Jun', 'Thu 20 Jun']);
 	const guest = await acceptInvite(newPage, link, 'Gus Guest');
-	await markWhenFree(guest, ['Fri 21 Jun', 'Sun 23 Jun']);
+	await tapDays(guest, ['Fri 21 Jun', 'Sun 23 Jun']);
 
 	const mine = card(page);
-	await mine.getByRole('button', { name: 'Fri 21 Jun: 2 of 2 free' }).click();
+	await expect(mine.getByRole('button', { name: 'Fri 21 Jun: 2 of 2 free' })).toBeVisible();
+	await mine.getByRole('button', { name: 'Who can make Fri 21 Jun' }).click();
 	await mine.getByRole('button', { name: 'Use this time' }).click();
+	await expect(mine.getByRole('button', { name: 'Set the date' })).toBeDisabled();
 	await mine.getByLabel('What time does it start?').fill('19:00');
 	await mine.getByRole('button', { name: 'Set the date' }).click();
 	await expect(guest.getByText(/Fri,? 21 June.*19:00/)).toBeVisible();

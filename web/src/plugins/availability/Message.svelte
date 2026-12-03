@@ -23,15 +23,17 @@
 		slotStart,
 		summarize,
 		toAvailability,
+		type Answer,
 		type Availability,
 		type Range
 	} from './availability.ts';
 
 	/**
 	 * "When are you free?" in the chat: a heat map of everyone's answers, and
-	 * who hasn't answered. Tapping a day or time shows who can make it, and lets
-	 * an organiser make it the event's date. You mark your own times in a sheet.
-	 * Who posted it and the organisers can change the days and times.
+	 * who hasn't answered. Tapping a time shows who can make it, and lets an
+	 * organiser make it the event's date. Whole days are marked by tapping them
+	 * here, like voting in a poll; times are marked in a sheet, where they can
+	 * be dragged over. Who posted it and the organisers can change the days and times.
 	 */
 	let { message, event, setDetails, send }: MessageProps = $props();
 
@@ -61,9 +63,34 @@
 	// Parsed back from text, so `av` stays the same object until the days and times change.
 	const avText = $derived(JSON.stringify(resolved?.av ?? null));
 	const av = $derived(JSON.parse(avText) as Availability | null);
-	const all = $derived(resolved?.answers ?? []);
+	const answers = $derived(resolved?.answers ?? []);
+	const sentMine = $derived(answers.find((a) => a.own));
+
+	// Your newest days tapped, until the chat has them: the echo of an earlier
+	// tap mustn't undo them, or the next tap would build on the older answer.
+	let tapped = $state.raw<Set<string> | null>(null);
+	$effect(() => {
+		const got = sentMine?.slots;
+		if (tapped && got && tapped.size === got.size && [...tapped].every((id) => got.has(id)))
+			tapped = null;
+	});
+	// Slot ids mean other days once the days change.
+	$effect(() => {
+		void avText;
+		tapped = null;
+	});
+
+	const all = $derived.by(() => {
+		const slots = tapped;
+		if (!slots) return answers;
+		if (sentMine) return answers.map((a) => (a.own ? { ...a, slots } : a));
+		const me: Answer = { userId: event.myUserId, name: 'You', own: true, slots };
+		return [...answers, me];
+	});
 	const summary = $derived(av && summarize(av, all));
 	const mine = $derived(all.find((a) => a.own));
+	/** Whole days are answered by tapping them in the card. */
+	const tapToAnswer = $derived(!!send && av?.kind === 'days');
 	const canChange = $derived(!!send && mayEdit(event.myUserId));
 
 	// The event's participants who haven't answered.
@@ -127,6 +154,29 @@
 		} finally {
 			saving = false;
 		}
+	}
+
+	/** Marks or clears a whole day in your answer, and shows who can make it. */
+	function toggleDay(id: string) {
+		focused = id;
+		if (!send || !av) return;
+		const next = new Set(mine?.slots ?? []);
+		if (!next.delete(id)) next.add(id);
+		tapped = next;
+		send(ANSWER_TYPE, answerContent(av, next)).catch(() => {
+			// Shown on the event page.
+			if (tapped === next) tapped = null;
+		});
+	}
+
+	/** Answers that none of the days work for you. */
+	function noneWork() {
+		if (!send || !av) return;
+		const next = new Set<string>();
+		tapped = next;
+		send(ANSWER_TYPE, answerContent(av, next)).catch(() => {
+			if (tapped === next) tapped = null;
+		});
 	}
 
 	// Changing the days and times, in another sheet. The form is made again each time it opens.
@@ -228,7 +278,15 @@
 		</div>
 
 		<div class="flex flex-col gap-3 px-4 py-3">
-			<Grid {av} mode="heat" free={summary.free} answered={summary.answered} bind:focused />
+			<Grid
+				{av}
+				mode="heat"
+				free={summary.free}
+				answered={summary.answered}
+				bind:focused
+				mine={mine?.slots}
+				onToggle={tapToAnswer ? toggleDay : undefined}
+			/>
 			{#if focusedInfo}
 				{@const range = focusedInfo.range}
 				<div class="flex flex-col gap-1 rounded-md bg-subtle px-3 py-2 text-body-sm">
@@ -250,10 +308,13 @@
 							{#if av.kind === 'days'}
 								<InputField
 									label="What time does it start?"
+									hint={time ? undefined : 'Pick a time to set the date.'}
 									type="time"
 									bind:value={time}
 									oninput={() => (useError = '')}
 									disabled={settingDate}
+									required
+									autofocus={!time}
 								/>
 							{:else}
 								<span>
@@ -268,18 +329,39 @@
 									onClick={() => (usingSlot = null)}
 									disabled={settingDate}
 								/>
-								<Button type="submit" name="Set the date" disabled={settingDate} />
+								<Button
+									type="submit"
+									name="Set the date"
+									disabled={settingDate || (av.kind === 'days' && !time)}
+								/>
 							</div>
 						</form>
 					{/if}
 				</div>
 			{:else}
 				<span class="text-caption text-secondary">
-					{summary.answered ? `Tap a ${unit} to see who can make it.` : 'Nobody has answered yet.'}
+					{#if tapToAnswer}
+						{mine ? 'Tap a day to change your answer.' : 'Tap the days you can make.'}
+					{:else}
+						{summary.answered
+							? `Tap a ${unit} to see who can make it.`
+							: 'Nobody has answered yet.'}
+					{/if}
 				</span>
 			{/if}
 
-			{#if send}
+			{#if tapToAnswer}
+				{#if mine && !mine.slots.size}
+					<span class="text-body-sm text-secondary">You said none of these days work for you.</span>
+				{:else if !mine}
+					<Button
+						variant="mutedLink"
+						name="None of these work for me"
+						onClick={noneWork}
+						class="self-center"
+					/>
+				{/if}
+			{:else if send}
 				<Button
 					variant={mine ? 'secondary' : 'primary'}
 					name={mine ? 'Change your answer' : "Mark when you're free"}
@@ -301,7 +383,7 @@
 		</p>
 	</section>
 
-	{#if send}
+	{#if send && !tapToAnswer}
 		<Sheet bind:this={sheet} title="Mark when you're free" subtitle={av.title} busy={saving}>
 			<div bind:this={sheetTop} class="flex flex-col gap-3 p-4">
 				<p class="text-body-sm text-secondary">
