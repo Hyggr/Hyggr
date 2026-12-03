@@ -45,7 +45,7 @@
 	{#if message.poll}
 		<ChatPoll
 			poll={message.poll}
-			onVote={(answerId) => reportErrors(() => votePoll(roomId, message.id, answerId))}
+			onVote={(answerIds) => reportErrors(() => votePoll(roomId, message.id, answerIds))}
 			onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
 		/>
 	{:else if message.custom && pluginForMsgtype(message.custom.msgtype)}

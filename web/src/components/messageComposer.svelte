@@ -68,9 +68,9 @@
 </form>
 <CreatePoll
 	bind:this={createPoll}
-	onCreate={async (question, answers) => {
+	onCreate={async (question, answers, multiple) => {
 		onSend?.();
-		await startPoll(roomId, question, answers);
+		await startPoll(roomId, question, answers, multiple);
 	}}
 />
 {#each plugins as plugin (plugin.id)}

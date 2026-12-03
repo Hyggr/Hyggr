@@ -220,7 +220,7 @@
 					(message.own ? room.canDeleteOwnMessages : room.canDeleteOthersMessages)
 						? () => reportErrors(() => deleteMessage(roomId, message.id))
 						: undefined}
-					onVote={(answerId) => reportErrors(() => votePoll(roomId, message.id, answerId))}
+					onVote={(answerIds) => reportErrors(() => votePoll(roomId, message.id, answerIds))}
 					onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
 				/>
 			{/if}

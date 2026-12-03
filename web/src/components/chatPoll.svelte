@@ -9,27 +9,37 @@
 		onEndPoll
 	}: {
 		poll: PollInfo;
-		/** Called with the answer's ID, or null when you take your vote back. */
-		onVote?: (answerId: string | null) => void;
+		/** Called with the IDs of your answers; none when you take your vote back. */
+		onVote?: (answerIds: string[]) => void;
 		/** Given to end it. Shown only for a poll you started (poll.canEnd). */
 		onEndPoll?: () => void;
 	} = $props();
 
-	const votes = $derived(poll.votes.reduce((sum, n) => sum + n, 0));
+	const multiple = $derived(poll.maxSelections > 1);
+	// The chat hands over a new copy of the poll on every sync. Keyed as text,
+	// `mine` only changes when your answers do, so a sync doesn't undo a pick
+	// that is still on its way to the server.
+	const mineKey = $derived(poll.mine.join());
+	const mine = $derived(mineKey ? mineKey.split(',').map(Number) : []);
+	// For one answer each, votes and people are the same; otherwise count people.
+	const count = $derived(
+		multiple
+			? `${poll.voters} ${poll.voters === 1 ? 'person' : 'people'} voted · Pick any`
+			: `${poll.voters} ${poll.voters === 1 ? 'vote' : 'votes'}`
+	);
 </script>
 
 <Poll
 	question={poll.question}
 	options={poll.answers.map((a) => a.text)}
 	votes={poll.votes}
-	selected={poll.mine}
+	voters={poll.voters}
+	selected={mine}
+	{multiple}
 	ended={poll.ended}
-	onVote={(i) => onVote?.(i === null ? null : poll.answers[i].id)}
+	onVote={(indexes) => onVote?.(indexes.map((i) => poll.answers[i].id))}
 >
-	<span>
-		{votes}
-		{votes === 1 ? 'vote' : 'votes'}{poll.ended ? ' · Final result' : ''}
-	</span>
+	<span>{count}{poll.ended ? ' · Final result' : ''}</span>
 	{#if poll.canEnd && onEndPoll}
 		<button type="button" onclick={onEndPoll} class="text-label-sm text-accent-primary">
 			End poll

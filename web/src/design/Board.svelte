@@ -143,8 +143,10 @@
 					{ id: 'fri', text: 'Friday' },
 					{ id: 'sat', text: 'Saturday' }
 				],
+				maxSelections: 1,
 				votes: [2, 1],
-				mine: null,
+				voters: 3,
+				mine: [],
 				ended: false,
 				canEnd: false
 			}
@@ -159,8 +161,10 @@
 					{ id: 'pizza', text: 'Pizza' },
 					{ id: 'sushi', text: 'Sushi' }
 				],
+				maxSelections: 1,
 				votes: [1, 3],
-				mine: 1,
+				voters: 4,
+				mine: [1],
 				ended: false,
 				canEnd: true
 			}
@@ -185,8 +189,10 @@
 			{ id: 'up', text: 'Up' },
 			{ id: 'alien', text: 'Alien' }
 		],
+		maxSelections: 3,
 		votes: [1, 3, 2],
-		mine: 1,
+		voters: 4,
+		mine: [1, 2],
 		ended: false,
 		canEnd: false
 	};
@@ -636,7 +642,7 @@
 
 		{#snippet chatPolls()}
 			<ChatPoll poll={samplePoll} />
-			<ChatPoll poll={{ ...samplePoll, mine: null, canEnd: true }} onEndPoll={() => {}} />
+			<ChatPoll poll={{ ...samplePoll, mine: [], canEnd: true }} onEndPoll={() => {}} />
 			<ChatPoll poll={{ ...samplePoll, ended: true }} />
 		{/snippet}
 		{@render component(
@@ -739,16 +745,28 @@
 		{#snippet polls()}
 			<Poll question="Which day?" options={['Friday', 'Saturday', 'Sunday']} votes={[3, 1, 0]} />
 			<Poll
+				question="Which snacks?"
+				options={['Chips', 'Popcorn', 'Fruit']}
+				votes={[3, 2, 1]}
+				voters={4}
+				selected={[0, 1]}
+				multiple
+			/>
+			<Poll
 				question="Pizza or sushi?"
 				options={['Pizza', 'Sushi']}
 				votes={[1, 3]}
-				selected={1}
+				selected={[1]}
 				ended
 			>
 				<span>4 votes · Final result</span>
 			</Poll>
 		{/snippet}
-		{@render component('poll', 'Interactive: tap to vote. Ended, with a footer.', polls)}
+		{@render component(
+			'poll',
+			'Interactive: tap to vote. Multiple: tap several options; percentages are of the voters. Ended, with a footer.',
+			polls
+		)}
 
 		{#snippet summaries()}
 			<EventSummary

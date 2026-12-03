@@ -3,13 +3,14 @@
 	import Cross from '@iconify-svelte/akar-icons/cross';
 	import Button from './button.svelte';
 	import ErrorMessage from './errorMessage.svelte';
+	import Checkbox from './checkbox.svelte';
 	import InputField from './inputField.svelte';
 
 	let {
 		onCreate
 	}: {
 		/** Sends the poll. The sheet closes when it resolves and shows the error if it throws. */
-		onCreate: (question: string, answers: string[]) => Promise<void>;
+		onCreate: (question: string, answers: string[], multiple: boolean) => Promise<void>;
 	} = $props();
 
 	// The same limits as Element, so polls look the same there.
@@ -20,6 +21,7 @@
 	let sheet = $state<HTMLDialogElement>();
 	let question = $state('');
 	let answers = $state(['', '']);
+	let multiple = $state(false);
 	let error = $state('');
 	let sending = $state(false);
 
@@ -30,6 +32,7 @@
 	export function open() {
 		question = '';
 		answers = ['', ''];
+		multiple = false;
 		error = '';
 		sheet?.showModal();
 	}
@@ -49,7 +52,7 @@
 		sending = true;
 		error = '';
 		try {
-			await onCreate(question.trim(), filled);
+			await onCreate(question.trim(), filled, multiple);
 			close();
 		} catch (err) {
 			error = errorMessage(err);
@@ -121,6 +124,7 @@
 				/>
 			{/if}
 		</fieldset>
+		<Checkbox label="Allow more than one answer" bind:checked={multiple} />
 		<ErrorMessage message={error} />
 		<div class="flex justify-end gap-2">
 			<Button variant="secondary" name="Cancel" onClick={close} />

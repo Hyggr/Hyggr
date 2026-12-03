@@ -31,7 +31,7 @@
 		/** Given when you may delete it: the long-press menu then offers to, after asking. */
 		onDelete?: () => void;
 		/** For a poll: called with the answer's ID, or null when you take your vote back. */
-		onVote?: (answerId: string | null) => void;
+		onVote?: (answerIds: string[]) => void;
 		/** For a poll you started: ends it. */
 		onEndPoll?: () => void;
 		/** Shown in place of the text bubble, e.g. a plugin's message such as a wheel. */

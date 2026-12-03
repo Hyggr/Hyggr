@@ -6,7 +6,9 @@
 		question,
 		options,
 		votes = $bindable(options.map(() => 0)),
-		selected = $bindable<number | null>(null),
+		voters = $bindable(),
+		selected = $bindable([]),
+		multiple = false,
 		ended = false,
 		onVote,
 		children
@@ -16,32 +18,48 @@
 		options: string[];
 		/** Vote count per option, same order as `options`. Bindable. */
 		votes?: number[];
-		/** Index of the option the current user voted for, or null. Bindable. */
-		selected?: number | null;
+		/**
+		 * How many people voted, which percentages are of. Defaults to the sum of
+		 * the votes, which is the same when everyone picks one option. Bindable.
+		 */
+		voters?: number;
+		/** Indexes of the options the current user voted for. Bindable. */
+		selected?: number[];
+		/** Whether the current user may pick more than one option. */
+		multiple?: boolean;
 		/** Ended: shows the final result and takes no more votes. */
 		ended?: boolean;
-		/** Called after the user votes, changes vote, or removes their vote (null). */
-		onVote?: (index: number | null) => void;
+		/** Called after the user votes, changes their vote, or removes it (empty). */
+		onVote?: (indexes: number[]) => void;
 		/** Shown below the answers, e.g. the number of votes. */
 		children?: Snippet;
 	} = $props();
 
-	const total = $derived(options.reduce((sum, _, i) => sum + (votes[i] ?? 0), 0));
+	const total = $derived(voters ?? options.reduce((sum, _, i) => sum + (votes[i] ?? 0), 0));
 
 	function percent(i: number) {
 		return total === 0 ? 0 : Math.round(((votes[i] ?? 0) / total) * 100);
 	}
 
-	/** Click an option to vote, another to move your vote, the same one to remove it. */
+	/**
+	 * Click an option to vote, the same one to remove it. With one option
+	 * allowed, clicking another moves your vote; otherwise it's added.
+	 */
 	function vote(i: number) {
 		if (ended) return;
-		const next = options.map((_, j) => votes[j] ?? 0);
-		if (selected !== null) next[selected] = Math.max(0, next[selected] - 1);
-		const newSelected = selected === i ? null : i;
-		if (newSelected !== null) next[newSelected] += 1;
-		votes = next;
-		selected = newSelected;
-		onVote?.(newSelected);
+		const had = selected.includes(i);
+		const next = had
+			? selected.filter((j) => j !== i)
+			: multiple
+				? [...selected, i].sort((a, b) => a - b)
+				: [i];
+		const counts = options.map((_, j) => votes[j] ?? 0);
+		for (const j of selected) counts[j] = Math.max(0, counts[j] - 1);
+		for (const j of next) counts[j] += 1;
+		if (voters !== undefined) voters += (next.length ? 1 : 0) - (selected.length ? 1 : 0);
+		votes = counts;
+		selected = next;
+		onVote?.(next);
 	}
 </script>
 
@@ -57,10 +75,10 @@
 				<button
 					onclick={() => vote(i)}
 					disabled={ended}
-					aria-pressed={selected === i}
+					aria-pressed={selected.includes(i)}
 					aria-label="{option}, {p}% ({votes[i] ?? 0} {(votes[i] ?? 0) === 1 ? 'vote' : 'votes'})"
 					class={'relative grid w-full overflow-hidden rounded-md bg-subtle text-left text-body-sm ' +
-						(selected === i ? 'ring-2 ring-secondary ring-offset-2 ring-offset-surface' : '')}
+						(selected.includes(i) ? 'ring-2 ring-secondary ring-offset-2 ring-offset-surface' : '')}
 				>
 					<!-- Base layer: dark text on the light track -->
 					<span

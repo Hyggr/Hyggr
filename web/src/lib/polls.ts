@@ -1,6 +1,7 @@
 // Polls in an event's chat: standard Matrix polls (m.poll.start, .response and
 // .end), so Element and other clients show them too. One answer per person,
-// and everyone sees the results.
+// or any number of them when the poll allows more (max_selections), and
+// everyone sees the results.
 
 import {
 	M_POLL_END,
@@ -24,10 +25,14 @@ import { getClient } from './matrix.svelte.ts';
 export interface PollInfo {
 	question: string;
 	answers: { id: string; text: string }[];
+	/** How many answers each person may pick: 1, or more for a multiple-choice poll. */
+	maxSelections: number;
 	/** Votes per answer, in the order of answers. */
 	votes: number[];
-	/** Index of your answer, or null. */
-	mine: number | null;
+	/** How many people voted. Less than the votes when people pick more than one answer. */
+	voters: number;
+	/** Indexes of your answers; empty if you haven't voted. */
+	mine: number[];
 	/** Ended polls show their final result and take no more votes. */
 	ended: boolean;
 	/** Whether you may end it: you started it and it's still open. */
@@ -47,8 +52,10 @@ export function toPoll(type: string, content: object): PollInfo | undefined {
 		return {
 			question: start.question.text,
 			answers,
+			maxSelections: start.maxSelections,
 			votes: answers.map(() => 0),
-			mine: null,
+			voters: 0,
+			mine: [],
 			ended: false,
 			canEnd: false
 		};
@@ -97,7 +104,7 @@ export function watchPolls(onChange: () => void) {
 		withVotes(room: Room, id: string, poll: PollInfo, own: boolean): PollInfo {
 			const ended = room.polls.get(id)?.isEnded ?? false;
 			const relations = responses.get(id);
-			const counted = relations ? tally(relations, poll.answers, getClient().getSafeUserId()) : {};
+			const counted = relations ? tally(relations, poll, getClient().getSafeUserId()) : {};
 			return { ...poll, ...counted, ended, canEnd: own && !ended };
 		},
 
@@ -111,12 +118,15 @@ export function watchPolls(onChange: () => void) {
 	};
 }
 
-/** Counts each person's newest response, the way Element does. */
+/**
+ * Counts each person's newest response, the way Element does. Answers past
+ * the poll's max_selections are ignored, as the spec says.
+ */
 function tally(
 	relations: Relations,
-	answers: PollInfo['answers'],
+	{ answers, maxSelections }: Pick<PollInfo, 'answers' | 'maxSelections'>,
 	me: string
-): Pick<PollInfo, 'votes' | 'mine'> {
+): Pick<PollInfo, 'votes' | 'voters' | 'mine'> {
 	const newest = new Map<string, MatrixEvent>();
 	for (const ev of relations.getRelations()) {
 		const sender = ev.getSender();
@@ -125,26 +135,36 @@ function tally(
 		if (!seen || seen.getTs() < ev.getTs()) newest.set(sender, ev);
 	}
 	const votes = answers.map(() => 0);
-	let mine: number | null = null;
+	let voters = 0;
+	let mine: number[] = [];
 	for (const [sender, ev] of newest) {
 		const content = M_POLL_RESPONSE.findIn<{ answers?: unknown }>(ev.getContent());
-		const id = Array.isArray(content?.answers) ? content.answers[0] : undefined;
-		const i = answers.findIndex((a) => a.id === id);
+		const ids = Array.isArray(content?.answers) ? content.answers.slice(0, maxSelections) : [];
+		const picked = [
+			...new Set(ids.map((id) => answers.findIndex((a) => a.id === id)).filter((i) => i >= 0))
+		];
 		// No valid answer: they took their vote back.
-		if (i < 0) continue;
-		votes[i]++;
-		if (sender === me) mine = i;
+		if (!picked.length) continue;
+		voters++;
+		for (const i of picked) votes[i]++;
+		if (sender === me) mine = picked;
 	}
-	return { votes, mine };
+	return { votes, voters, mine };
 }
 
-/** Starts a poll in the chat. */
+/** Starts a poll in the chat. `multiple`: people may pick any number of the answers. */
 export async function startPoll(
 	roomId: string,
 	question: string,
-	answers: string[]
+	answers: string[],
+	multiple = false
 ): Promise<void> {
-	const ev = PollStartEvent.from(question, answers, M_POLL_KIND_DISCLOSED).serialize();
+	const ev = PollStartEvent.from(
+		question,
+		answers,
+		M_POLL_KIND_DISCLOSED,
+		multiple ? answers.length : 1
+	).serialize();
 	await getClient().sendEvent(
 		roomId,
 		M_POLL_START.name,
@@ -152,9 +172,9 @@ export async function startPoll(
 	);
 }
 
-/** Votes for an answer, replacing your earlier vote. Null takes your vote back. */
-export async function votePoll(roomId: string, pollId: string, answerId: string | null) {
-	const ev = PollResponseEvent.from(answerId ? [answerId] : [], pollId).serialize();
+/** Votes for these answers, replacing your earlier vote. None takes your vote back. */
+export async function votePoll(roomId: string, pollId: string, answerIds: string[]) {
+	const ev = PollResponseEvent.from(answerIds, pollId).serialize();
 	// m.poll.response isn't in the SDK's list of event types.
 	await getClient().sendEvent(roomId, ev.type as keyof TimelineEvents, ev.content as never);
 }
