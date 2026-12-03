@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -23,7 +24,11 @@ func (s *Server) registerUserRoutes() {
 	s.mux.HandleFunc("POST /api/users/upgrade", s.upgradeGuest)
 }
 
-const minPasswordLength = 8
+const (
+	minPasswordLength = 8
+	maxUsernameLength = 64
+	maxNameLength     = 80
+)
 
 // createUser creates a Matrix user with a password and returns a login for
 // it, so the web app is signed in straight away.
@@ -48,8 +53,8 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 	displayName := strings.TrimSpace(in.DisplayName)
 	if displayName == "" {
 		displayName = username
-	} else if utf8.RuneCountInString(displayName) > 80 {
-		writeError(w, http.StatusBadRequest, "The display name can be at most 80 characters.")
+	} else if utf8.RuneCountInString(displayName) > maxNameLength {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("The display name can be at most %d characters.", maxNameLength))
 		return
 	}
 
@@ -72,7 +77,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 // checkPassword writes a 400 and returns false if password is too short.
 func checkPassword(w http.ResponseWriter, password string) bool {
 	if utf8.RuneCountInString(password) < minPasswordLength {
-		writeError(w, http.StatusBadRequest, "The password must be at least 8 characters.")
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("The password must be at least %d characters.", minPasswordLength))
 		return false
 	}
 	return true
@@ -133,14 +138,14 @@ func checkUsername(username string) string {
 	switch {
 	case username == "":
 		return "Enter a username."
-	case len(username) > 64:
-		return "The username can be at most 64 characters."
+	case len(username) > maxUsernameLength:
+		return fmt.Sprintf("The username can be at most %d characters.", maxUsernameLength)
 	case strings.HasPrefix(username, "_"):
 		return "The username can't start with _."
 	}
 	for _, c := range username {
 		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune("._=-/+", c)) {
-			return "The username can only contain lowercase letters a-z, digits and . _ = - / +"
+			return "Use only lowercase letters a-z, digits and . _ = - / + in the username."
 		}
 	}
 	return ""

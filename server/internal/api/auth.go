@@ -28,11 +28,11 @@ func (s *Server) callerDevice(w http.ResponseWriter, r *http.Request, signIn str
 	userID, deviceID, err := s.bot.WhoAmI(r.Context(), token)
 	switch {
 	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
-		writeError(w, http.StatusUnauthorized, "You've been signed out. Sign in again.")
+		writeError(w, http.StatusUnauthorized, msgSignedOut)
 		return "", "", false
 	case err != nil:
 		slog.Error("checking an access token", "err", err)
-		writeError(w, http.StatusBadGateway, "Something went wrong on our side. Try again in a moment.")
+		writeError(w, http.StatusBadGateway, msgServerProblem)
 		return "", "", false
 	}
 	return userID, deviceID, true
@@ -66,7 +66,7 @@ func (s *Server) eventError(w http.ResponseWriter, roomID, doing string, err err
 		return false
 	case err != nil:
 		slog.Error(doing, "room_id", roomID, "err", err)
-		writeError(w, http.StatusBadGateway, "Something went wrong on our side. Try again in a moment.")
+		writeError(w, http.StatusBadGateway, msgServerProblem)
 		return false
 	}
 	return true

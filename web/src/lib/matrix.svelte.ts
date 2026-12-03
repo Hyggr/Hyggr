@@ -29,6 +29,7 @@ import {
 	listenForVerification,
 	resetVerification
 } from './verification.svelte.ts';
+import { SIGNED_OUT, UserError } from './errors.ts';
 /** The state event that makes a room a Hyggr event. Matches server/internal/matrix/rooms.go. */
 export const HYGGR_EVENT = 'hyggr.event';
 
@@ -79,7 +80,7 @@ let client: MatrixClient | null = null;
 
 /** The running client. Throws when nobody is signed in. */
 export function getClient(): MatrixClient {
-	if (!client) throw new Error('Not signed in to Matrix');
+	if (!client) throw new UserError(SIGNED_OUT);
 	return client;
 }
 
@@ -192,7 +193,7 @@ export async function start(s: MatrixSession): Promise<void> {
 				resolve();
 			} else if (state === SyncState.Error || state === SyncState.Reconnecting) {
 				if (data?.error instanceof MatrixError && data.error.errcode === 'M_UNKNOWN_TOKEN') {
-					reject(new Error('Your sign-in has expired. Sign in again.'));
+					reject(new UserError('Your sign-in has expired. Sign in again.'));
 				} else {
 					matrix.status = 'offline';
 				}

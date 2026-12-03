@@ -185,7 +185,7 @@ func (s *Server) inviteCaller(w http.ResponseWriter, r *http.Request, roomID, us
 	}
 	if err != nil {
 		slog.Error("inviting someone with an invite link", "room_id", roomID, "user_id", userID, "err", err)
-		writeError(w, http.StatusBadGateway, "Something went wrong on our side. Try again in a moment.")
+		writeError(w, http.StatusBadGateway, msgServerProblem)
 		return false
 	}
 	return true
@@ -222,11 +222,11 @@ func (s *Server) roomInvite(w http.ResponseWriter, r *http.Request) {
 	inRoom, err := s.bot.InRoom(r.Context(), token, roomID)
 	switch {
 	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
-		writeError(w, http.StatusUnauthorized, "You've been signed out. Sign in again.")
+		writeError(w, http.StatusUnauthorized, msgSignedOut)
 		return
 	case err != nil:
 		slog.Error("checking the caller's rooms", "err", err)
-		writeError(w, http.StatusBadGateway, "Something went wrong on our side. Try again in a moment.")
+		writeError(w, http.StatusBadGateway, msgServerProblem)
 		return
 	case !inRoom:
 		writeError(w, http.StatusForbidden, "Only people in the event can see its invite link.")

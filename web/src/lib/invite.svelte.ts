@@ -5,6 +5,7 @@
 import { api, ApiError, type GuestLogin, type Participant } from './api.ts';
 import { joinedRooms, joinEvent, joinEventAs, start, type EventDetails } from './matrix.svelte.ts';
 import { session } from './session.svelte.ts';
+import { UserError } from './errors.ts';
 
 export interface EventInvitation {
 	roomId: string;
@@ -57,7 +58,7 @@ export async function joinAsYourself(token: string): Promise<string | null> {
  * it. Returns the room ID.
  */
 export async function claimName(token: string, userId: string): Promise<string> {
-	if (!session.matrix) throw new Error('Sign in to join with your account');
+	if (!session.matrix) throw new UserError('Sign in to join with your account.');
 	const { roomId, name } = await api.claimGuest(token, userId, session.matrix.accessToken);
 	await joinEventAs(roomId, name);
 	return roomId;

@@ -90,7 +90,7 @@ func (s *Server) newGuest(w http.ResponseWriter, r *http.Request, roomID, name s
 	members, err := s.bot.MemberNames(ctx, roomID)
 	if err != nil {
 		slog.Error("listing an event's members", "room_id", roomID, "err", err)
-		writeError(w, http.StatusBadGateway, "Something went wrong on our side. Try again in a moment.")
+		writeError(w, http.StatusBadGateway, msgServerProblem)
 		return store.Guest{}, false
 	}
 	if slices.ContainsFunc(members, func(m string) bool { return strings.EqualFold(m, name) }) {
@@ -138,11 +138,11 @@ func (s *Server) listGuests(w http.ResponseWriter, r *http.Request) {
 	inRoom, err := s.bot.InRoom(r.Context(), token, roomID)
 	switch {
 	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
-		writeError(w, http.StatusUnauthorized, "You've been signed out. Sign in again.")
+		writeError(w, http.StatusUnauthorized, msgSignedOut)
 		return
 	case err != nil:
 		slog.Error("checking the caller's rooms", "err", err)
-		writeError(w, http.StatusBadGateway, "Something went wrong on our side. Try again in a moment.")
+		writeError(w, http.StatusBadGateway, msgServerProblem)
 		return
 	case !inRoom:
 		writeError(w, http.StatusForbidden, "Only people in the event can see who's taking part.")
@@ -240,7 +240,7 @@ func (s *Server) membership(w http.ResponseWriter, r *http.Request, roomID, user
 	m, err := s.bot.Membership(r.Context(), roomID, userID)
 	if err != nil {
 		slog.Error("reading a membership", "room_id", roomID, "user_id", userID, "err", err)
-		writeError(w, http.StatusBadGateway, "Something went wrong on our side. Try again in a moment.")
+		writeError(w, http.StatusBadGateway, msgServerProblem)
 		return "", false
 	}
 	return m, true
@@ -286,7 +286,7 @@ func (s *Server) signInGuest(w http.ResponseWriter, r *http.Request, guest store
 	roomID := guest.RoomID
 	if err := s.bot.Invite(ctx, roomID, guest.UserID); err != nil {
 		slog.Error("inviting a guest", "room_id", roomID, "user_id", guest.UserID, "err", err)
-		writeError(w, http.StatusBadGateway, "Something went wrong on our side. Try again in a moment.")
+		writeError(w, http.StatusBadGateway, msgServerProblem)
 		return
 	}
 	login, err := s.bot.LoginGuest(ctx, guest.UserID, clientIP(r))

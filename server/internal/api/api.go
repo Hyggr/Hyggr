@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -88,17 +89,35 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	}
 }
 
-// decodeJSON reads a JSON body of at most 1 MiB into dst, writing a 400 if it
-// is malformed or has fields dst does not know.
+// decodeJSON reads a JSON body of at most 1 MiB into dst, writing a 413 if it
+// is larger and a 400 if it is malformed or has fields dst does not know.
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "That's too much text. Shorten it and try again.")
+			return false
+		}
+		// Usually an app from before an update, which sends fields that changed.
+		// Cut short: an unknown field's name is the client's, and could be long.
+		msg := err.Error()
+		if len(msg) > 200 {
+			msg = strings.ToValidUTF8(msg[:200], "") + "…"
+		}
+		slog.Warn("decoding a request body", "path", r.URL.Path, "err", msg)
 		writeError(w, http.StatusBadRequest, "Hyggr was just updated. Reload the page and try again.")
 		return false
 	}
 	return true
 }
+
+// Messages for errors that many handlers share.
+const (
+	msgServerProblem = "Something went wrong on our side. Try again in a moment."
+	msgSignedOut     = "You've been signed out. Sign in again."
+)
 
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
