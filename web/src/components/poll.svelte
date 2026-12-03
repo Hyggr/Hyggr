@@ -8,8 +8,7 @@
 		votes = $bindable(options.map(() => 0)),
 		voters = $bindable(),
 		selected = $bindable([]),
-		multiple = false,
-		max = Infinity,
+		max = 1,
 		ended = false,
 		onVote,
 		children,
@@ -27,9 +26,7 @@
 		voters?: number;
 		/** Indexes of the options the current user voted for. Bindable. */
 		selected?: number[];
-		/** Whether the current user may pick more than one option. */
-		multiple?: boolean;
-		/** With `multiple`: how many options they may pick at most. */
+		/** How many options the current user may pick: 1, or more for multiple choice. */
 		max?: number;
 		/** Ended: shows the final result and takes no more votes. */
 		ended?: boolean;
@@ -54,10 +51,10 @@
 	function vote(i: number) {
 		if (ended) return;
 		const had = selected.includes(i);
-		if (!had && multiple && selected.length >= max) return;
+		if (!had && max > 1 && selected.length >= max) return;
 		const next = had
 			? selected.filter((j) => j !== i)
-			: multiple
+			: max > 1
 				? [...selected, i].sort((a, b) => a - b)
 				: [i];
 		const counts = options.map((_, j) => votes[j] ?? 0);

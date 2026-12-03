@@ -222,14 +222,7 @@
 						: undefined}
 					onVote={(answerIds) => reportErrors(() => votePoll(roomId, message.id, answerIds))}
 					onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
-					onAddAnswer={message.state === 'sent'
-						? async (text) => {
-								// Shown on the page, then rejected again, so the field stays open.
-								const run = addPollAnswer(roomId, message.id, text);
-								await reportErrors(() => run);
-								await run;
-							}
-						: undefined}
+					onAddAnswer={(text) => addPollAnswer(roomId, message.id, text)}
 				/>
 			{/if}
 		{/each}

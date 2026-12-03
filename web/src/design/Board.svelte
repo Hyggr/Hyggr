@@ -148,7 +148,8 @@
 				voters: 3,
 				mine: [],
 				ended: false,
-				canEnd: false
+				canEnd: false,
+				canAddAnswer: false
 			}
 		}),
 		message({
@@ -166,13 +167,14 @@
 				voters: 4,
 				mine: [1],
 				ended: false,
-				canEnd: true
+				canEnd: true,
+				canAddAnswer: true
 			}
 		})
 	]);
 	const endPoll = (id: string) => {
 		const m = messages.find((m) => m.id === id);
-		if (m?.poll) m.poll = { ...m.poll, ended: true, canEnd: false };
+		if (m?.poll) m.poll = { ...m.poll, ended: true, canEnd: false, canAddAnswer: false };
 	};
 	let createPoll = $state<CreatePoll>();
 	let sampleSheet = $state<Sheet>();
@@ -194,7 +196,8 @@
 		voters: 4,
 		mine: [1, 2],
 		ended: false,
-		canEnd: false
+		canEnd: false,
+		canAddAnswer: false
 	};
 	let pins = $state<Message[]>([
 		message({
@@ -643,7 +646,7 @@
 		{#snippet chatPolls()}
 			<ChatPoll poll={samplePoll} />
 			<ChatPoll
-				poll={{ ...samplePoll, mine: [], canEnd: true }}
+				poll={{ ...samplePoll, mine: [], canEnd: true, canAddAnswer: true }}
 				onEndPoll={() => {}}
 				onAddAnswer={async () => {}}
 			/>
@@ -754,7 +757,6 @@
 				votes={[3, 2, 1]}
 				voters={4}
 				selected={[0, 1]}
-				multiple
 				max={2}
 			/>
 			<Poll

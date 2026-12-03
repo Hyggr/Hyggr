@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { errorMessage } from '../lib/errors.ts';
-	import { MAX_ANSWER_LENGTH, MAX_ANSWERS } from '../lib/polls.ts';
+	import { MAX_TEXT_LENGTH, MAX_ANSWERS } from '../lib/polls.ts';
 	import Cross from '@iconify-svelte/akar-icons/cross';
 	import Button from './button.svelte';
 	import ErrorMessage from './errorMessage.svelte';
@@ -86,7 +86,7 @@
 			id="poll-question"
 			bind:value={question}
 			placeholder="What should we do?"
-			maxlength={MAX_ANSWER_LENGTH}
+			maxlength={MAX_TEXT_LENGTH}
 		/>
 		<fieldset class="flex flex-col gap-2">
 			<legend class="mb-2 text-label">Answers</legend>
@@ -97,7 +97,7 @@
 						id="poll-answer-{i}"
 						aria-label="Answer {i + 1}"
 						placeholder="Answer {i + 1}"
-						maxlength={MAX_ANSWER_LENGTH}
+						maxlength={MAX_TEXT_LENGTH}
 						class="min-w-0 flex-1 rounded-md border border-default bg-subtle px-3 py-2 text-body placeholder:text-secondary placeholder:italic focus:outline-2 focus:outline-accent-primary"
 					/>
 					{#if answers.length > 2}

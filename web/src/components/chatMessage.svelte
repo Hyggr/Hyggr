@@ -35,7 +35,7 @@
 		onVote?: (answerIds: string[]) => void;
 		/** For a poll you started: ends it. */
 		onEndPoll?: () => void;
-		/** Given to add an answer to a poll you started. Rejects if it fails. */
+		/** Given to add an answer to a poll you started (poll.canAddAnswer). Rejects if it fails. */
 		onAddAnswer?: (text: string) => Promise<void>;
 		/** Shown in place of the text bubble, e.g. a plugin's message such as a wheel. */
 		content?: Snippet;

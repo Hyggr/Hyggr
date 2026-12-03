@@ -47,15 +47,7 @@
 			poll={message.poll}
 			onVote={(answerIds) => reportErrors(() => votePoll(roomId, message.id, answerIds))}
 			onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
-			onAddAnswer={room.messages.some((m) => m.id === message.id && m.state === 'sent')
-				? async (text) => {
-						// Only offered for a poll in the loaded chat, whose copy has its edits.
-						// Errors are shown on the page, then rejected again, so the field stays open.
-						const run = addPollAnswer(roomId, message.id, text);
-						await reportErrors(() => run);
-						await run;
-					}
-				: undefined}
+			onAddAnswer={(text) => addPollAnswer(roomId, message.id, text)}
 		/>
 	{:else if message.custom && pluginForMsgtype(message.custom.msgtype)}
 		<PluginMessage {roomId} {room} {message} openedAt={null} {reportErrors} />

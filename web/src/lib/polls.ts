@@ -29,7 +29,7 @@ import { getClient } from './matrix.svelte.ts';
 
 // The same limits as Element, so polls look the same there.
 export const MAX_ANSWERS = 20;
-export const MAX_ANSWER_LENGTH = 340;
+export const MAX_TEXT_LENGTH = 340;
 
 /** A poll in the chat, with the votes so far. */
 export interface PollInfo {
@@ -45,19 +45,23 @@ export interface PollInfo {
 	mine: number[];
 	/** Ended polls show their final result and take no more votes. */
 	ended: boolean;
-	/** Whether you may end it and add answers: you started it and it's still open. */
+	/** Whether you may end it: you started it and it's still open. */
 	canEnd: boolean;
+	/** Whether you may add an answer: as canEnd, and it's on the server and in the loaded chat. */
+	canAddAnswer: boolean;
 }
 
 /** Whether an event of this type starts a poll. */
 export const isPollStart = (type: string) => M_POLL_START.matches(type);
 
+/** A poll start event's content, parsed by the SDK. Throws if it's malformed. */
+const parseStart = (type: string, content: object) =>
+	new PollStartEvent({ type, content } as ConstructorParameters<typeof PollStartEvent>[0]);
+
 /** The question and answers of a poll start event, or undefined if it's malformed. */
 export function toPoll(type: string, content: object): PollInfo | undefined {
 	try {
-		const start = new PollStartEvent({ type, content } as ConstructorParameters<
-			typeof PollStartEvent
-		>[0]);
+		const start = parseStart(type, content);
 		const answers = start.answers.map((a) => ({ id: a.id, text: a.text }));
 		return {
 			question: start.question.text,
@@ -67,7 +71,8 @@ export function toPoll(type: string, content: object): PollInfo | undefined {
 			voters: 0,
 			mine: [],
 			ended: false,
-			canEnd: false
+			canEnd: false,
+			canAddAnswer: false
 		};
 	} catch {
 		return undefined;
@@ -111,12 +116,24 @@ export function watchPolls(onChange: () => void) {
 			}
 		},
 
-		/** Adds the votes so far, and whether it has ended, to a poll from toPoll. */
-		withVotes(room: Room, id: string, poll: PollInfo, own: boolean): PollInfo {
+		/**
+		 * Adds the votes so far, and whether it has ended, to a poll from toPoll.
+		 * `sent`: it's on the server, not still being sent.
+		 */
+		withVotes(room: Room, id: string, poll: PollInfo, own: boolean, sent: boolean): PollInfo {
 			const ended = room.polls.get(id)?.isEnded ?? false;
 			const relations = responses.get(id);
 			const counted = relations ? tally(relations, poll, getClient().getSafeUserId()) : {};
-			return { ...poll, ...counted, ended, canEnd: own && !ended };
+			const canEnd = own && !ended;
+			return {
+				...poll,
+				...counted,
+				ended,
+				canEnd,
+				// addPollAnswer edits the poll as the loaded chat has it.
+				canAddAnswer:
+					canEnd && sent && poll.answers.length < MAX_ANSWERS && !!room.findEventById(id)
+			};
 		},
 
 		close() {
@@ -193,10 +210,7 @@ export async function addPollAnswer(roomId: string, pollId: string, text: string
 	// The poll as it is now, with any earlier edits.
 	const ev = client.getRoom(roomId)?.findEventById(pollId);
 	if (!ev) throw new Error('The poll is no longer in the loaded chat.');
-	const start = new PollStartEvent({
-		type: ev.getType(),
-		content: ev.getContent()
-	} as ConstructorParameters<typeof PollStartEvent>[0]);
+	const start = parseStart(ev.getType(), ev.getContent());
 	const answers = [...start.answers, PollAnswerSubevent.from(crypto.randomUUID(), text)];
 	const question = start.question.text;
 	const poll = {
