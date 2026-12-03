@@ -668,7 +668,7 @@
 		{/snippet}
 		{@render component(
 			'chatPoll',
-			'A poll from the chat, as in the chat and on the Pinned tab: voted (multiple choice), yours (can be ended and get another answer), and ended.',
+			'A poll from the chat, as in the chat and in the pinned messages: voted (multiple choice), yours (can be ended and get another answer), and ended.',
 			chatPolls
 		)}
 
@@ -876,7 +876,7 @@
 			<IntegerField
 				label="Participant limit"
 				placeholder="No limit"
-				hint="Those who can't go don't count"
+				hint="Everyone counts, also those who can't go"
 			/>
 			<IntegerField label="Participant limit (set)" value="8" />
 			<IntegerField label="Participant limit (disabled)" value="8" disabled />

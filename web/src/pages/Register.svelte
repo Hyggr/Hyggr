@@ -5,6 +5,7 @@
 	import InputField from '../components/inputField.svelte';
 	import Title from '../components/title.svelte';
 	import {
+		checkEmail,
 		checkPassword,
 		confirmEmail,
 		MAX_USERNAME_LENGTH,
@@ -21,6 +22,8 @@
 	let busy = $state(false);
 	// Set once the account exists and a link went to the email.
 	let pending = $state<PendingEmail | null>(null);
+	// Set once the account exists but the link couldn't be sent.
+	let linkError = $state('');
 
 	// Creates a Matrix account (through our server) and signs in to it. The
 	// username is also the name shown to others, as typed (the username itself
@@ -35,6 +38,8 @@
 		}
 		try {
 			checkPassword(password);
+			// Before the account exists, so a mistyped address isn't quietly dropped.
+			if (email.trim()) checkEmail(email);
 		} catch (e) {
 			error = errorMessage(e);
 			return;
@@ -52,12 +57,11 @@
 			try {
 				pending = await requestEmail(email);
 			} catch (e) {
-				// The account exists; the email can be added on the Account page.
-				console.error("Couldn't send the email link:", e);
+				linkError = errorMessage(e);
 			}
 		}
 		busy = false;
-		if (!pending) navigate('/home');
+		if (!pending && !linkError) navigate('/home');
 	}
 
 	async function finishEmail(e: SubmitEvent) {
@@ -76,7 +80,17 @@
 </script>
 
 <div class="flex flex-col items-center">
-	{#if pending}
+	{#if linkError}
+		<div class="flex w-100 max-w-full flex-col gap-5 px-4 pb-10">
+			<Title title="Your account is ready" size="ExtraLarge" />
+			<p>We couldn't send the link to your email, so it isn't added yet.</p>
+			<ErrorMessage message={linkError} />
+			<p class="text-body-sm text-secondary">You can add it later on the Account page.</p>
+			<div class="flex justify-center">
+				<Button name="Continue" onClick={() => navigate('/home')} />
+			</div>
+		</div>
+	{:else if pending}
 		<form onsubmit={finishEmail} class="flex w-100 max-w-full flex-col gap-5 px-4 pb-10">
 			<Title title="Check your email" size="ExtraLarge" />
 			<p>

@@ -75,7 +75,7 @@ export async function listEmails(): Promise<string[]> {
 }
 
 /** Returns the address trimmed, or throws if it doesn't look like one. */
-function checkEmail(address: string): string {
+export function checkEmail(address: string): string {
 	const email = address.trim();
 	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
 		throw new UserError("That email doesn't look right.");

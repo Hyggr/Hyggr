@@ -57,6 +57,7 @@
 	const pages: Page[] = ['event', 'chat'];
 	let page = $state<Page>('event');
 	let strip = $state<HTMLElement>();
+	let chatPanel = $state<HTMLElement>();
 	// Where a switcher tap is scrolling to, so the scroll on the way there
 	// doesn't move the switcher back and forth.
 	let scrollingTo: Page | null = null;
@@ -79,7 +80,7 @@
 	// Leaving the chat closes the on-screen keyboard: the message box would
 	// otherwise keep the focus off screen.
 	$effect(() => {
-		if (page !== 'chat' && strip?.contains(document.activeElement)) {
+		if (page !== 'chat' && chatPanel?.contains(document.activeElement)) {
 			(document.activeElement as HTMLElement).blur();
 		}
 	});
@@ -174,6 +175,7 @@
 				</EventSummary>
 			</div>
 			<div
+				bind:this={chatPanel}
 				id="event-page-panel-chat"
 				role="tabpanel"
 				aria-labelledby="event-page-tab-chat"

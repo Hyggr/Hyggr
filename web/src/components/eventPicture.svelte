@@ -20,7 +20,7 @@
 		reportErrors: ReportErrors;
 		size?: Size;
 	} = $props();
-	/** small: the event card's. square: next to the date and place on the event page. large: a banner. */
+	/** small: the event card's. square: next to the title on the event page. large: a banner. */
 	type Size = 'small' | 'square' | 'large';
 	const sizeClass: Record<Size, string> = {
 		small: 'h-32 w-32 rounded-md',
