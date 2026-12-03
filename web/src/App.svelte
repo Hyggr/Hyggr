@@ -21,6 +21,7 @@
 		confirmEmoji,
 		rejectEmoji,
 		cancelVerification,
+		later,
 		close
 	} from './lib/verification.svelte.ts';
 
@@ -40,47 +41,56 @@
 	});
 </script>
 
-<Header />
-<main class="bg-canvas">
-	{#if verifyStep !== 'idle'}
-		<VerifyDevice
-			step={verifyStep}
-			emoji={verification.emoji}
-			onStart={requestVerification}
-			onAccept={acceptVerification}
-			onConfirm={confirmEmoji}
-			onReject={rejectEmoji}
-			onCancel={cancelVerification}
-			onClose={close}
-		/>
-	{/if}
-	{#if route.path === '/create-event'}
-		<CreateEvent />
-	{:else if route.path === '/invitation'}
-		<!-- Invite links look like /invitation?token=…; the server turns the token into the event's room -->
-		{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
-		<Invitation {token} />
-	{:else if route.path === '/join'}
-		<!-- Picking who you are from the event's participant list, or adding your name: /join?token=… -->
-		{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
-		<JoinEvent {token} />
-	{:else if route.path === '/register'}
-		<Register />
-	{:else if route.path === '/login'}
-		<Login />
-	{:else if route.path === '/forgot-password'}
-		<ForgotPassword />
-	{:else if route.path === '/account'}
-		<Account />
-	{:else if route.path === '/create-account'}
-		<CreateAccount />
-	{:else if route.path.startsWith('/event/')}
-		{@const roomId = decodeURIComponent(route.path.slice('/event/'.length))}
-		<!-- Keyed so opening another event starts from a fresh page -->
-		{#key roomId}
-			<EventPage {roomId} />
-		{/key}
-	{:else}
-		<Home />
-	{/if}
-</main>
+<!-- The page fills the screen below the header, so the event page can fit its chat to it. -->
+<div class="flex h-dvh flex-col">
+	<Header />
+	<main class="min-h-0 w-full flex-1 overflow-y-auto bg-canvas">
+		{#if verifyStep !== 'idle'}
+			<!-- Floats over the bottom of the page instead of pushing it down. -->
+			<div
+				class="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-md shadow-lg"
+			>
+				<VerifyDevice
+					step={verifyStep}
+					emoji={verification.emoji}
+					onStart={requestVerification}
+					onAccept={acceptVerification}
+					onConfirm={confirmEmoji}
+					onReject={rejectEmoji}
+					onCancel={cancelVerification}
+					onLater={later}
+					onClose={close}
+				/>
+			</div>
+		{/if}
+		{#if route.path === '/create-event'}
+			<CreateEvent />
+		{:else if route.path === '/invitation'}
+			<!-- Invite links look like /invitation?token=…; the server turns the token into the event's room -->
+			{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
+			<Invitation {token} />
+		{:else if route.path === '/join'}
+			<!-- Picking who you are from the event's participant list, or adding your name: /join?token=… -->
+			{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
+			<JoinEvent {token} />
+		{:else if route.path === '/register'}
+			<Register />
+		{:else if route.path === '/login'}
+			<Login />
+		{:else if route.path === '/forgot-password'}
+			<ForgotPassword />
+		{:else if route.path === '/account'}
+			<Account />
+		{:else if route.path === '/create-account'}
+			<CreateAccount />
+		{:else if route.path.startsWith('/event/')}
+			{@const roomId = decodeURIComponent(route.path.slice('/event/'.length))}
+			<!-- Keyed so opening another event starts from a fresh page -->
+			{#key roomId}
+				<EventPage {roomId} />
+			{/key}
+		{:else}
+			<Home />
+		{/if}
+	</main>
+</div>

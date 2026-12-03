@@ -5,7 +5,7 @@ import {
 	test,
 	createEvent,
 	eventTitle,
-	inviteParticipant,
+	inviteLink,
 	openDetails,
 	register,
 	unique
@@ -15,7 +15,7 @@ test('the organiser can edit the event details', async ({ page, newPage }) => {
 	await register(page, 'Olivia Organiser');
 	const title = unique('Picnic ');
 	await createEvent(page, { title, location: 'The park' });
-	const link = await inviteParticipant(page, title, 'Gus Guest');
+	const link = await inviteLink(page, title);
 
 	const newTitle = unique('Indoor picnic ');
 	await page.getByRole('button', { name: 'Edit event' }).click();

@@ -11,6 +11,7 @@
 		onConfirm,
 		onReject,
 		onCancel,
+		onLater,
 		onClose
 	}: {
 		/** "needed": this device isn't verified yet. The rest follow the verification. */
@@ -22,13 +23,15 @@
 		onConfirm?: () => void;
 		onReject?: () => void;
 		onCancel?: () => void;
+		/** "Later" on "needed". */
+		onLater?: () => void;
 		onClose?: () => void;
 	} = $props();
 </script>
 
 <section
 	aria-live="polite"
-	class="mx-4 mt-4 flex flex-col gap-3 rounded-md border border-default bg-surface p-4 text-primary"
+	class="@container flex flex-col gap-3 rounded-md border border-default bg-surface p-4 text-primary"
 >
 	{#if step === 'needed'}
 		<h2 class="text-h3">Verify this device</h2>
@@ -38,7 +41,7 @@
 		</p>
 		<div class="flex gap-2">
 			<Button name="Verify" onClick={onStart} />
-			<Button name="Later" variant="secondary" onClick={onClose} />
+			<Button name="Later" variant="secondary" onClick={onLater} />
 		</div>
 	{:else if step === 'incoming'}
 		<h2 class="text-h3">New sign-in</h2>
@@ -57,7 +60,7 @@
 		<p class="text-body-sm text-secondary">
 			Check that your other device shows the same emojis, in the same order.
 		</p>
-		<ol class="grid grid-cols-4 gap-2 sm:grid-cols-7">
+		<ol class="grid grid-cols-4 gap-2 @lg:grid-cols-7">
 			{#each emoji as [symbol, name] (name)}
 				<li class="flex flex-col items-center gap-1">
 					<span class="text-h1" aria-hidden="true">{symbol}</span>

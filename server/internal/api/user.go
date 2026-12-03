@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -23,7 +24,11 @@ func (s *Server) registerUserRoutes() {
 	s.mux.HandleFunc("POST /api/users/upgrade", s.upgradeGuest)
 }
 
-const minPasswordLength = 8
+const (
+	minPasswordLength = 8
+	maxUsernameLength = 64
+	maxNameLength     = 80
+)
 
 // createUser creates a Matrix user with a password and returns a login for
 // it, so the web app is signed in straight away.
@@ -48,22 +53,22 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 	displayName := strings.TrimSpace(in.DisplayName)
 	if displayName == "" {
 		displayName = username
-	} else if utf8.RuneCountInString(displayName) > 80 {
-		writeError(w, http.StatusBadRequest, "displayName is too long")
+	} else if utf8.RuneCountInString(displayName) > maxNameLength {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("The display name can be at most %d characters.", maxNameLength))
 		return
 	}
 
 	session, err := s.bot.Register(r.Context(), username, in.Password, displayName, false)
 	switch {
 	case matrix.HasCode(err, "M_USER_IN_USE"):
-		writeError(w, http.StatusConflict, "that username is taken")
+		writeError(w, http.StatusConflict, "That username is taken.")
 		return
 	case matrix.HasCode(err, "M_INVALID_USERNAME"):
-		writeError(w, http.StatusBadRequest, "that username isn't allowed")
+		writeError(w, http.StatusBadRequest, "That username isn't allowed.")
 		return
 	case err != nil:
 		slog.Error("creating a user", "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't create your account on the homeserver")
+		writeError(w, http.StatusBadGateway, "Couldn't create your account. Try again in a moment.")
 		return
 	}
 	writeJSON(w, http.StatusCreated, session)
@@ -72,7 +77,7 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 // checkPassword writes a 400 and returns false if password is too short.
 func checkPassword(w http.ResponseWriter, password string) bool {
 	if utf8.RuneCountInString(password) < minPasswordLength {
-		writeError(w, http.StatusBadRequest, "password must be at least 8 characters")
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("The password must be at least %d characters.", minPasswordLength))
 		return false
 	}
 	return true
@@ -91,7 +96,7 @@ func (s *Server) upgradeGuest(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &in) || !checkPassword(w, in.Password) {
 		return
 	}
-	userID, deviceID, ok := s.callerDevice(w, r, "sign in as a guest to create an account")
+	userID, deviceID, ok := s.callerDevice(w, r, "Sign in as a guest to create an account.")
 	if !ok {
 		return
 	}
@@ -100,11 +105,11 @@ func (s *Server) upgradeGuest(w http.ResponseWriter, r *http.Request) {
 	guest, err := s.store.DeleteGuestAccount(ctx, userID)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		writeError(w, http.StatusConflict, "your account has a password already")
+		writeError(w, http.StatusConflict, "Your account has a password already.")
 		return
 	case err != nil:
 		slog.Error("taking an upgraded guest off the list", "user_id", userID, "err", err)
-		writeError(w, http.StatusInternalServerError, "couldn't create your account")
+		writeError(w, http.StatusInternalServerError, "Couldn't create your account. Try again in a moment.")
 		return
 	}
 	// Not cancelled with the request: Synapse could set the password after
@@ -116,7 +121,7 @@ func (s *Server) upgradeGuest(w http.ResponseWriter, r *http.Request) {
 		if err := s.store.SaveGuest(context.WithoutCancel(ctx), guest); err != nil {
 			slog.Error("putting a name back on the list", "room_id", guest.RoomID, "guest", userID, "err", err)
 		}
-		writeError(w, http.StatusBadGateway, "couldn't create your account on the homeserver")
+		writeError(w, http.StatusBadGateway, "Couldn't create your account. Try again in a moment.")
 		return
 	}
 	// The account has its password now, so this failing doesn't undo that.
@@ -132,15 +137,15 @@ func (s *Server) upgradeGuest(w http.ResponseWriter, r *http.Request) {
 func checkUsername(username string) string {
 	switch {
 	case username == "":
-		return "username is required"
-	case len(username) > 64:
-		return "username is too long"
+		return "Enter a username."
+	case len(username) > maxUsernameLength:
+		return fmt.Sprintf("The username can be at most %d characters.", maxUsernameLength)
 	case strings.HasPrefix(username, "_"):
-		return "username can't start with _"
+		return "The username can't start with _."
 	}
 	for _, c := range username {
 		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || strings.ContainsRune("._=-/+", c)) {
-			return "username can only contain letters a-z, digits and . _ = - / +"
+			return "Use only lowercase letters a-z, digits and . _ = - / + in the username."
 		}
 	}
 	return ""

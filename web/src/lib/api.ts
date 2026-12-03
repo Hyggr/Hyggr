@@ -18,7 +18,10 @@ async function request<T>(
 	});
 	// Empty for 204, and maybe not JSON when a proxy answers instead of our server.
 	const resBody = res.status === 204 ? undefined : await res.json().catch(() => undefined);
-	if (!res.ok) throw new ApiError(resBody?.error ?? `Request failed (${res.status})`, res.status);
+	if (!res.ok) {
+		const message = typeof resBody?.error === 'string' ? resBody.error : null;
+		throw new ApiError(message ?? `Request failed (${res.status})`, res.status, message !== null);
+	}
 	return resBody as T;
 }
 
@@ -26,7 +29,9 @@ async function request<T>(
 export class ApiError extends Error {
 	constructor(
 		message: string,
-		readonly status: number
+		readonly status: number,
+		/** Whether our server wrote the message, for users, rather than e.g. a proxy answering for it. */
+		readonly fromServer = false
 	) {
 		super(message);
 	}
@@ -54,6 +59,8 @@ export interface Invite {
 	organizerName: string;
 	/** Whether /api/invites/{token}/picture has a picture. */
 	hasPicture: boolean;
+	/** The event has reached its participant limit, so nobody new can join. */
+	full: boolean;
 }
 
 /** A new event's room and its organiser, who is invited to it. */
@@ -128,12 +135,12 @@ export const api = {
 	/** Gets an event's invite link from the server. Only people in the event's room may. */
 	roomInvite: (roomId: string, accessToken: string) =>
 		get<RoomInvite>(`/events/${encodeURIComponent(roomId)}/invite`, accessToken),
-	/**
-	 * Puts a name on an event's participant list; the server makes its account.
-	 * accessToken is the organiser's.
-	 */
-	addGuest: (roomId: string, name: string, accessToken: string) =>
-		post<Participant>(`/events/${encodeURIComponent(roomId)}/guests`, { name }, accessToken),
+	/** Takes someone out of an event. accessToken is an organiser's. */
+	removeParticipant: (roomId: string, userId: string, accessToken: string) =>
+		del(
+			`/events/${encodeURIComponent(roomId)}/participants/${encodeURIComponent(userId)}`,
+			accessToken
+		),
 	/** Gets an event's participant list, without logins. Only people in the event's room may. */
 	listGuests: (roomId: string, accessToken: string) =>
 		get<{ guests: Participant[] }>(`/events/${encodeURIComponent(roomId)}/guests`, accessToken),

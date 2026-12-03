@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '../lib/errors.ts';
 	import ChevronLeft from '@iconify-svelte/akar-icons/chevron-left';
 	import Pencil from '@iconify-svelte/akar-icons/pencil';
 	import Avatar from '../components/avatar.svelte';
@@ -20,7 +21,14 @@
 		type PendingEmail
 	} from '../lib/account.ts';
 	import { setMyName } from '../lib/eventRoom.svelte.ts';
-	import { experiments, PINNED_LAYOUTS, setPinnedLayout } from '../lib/experiments.svelte.ts';
+	import {
+		experiments,
+		PALETTES,
+		PINNED_LAYOUTS,
+		setPalette,
+		setPinnedLayout,
+		type Palette
+	} from '../lib/experiments.svelte.ts';
 	import { matrix, signOut } from '../lib/matrix.svelte.ts';
 	import { goBack, navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
@@ -40,7 +48,7 @@
 			await action();
 			if (done) notice = done;
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = errorMessage(e);
 		} finally {
 			busy = false;
 		}
@@ -257,7 +265,6 @@
 				one.
 			</p>
 			<Button
-				variant="link"
 				name="Create account"
 				onClick={() => navigate('/create-account')}
 				class="self-start"
@@ -318,15 +325,35 @@
 		</section>
 	{/if}
 
-	<!-- Experiments -->
 	<section class="flex flex-col gap-3">
-		<Title title="Experiments" />
+		<Title title="Preferences" />
 		<p class="text-body-sm text-secondary">Only changed on this device.</p>
 		<SelectField
 			label="Pinned messages"
 			options={Object.entries(PINNED_LAYOUTS).map(([value, label]) => ({ value, label }))}
 			bind:value={() => experiments.pinnedLayout, setPinnedLayout}
 		/>
+		<div class="flex flex-col gap-2">
+			<span class="text-body">Colors</span>
+			<div class="flex gap-4">
+				{#each Object.entries(PALETTES) as [value, label] (value)}
+					{@const chosen = experiments.palette === value}
+					<!-- Each swatch shows its own palette: the page color with the accent. -->
+					<Button
+						variant="pill"
+						ariaLabel={label}
+						pressed={chosen}
+						onClick={() => setPalette(value as Palette)}
+						class={chosen ? 'outline-2 outline-offset-2 outline-accent-primary' : ''}
+					>
+						<span data-palette={value} class="flex h-8 w-8 overflow-hidden rounded-full">
+							<span class="flex-1 bg-canvas"></span>
+							<span class="flex-1 bg-accent-primary"></span>
+						</span>
+					</Button>
+				{/each}
+			</div>
+		</div>
 	</section>
 
 	<Button name="Sign out" variant="danger" onClick={signOutAndLeave} />

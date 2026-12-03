@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { MatrixError } from 'matrix-js-sdk';
+	import { errorMessage } from '../lib/errors.ts';
 	import Button from '../components/button.svelte';
 	import SearchField from '../components/searchField.svelte';
 	import TextField from '../components/textField.svelte';
@@ -24,10 +26,10 @@
 			await matrixLogin(name, password);
 			navigate('/home');
 		} catch (e) {
-			const code = (e as { errcode?: string }).errcode;
-			if (code === 'M_FORBIDDEN') error = 'Wrong username, email or password.';
-			else if (code === 'M_LIMIT_EXCEEDED') error = 'Too many tries. Wait a moment and try again.';
-			else error = e instanceof Error ? e.message : String(e);
+			error =
+				e instanceof MatrixError && e.errcode === 'M_FORBIDDEN'
+					? 'Wrong username, email or password.'
+					: errorMessage(e);
 		} finally {
 			loggingIn = false;
 		}

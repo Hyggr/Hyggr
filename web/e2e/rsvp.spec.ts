@@ -4,7 +4,7 @@ import {
 	acceptInvite,
 	test,
 	createEvent,
-	inviteParticipant,
+	inviteLink,
 	openDetails,
 	register,
 	unique
@@ -14,7 +14,7 @@ test('a participant can RSVP and change their answer', async ({ page, newPage })
 	await register(page, 'Olivia Organiser');
 	const title = unique('Dinner ');
 	await createEvent(page, { title });
-	const link = await inviteParticipant(page, title, 'Gus Guest');
+	const link = await inviteLink(page, title);
 
 	const guest = await acceptInvite(newPage, link, 'Gus Guest');
 	await openDetails(guest, title);
@@ -24,17 +24,19 @@ test('a participant can RSVP and change their answer', async ({ page, newPage })
 
 	await going.click();
 	await expect(going).toHaveAttribute('aria-pressed', 'true');
-	await expect(guest.getByText('Gus Guest (You) is Going')).toBeVisible();
+	const goingList = (p: typeof page) => p.getByRole('region', { name: /^Going/ });
+	await expect(goingList(guest).getByText('Gus Guest (You)')).toBeVisible();
 	// The organiser's page follows the room.
-	await expect(page.getByText('Gus Guest is Going')).toBeVisible();
+	await expect(goingList(page).getByText('Gus Guest')).toBeVisible();
 
 	await maybe.click();
 	await expect(maybe).toHaveAttribute('aria-pressed', 'true');
 	await expect(going).toHaveAttribute('aria-pressed', 'false');
-	await expect(page.getByText('Gus Guest is Maybe')).toBeVisible();
+	const maybeList = (p: typeof page) => p.getByRole('region', { name: /^Maybe/ });
+	await expect(maybeList(page).getByText('Gus Guest')).toBeVisible();
 
 	// The answer is kept after a reload.
 	await guest.reload();
 	await openDetails(guest, title);
-	await expect(guest.getByText('Gus Guest (You) is Maybe')).toBeVisible();
+	await expect(maybeList(guest).getByText('Gus Guest (You)')).toBeVisible();
 });

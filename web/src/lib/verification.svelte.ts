@@ -38,6 +38,21 @@ let verifier: Verifier | null = null;
 let sas: ShowSasCallbacks | null = null;
 let starting = false;
 
+// "Later" hides "Verify this device" for a week on this browser, per account.
+const LATER_MS = 7 * 24 * 60 * 60 * 1000;
+const laterKey = (userId: string) => `hyggr.verifyLater:${userId}`;
+
+/** Whether "Later" was pressed for this account less than a week ago. */
+function askedLater(userId: string): boolean {
+	try {
+		const age = Date.now() - Number(localStorage.getItem(laterKey(userId)));
+		// A time in the future (the clock was turned back) doesn't count.
+		return age >= 0 && age < LATER_MS;
+	} catch {
+		return false;
+	}
+}
+
 /** Listens for your other devices asking to be verified. Called when the client starts. */
 export function listenForVerification(c: MatrixClient) {
 	client = c;
@@ -74,13 +89,17 @@ export async function checkThisDevice(c: MatrixClient) {
 	const deviceId = c.getDeviceId();
 	if (!crypto || !deviceId) return;
 	const userId = c.getSafeUserId();
+	// Guests are never asked, and "Later" waits a week: no need to look further.
+	if (!session.matrix?.hasPassword || askedLater(userId)) {
+		verification.needed = false;
+		return;
+	}
 
 	const status = await crypto.getDeviceVerificationStatus(userId, deviceId);
 	const devices = await crypto.getUserDeviceInfo([userId]);
 	if (client !== c) return;
 	const hasOtherDevice = (devices.get(userId)?.size ?? 0) > 1;
-	verification.needed =
-		!!session.matrix?.hasPassword && !status?.crossSigningVerified && hasOtherDevice;
+	verification.needed = !status?.crossSigningVerified && hasOtherDevice;
 }
 
 /** On a new device: asks your other devices to approve this one. */
@@ -88,7 +107,20 @@ export async function requestVerification() {
 	const crypto = client?.getCrypto();
 	if (!crypto || request) return;
 	verification.step = 'waiting';
-	follow(await crypto.requestOwnUserVerification());
+	let req: VerificationRequest;
+	try {
+		req = await crypto.requestOwnUserVerification();
+	} catch (e) {
+		console.error('Could not ask your other devices', e);
+		verification.step = 'cancelled';
+		return;
+	}
+	// Cancelled while asking, or another request came in meanwhile.
+	if (verification.step !== 'waiting' || request) {
+		void req.cancel();
+		return;
+	}
+	follow(req);
 }
 
 /** On the old device: "Approve". */
@@ -111,6 +143,17 @@ export function rejectEmoji() {
 export function cancelVerification() {
 	if (request) void request.cancel();
 	else close();
+}
+
+/** "Later" on "Verify this device": hides it, and it isn't asked again for a week. */
+export function later() {
+	verification.needed = false;
+	if (!client) return;
+	try {
+		localStorage.setItem(laterKey(client.getSafeUserId()), String(Date.now()));
+	} catch {
+		// Without storage it's only hidden until the next reload.
+	}
 }
 
 /** Hides the "done" or "cancelled" message, or "Verify this device" for now. */

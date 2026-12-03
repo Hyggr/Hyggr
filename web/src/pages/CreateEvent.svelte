@@ -1,25 +1,36 @@
 <script lang="ts">
+	import { errorMessage } from '../lib/errors.ts';
 	import Button from '../components/button.svelte';
 	import Checkbox from '../components/checkbox.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
+	import IconPicker from '../components/iconPicker.svelte';
+	import { DEFAULT_ICON } from '../lib/eventIcons.ts';
+	import IntegerField from '../components/integerField.svelte';
 	import InputField from '../components/inputField.svelte';
 	import Title from '../components/title.svelte';
 	import { api } from '../lib/api.ts';
-	import { setMyName, setPicture } from '../lib/eventRoom.svelte.ts';
+	import {
+		LIMIT_ERROR,
+		parseLimit,
+		pictureError,
+		setPicture,
+		updateDetails
+	} from '../lib/eventRoom.svelte.ts';
 	import { eventPath } from '../lib/format.ts';
-	import { joinEvent, matrix } from '../lib/matrix.svelte.ts';
+	import { joinEvent } from '../lib/matrix.svelte.ts';
 	import { navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
 
 	// TODO: the real design. This is the smallest form that makes an event.
 	let title = $state('');
-	let displayName = $state('');
 	let description = $state('');
 	let date = $state('');
 	let time = $state('');
 	let location = $state('');
 	let image = $state<File | null>(null);
-	// Shown under the picture field before uploading.
+	let icon = $state<string>(DEFAULT_ICON);
+	let limit = $state('');
+	// The chosen picture, shown before it's uploaded. It replaces the icon.
 	let preview = $derived(image ? URL.createObjectURL(image) : null);
 	$effect(() => {
 		const url = preview;
@@ -30,12 +41,6 @@
 	let error = $state('');
 	let creating = $state(false);
 	let encrypted = $state(false);
-	// Start from your current name (it loads after the first sync), unless you've
-	// already typed one.
-	let nameTouched = false;
-	$effect(() => {
-		if (!nameTouched) displayName = matrix.displayName;
-	});
 
 	// The event is created for your account: only accounts with a password get
 	// here (App.svelte sends guests home). You are invited to the event's room,
@@ -45,13 +50,13 @@
 		if (creating) return;
 		const signedIn = session.matrix;
 		if (!signedIn) return;
-		const name = displayName.trim();
 		if (!title.trim()) {
 			error = 'Enter a title.';
 			return;
 		}
-		if (!name) {
-			error = 'Enter your name.';
+		const maxParticipants = parseLimit(limit);
+		if (maxParticipants === undefined) {
+			error = LIMIT_ERROR;
 			return;
 		}
 		if (time && !date) {
@@ -68,19 +73,9 @@
 			error = "That date or time doesn't look right.";
 			return;
 		}
-		if (image && !image.type.startsWith('image/')) {
-			error = 'The picture must be an image file.';
-			return;
-		}
-		if (image && image.size > 10 * 1024 * 1024) {
-			error = 'The picture can be at most 10 MB.';
-			return;
-		}
 		error = '';
 		creating = true;
 		try {
-			// The event shows your account's name, so change that first.
-			if (name !== matrix.displayName) await setMyName(name);
 			const created = await api.createEvent(
 				{
 					title: title.trim(),
@@ -93,16 +88,21 @@
 			);
 			await joinEvent(created.roomId);
 
-			// The picture goes into the room as its organiser. The event exists by
-			// now, so open it even if this fails.
+			// The server takes the title, description, date and place; the icon,
+			// participant limit and picture go into the room as its organiser. The
+			// event exists by now, so open it even if this fails.
 			try {
+				await updateDetails(created.roomId, {
+					icon,
+					...(maxParticipants ? { maxParticipants } : {})
+				});
 				if (image) await setPicture(created.roomId, image);
 			} catch (e) {
-				console.error("Couldn't save the event's picture:", e);
+				console.error("Couldn't save all of the event's details:", e);
 			}
 			navigate(eventPath(created.roomId));
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = errorMessage(e);
 		} finally {
 			creating = false;
 		}
@@ -120,20 +120,6 @@
 			disabled={creating}
 			maxlength={120}
 			placeholder="Movie night"
-		/>
-
-		<InputField
-			label="Your name"
-			bind:value={displayName}
-			oninput={() => {
-				nameTouched = true;
-				error = '';
-			}}
-			disabled={creating}
-			maxlength={80}
-			autocomplete="nickname"
-			placeholder="Alfred"
-			hint="Changing it changes your name in all your events"
 		/>
 
 		<div class="flex flex-wrap gap-4">
@@ -165,35 +151,23 @@
 			placeholder="A.C. Meyers Vænge 15"
 		/>
 
-		<div class="flex flex-col gap-2">
-			<label for="event-picture" class="text-label">Picture</label>
-			<input
-				id="event-picture"
-				type="file"
-				accept="image/*"
-				disabled={creating}
-				onchange={(e) => {
-					image = e.currentTarget.files?.[0] ?? null;
-					error = '';
-				}}
-				class="text-body-sm text-secondary file:mr-3 file:rounded-md file:border-0 file:bg-accent-primary file:px-4 file:py-2 file:text-label-sm file:text-on-accent"
-			/>
-			{#if preview}
-				<img src={preview} alt="" class="h-40 w-full rounded-md object-cover" />
-				<button
-					type="button"
-					onclick={() => {
-						image = null;
-						const input = document.getElementById('event-picture') as HTMLInputElement | null;
-						if (input) input.value = '';
-					}}
-					disabled={creating}
-					class="w-fit text-body-sm text-secondary underline"
-				>
-					Remove picture
-				</button>
-			{/if}
-		</div>
+		<IconPicker
+			bind:value={icon}
+			picture={preview}
+			onPicture={(file) => {
+				error = pictureError(file);
+				if (!error) image = file;
+			}}
+			onRemovePicture={() => (image = null)}
+			disabled={creating}
+		/>
+		<IntegerField
+			label="Participant limit"
+			bind:value={limit}
+			disabled={creating}
+			placeholder="No limit"
+			hint="Those who can't go don't count"
+		/>
 		<Checkbox
 			label="Encrypt event"
 			hint="If enabled, only people in the event can read the chat. This can't be turned off later."

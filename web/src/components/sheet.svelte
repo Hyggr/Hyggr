@@ -56,7 +56,7 @@
 	oncancel={(e) => busy && e.preventDefault()}
 	onclose={() => (isOpen = false)}
 	aria-labelledby="{id}-title"
-	class="mx-auto mt-auto mb-0 max-h-[90dvh] w-full max-w-lg rounded-t-md border border-b-0 border-default bg-surface p-0 text-primary shadow-lg transition-transform duration-200 backdrop:bg-scrim/40 open:flex open:flex-col starting:open:translate-y-full"
+	class="mx-auto mt-auto above-keyboard w-full max-w-lg rounded-t-md border border-b-0 border-default bg-surface p-0 text-primary shadow-lg transition-transform duration-200 backdrop:bg-scrim/40 open:flex open:flex-col starting:open:translate-y-full"
 >
 	<header class="flex items-center gap-3 border-b border-default px-4 py-3">
 		<div class="flex min-w-0 flex-1 flex-col">

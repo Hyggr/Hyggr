@@ -61,12 +61,12 @@
 					{#if claim}
 						<span
 							class={'shrink-0 text-body-sm text-secondary' + (claim.sending ? ' opacity-60' : '')}
-							>{claim.own ? 'You bring it' : claim.name}</span
+							>{claim.own ? "You're bringing it" : claim.name}</span
 						>
 						{#if claim.own && send}
 							<Button
 								variant="mutedLink"
-								name="Take back"
+								name="Never mind"
 								onClick={() => act(item.ref, CLAIM_TYPE, claimContent(item.ref, false))}
 								disabled={busy.includes(item.ref)}
 								class="shrink-0"
@@ -77,7 +77,7 @@
 					{:else if item.canClaim}
 						<Button
 							variant="link"
-							name="I'll bring it"
+							name="I'll bring this"
 							onClick={() => act(item.ref, CLAIM_TYPE, claimContent(item.ref, true))}
 							disabled={busy.includes(item.ref)}
 							class="shrink-0"

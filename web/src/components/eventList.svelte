@@ -44,6 +44,7 @@
 					title={event.title}
 					date={formatDate(event.date)}
 					mxc={event.picture ?? undefined}
+					icon={event.icon}
 				/>
 			</a>
 		{/each}

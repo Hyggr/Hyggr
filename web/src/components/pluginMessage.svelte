@@ -14,14 +14,18 @@
 		roomId,
 		room,
 		message,
-		live,
+		openedAt,
 		reportErrors
 	}: {
 		roomId: string;
 		room: EventRoom;
 		message: ChatMessage;
-		/** See MessageProps.live. */
-		live: boolean;
+		/**
+		 * When the chat opened, by this device's clock: what arrived after it
+		 * arrived live (MessageProps.arrivedLive). Null where nothing does, e.g.
+		 * in the pinned messages.
+		 */
+		openedAt: number | null;
 		reportErrors: ReportErrors;
 	} = $props();
 
@@ -52,6 +56,6 @@
 			? (type, content) =>
 					reported(() => sendRelated(roomId, message.id, plugin.msgtype, type, content))
 			: undefined}
-		{live}
+		arrivedLive={(localTs) => openedAt !== null && localTs > openedAt}
 	/>
 {/if}

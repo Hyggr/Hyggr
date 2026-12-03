@@ -22,30 +22,34 @@
  * `static` makes Tailwind always output these, since the dark theme refers to them.
  * ------------------------------------------------------------------------- */
 @theme static {
-	--color-frost-50: #f6f9fc;
-	--color-frost-100: #edf2f7;
-	--color-frost-200: #dde6ef;
-	--color-frost-300: #c7d3e0;
+	--color-sand-50: #ffffff;
+	--color-sand-100: #f6f3ee;
+	--color-sand-200: #efeae3;
+	--color-sand-300: #e4ddd3;
 
-	--color-amber-300: #f2c27b;
-	--color-amber-500: #e39b3d;
-	--color-amber-700: #a86a1e;
+	--color-clay-300: #e7a283;
+	--color-clay-500: #c2603a;
 
-	--color-fjord-300: #9db8d9;
-	--color-fjord-500: #3e6a9e;
-	--color-fjord-700: #284a73;
+	--color-amber-300: #f0c27a;
+	--color-amber-500: #d4892a;
+	--color-amber-700: #9a5a14;
 
-	--color-pine-300: #a9c9be;
-	--color-pine-500: #477367;
-	--color-pine-700: #33574e;
+	--color-fjord-300: #7cc4bd;
+	--color-fjord-500: #1f5f5b;
+	--color-fjord-700: #164744;
 
-	--color-ink-300: #8c9bb0;
-	--color-ink-500: #4a5a72;
-	--color-ink-700: #26324a;
-	--color-ink-900: #151c2b;
+	--color-pine-300: #9ccdb0;
+	--color-pine-500: #2f7a4f;
+	--color-pine-700: #23603d;
 
-	--color-berry-300: #e39aa6;
-	--color-berry-500: #b5465a;
+	--color-ink-300: #aca397;
+	--color-ink-500: #6f665c;
+	--color-ink-600: #3a342d;
+	--color-ink-700: #24201b;
+	--color-ink-900: #17140f;
+
+	--color-berry-300: #e79a9a;
+	--color-berry-500: #b23a3a;
 }
 
 /* ---------------------------------------------------------------------------
@@ -60,21 +64,21 @@
  * ------------------------------------------------------------------------- */
 @theme static {
 	/* Surfaces */
-	--color-canvas: light-dark(var(--color-frost-200), var(--color-ink-900));
-	--color-surface: light-dark(var(--color-frost-50), var(--color-ink-700));
-	--color-subtle: light-dark(var(--color-frost-100), var(--color-ink-500));
+	--color-canvas: light-dark(var(--color-sand-100), var(--color-ink-900));
+	--color-surface: light-dark(var(--color-sand-50), var(--color-ink-700));
+	--color-subtle: light-dark(var(--color-sand-200), var(--color-ink-600));
 
 	/* Foreground (text, icons) */
-	--color-primary: light-dark(var(--color-ink-900), var(--color-frost-50));
+	--color-primary: light-dark(var(--color-ink-900), var(--color-sand-100));
 	--color-secondary: light-dark(var(--color-ink-500), var(--color-ink-300));
-	--color-on-accent: light-dark(var(--color-frost-50), var(--color-ink-900));
+	--color-on-accent: light-dark(var(--color-sand-50), var(--color-ink-900));
 
 	/* Lines (borders, dividers) */
-	--color-default: light-dark(var(--color-frost-300), var(--color-ink-500));
+	--color-default: light-dark(var(--color-sand-300), var(--color-ink-600));
 
 	/* Brand */
 	--color-accent-primary: light-dark(var(--color-fjord-500), var(--color-fjord-300));
-	--color-accent-glow: light-dark(var(--color-amber-500), var(--color-amber-300));
+	--color-accent-glow: light-dark(var(--color-clay-500), var(--color-clay-300));
 
 	/* RSVP status */
 	--color-going: light-dark(var(--color-pine-500), var(--color-pine-300));
@@ -84,6 +88,66 @@
 
 	/* Overlays */
 	--color-scrim: light-dark(var(--color-ink-900), var(--color-ink-900)); /* backdrop:bg-scrim/40 */
+}
+
+/* ---------------------------------------------------------------------------
+ * Palettes being tried out (Experiments on the Account page). Each overrides
+ * the semantic tokens above on the element with data-palette and everything
+ * inside it, so it works on <html> for the whole app or on one swatch.
+ * "warm" repeats the tokens above: a swatch for it has to override a page that
+ * shows another palette. Keep it in step with them.
+ * ------------------------------------------------------------------------- */
+[data-palette='warm'] {
+	--color-canvas: light-dark(var(--color-sand-100), var(--color-ink-900));
+	--color-surface: light-dark(var(--color-sand-50), var(--color-ink-700));
+	--color-subtle: light-dark(var(--color-sand-200), var(--color-ink-600));
+	--color-primary: light-dark(var(--color-ink-900), var(--color-sand-100));
+	--color-secondary: light-dark(var(--color-ink-500), var(--color-ink-300));
+	--color-on-accent: light-dark(var(--color-sand-50), var(--color-ink-900));
+	--color-default: light-dark(var(--color-sand-300), var(--color-ink-600));
+	--color-accent-primary: light-dark(var(--color-fjord-500), var(--color-fjord-300));
+	--color-accent-glow: light-dark(var(--color-clay-500), var(--color-clay-300));
+	--color-going: light-dark(var(--color-pine-500), var(--color-pine-300));
+	--color-maybe: light-dark(var(--color-amber-700), var(--color-amber-300));
+	--color-cant-go: light-dark(var(--color-berry-500), var(--color-berry-300));
+	--color-past: light-dark(var(--color-ink-300), var(--color-ink-300));
+	--color-scrim: light-dark(var(--color-ink-900), var(--color-ink-900));
+}
+
+/* The original blue. */
+[data-palette='blue'] {
+	--color-canvas: light-dark(#dde6ef, #151c2b);
+	--color-surface: light-dark(#f6f9fc, #26324a);
+	--color-subtle: light-dark(#edf2f7, #4a5a72);
+	--color-primary: light-dark(#151c2b, #f6f9fc);
+	--color-secondary: light-dark(#4a5a72, #8c9bb0);
+	--color-on-accent: light-dark(#f6f9fc, #151c2b);
+	--color-default: light-dark(#c7d3e0, #4a5a72);
+	--color-accent-primary: light-dark(#3e6a9e, #9db8d9);
+	--color-accent-glow: light-dark(#e39b3d, #f2c27b);
+	--color-going: light-dark(#477367, #a9c9be);
+	--color-maybe: light-dark(#a86a1e, #f2c27b);
+	--color-cant-go: light-dark(#b5465a, #e39aa6);
+	--color-past: light-dark(#8c9bb0, #8c9bb0);
+	--color-scrim: light-dark(#151c2b, #151c2b);
+}
+
+/* Brown-reddish: a rosy page, warm green-greys and a brown accent. */
+[data-palette='rose'] {
+	--color-canvas: light-dark(#efe7e3, #1f201a);
+	--color-surface: light-dark(#f7f6f2, #2a2b24);
+	--color-subtle: light-dark(#e3e1d9, #3b3c33);
+	--color-primary: light-dark(#1f201a, #edece7);
+	--color-secondary: light-dark(#64625a, #b7b3a7);
+	--color-on-accent: light-dark(#f7f6f2, #1f201a);
+	--color-default: light-dark(#cec7b9, #3b3c33);
+	--color-accent-primary: light-dark(#80614c, #b29079);
+	--color-accent-glow: light-dark(#c79a4e, #e2c189);
+	--color-going: light-dark(#4f6b42, #a9c29a);
+	--color-maybe: light-dark(#86601f, #e2c189);
+	--color-cant-go: light-dark(#9e443b, #e0a69d);
+	--color-past: light-dark(#858279, #aaa79f);
+	--color-scrim: light-dark(#1f201a, #1f201a);
 }
 
 /* ---------------------------------------------------------------------------
@@ -178,6 +242,13 @@ body {
 
 main {
 	margin: 0 auto;
+}
+
+/* For bottom sheets: at the bottom of the screen, or above an on-screen keyboard
+   that covers it (lib/keyboard.ts), and never taller than what's visible. */
+@utility above-keyboard {
+	margin-bottom: var(--keyboard-inset, 0px);
+	max-height: calc(var(--visible-height, 100dvh) * 0.9);
 }
 
 /* For strips you swipe through, where the scrollbar would only be in the way. */

@@ -19,13 +19,17 @@ import {
 	withPassword
 } from './matrix.svelte.ts';
 import { saveSession, session } from './session.svelte.ts';
+import { UserError } from './errors.ts';
 
 export const MIN_PASSWORD_LENGTH = 8;
+/** The server's limits on a username and a display name. */
+export const MAX_USERNAME_LENGTH = 64;
+export const MAX_NAME_LENGTH = 80;
 
 /** Throws if a new password is too short. Counted in characters, as the server does. */
 export function checkPassword(password: string) {
 	if ([...password].length < MIN_PASSWORD_LENGTH)
-		throw new Error(`The password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+		throw new UserError(`The password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
 }
 
 /** The username you sign in with: your Matrix ID without the @ and server. */
@@ -36,7 +40,7 @@ export function username(userId: string): string {
 /** Turns your guest account into one you sign in to with your username and this password. */
 export async function upgradeGuest(password: string): Promise<void> {
 	const s = session.matrix;
-	if (!s) throw new Error('Not signed in');
+	if (!s) throw new UserError('Sign in as a guest to create an account.');
 	checkPassword(password);
 	await api.upgradeGuest(password, s.accessToken);
 	saveSession({ ...s, hasPassword: true });
@@ -50,8 +54,8 @@ const MAX_PICTURE_BYTES = 10 * 1024 * 1024;
 
 /** Uploads a picture and makes it your profile picture in all your events. */
 export async function setAvatar(file: File): Promise<void> {
-	if (!file.type.startsWith('image/')) throw new Error('Choose an image file.');
-	if (file.size > MAX_PICTURE_BYTES) throw new Error('The picture can be at most 10 MB.');
+	if (!file.type.startsWith('image/')) throw new UserError('Choose an image file.');
+	if (file.size > MAX_PICTURE_BYTES) throw new UserError('The picture can be at most 10 MB.');
 	const client = getClient();
 	const { content_uri } = await client.uploadContent(file, { type: file.type });
 	await client.setAvatarUrl(content_uri);
@@ -73,7 +77,8 @@ export async function listEmails(): Promise<string[]> {
 /** Returns the address trimmed, or throws if it doesn't look like one. */
 function checkEmail(address: string): string {
 	const email = address.trim();
-	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("That email doesn't look right.");
+	if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+		throw new UserError("That email doesn't look right.");
 	return email;
 }
 
@@ -109,14 +114,14 @@ export async function confirmEmail(pending: PendingEmail, password: string): Pro
 		);
 	} catch (e) {
 		if (e instanceof MatrixError) {
-			if (e.errcode === 'M_FORBIDDEN') throw new Error('Wrong password.');
+			if (e.errcode === 'M_FORBIDDEN') throw new UserError('Wrong password.');
 			// Synapse also sends no link, without saying so, when another account has the address.
 			if (e.errcode === 'M_THREEPID_AUTH_FAILED')
-				throw new Error(
+				throw new UserError(
 					"The link hasn't been opened yet. Check your inbox. If no email came, another account may already have this address."
 				);
 			if (e.errcode === 'M_THREEPID_IN_USE')
-				throw new Error('That email is already used by another account.');
+				throw new UserError('That email is already used by another account.');
 		}
 		throw e;
 	}
@@ -157,13 +162,13 @@ export async function resetPassword(pending: PendingEmail, password: string): Pr
 		);
 	} catch (e) {
 		if (e instanceof MatrixError && e.httpStatus === 401)
-			throw new Error("The link hasn't been opened yet. Check your inbox.");
+			throw new UserError("The link hasn't been opened yet. Check your inbox.");
 		throw e;
 	}
 	try {
 		await login(pending.address, password);
 	} catch {
-		throw new Error('Your new password is set, but signing in failed. Sign in with it.');
+		throw new UserError('Your new password is set, but signing in failed. Sign in with it.');
 	}
 }
 

@@ -2,6 +2,7 @@
 	import Check from '@iconify-svelte/akar-icons/check';
 	import Copy from '@iconify-svelte/akar-icons/copy';
 	import Pin from '@iconify-svelte/akar-icons/pin';
+	import TrashCan from '@iconify-svelte/akar-icons/trash-can';
 	import type { Snippet } from 'svelte';
 	import { formatTime } from '../lib/format.ts';
 	import type { ChatMessage } from '../lib/eventRoom.svelte.ts';
@@ -13,6 +14,7 @@
 		highlighted = false,
 		onRetry,
 		onTogglePin,
+		onDelete,
 		onVote,
 		onEndPoll,
 		content
@@ -26,6 +28,8 @@
 		onRetry?: () => void;
 		/** Given when you may pin: the long-press menu then offers to pin or unpin it. */
 		onTogglePin?: () => void;
+		/** Given when you may delete it: the long-press menu then offers to, after asking. */
+		onDelete?: () => void;
 		/** For a poll: called with the answer's ID, or null when you take your vote back. */
 		onVote?: (answerId: string | null) => void;
 		/** For a poll you started: ends it. */
@@ -133,6 +137,11 @@
 		onTogglePin?.();
 	}
 
+	function remove() {
+		closeMenu();
+		if (window.confirm('Delete this message for everyone?')) onDelete?.();
+	}
+
 	// Shown briefly under the message after copying.
 	let copyResult = $state<'copied' | 'failed' | null>(null);
 	let copyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -231,12 +240,15 @@
 			style={menuStyle ?? 'visibility: hidden'}
 			class="fixed z-50 flex min-w-40 flex-col overflow-hidden rounded-md border border-default bg-surface shadow-lg"
 		>
-			{#snippet item(label: string, Icon: typeof Pin, onclick: () => void)}
+			{#snippet item(label: string, Icon: typeof Pin, onclick: () => void, danger = false)}
 				<button
 					type="button"
 					role="menuitem"
 					{onclick}
-					class="flex items-center gap-3 px-4 py-2.5 text-left text-label hover:bg-subtle focus:bg-subtle focus:outline-none"
+					class={[
+						'flex items-center gap-3 px-4 py-2.5 text-left text-label hover:bg-subtle focus:bg-subtle focus:outline-none',
+						danger && 'text-cant-go'
+					]}
 				>
 					<Icon class="h-4 w-4 shrink-0" aria-hidden="true" />
 					{label}
@@ -245,6 +257,14 @@
 			{@render item('Copy text', Copy, copy)}
 			{#if canPin}
 				{@render item(message.pinned ? 'Unpin message' : 'Pin message', Pin, togglePin)}
+			{:else if !onTogglePin && message.state === 'sent'}
+				<p class="flex items-center gap-3 px-4 py-2.5 text-body-sm text-secondary">
+					<Pin class="h-4 w-4 shrink-0" aria-hidden="true" />
+					Only organisers can pin messages
+				</p>
+			{/if}
+			{#if onDelete}
+				{@render item('Delete message', TrashCan, remove, true)}
 			{/if}
 		</div>
 	{/if}

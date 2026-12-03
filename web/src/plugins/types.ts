@@ -56,10 +56,11 @@ export interface MessageProps {
 	 */
 	send?: (type: string, content: Record<string, unknown>) => Promise<void>;
 	/**
-	 * Whether it arrived while the chat was open, rather than being there
-	 * already or loaded from older messages. E.g. a wheel spins only then.
+	 * Whether something with this localTs (ChatMessage.localTs or
+	 * RelatedEvent.localTs) arrived while the chat was open, rather than being
+	 * there already or loaded from older messages. E.g. a wheel spins only then.
 	 */
-	live: boolean;
+	arrivedLive: (localTs: number) => boolean;
 }
 
 export interface Plugin {
@@ -80,4 +81,10 @@ export interface Plugin {
 	 * they collected into message.custom.related (fetched per message).
 	 */
 	followUps?: boolean;
+	/**
+	 * Follow-up types that also show as a row of their own in the chat, with
+	 * what the sender did, e.g. { "hyggr.wheel.spin": "spun the wheel" } for
+	 * "Alfred spun the wheel". Tapping it shows the message it follows up.
+	 */
+	notices?: Record<string, string>;
 }

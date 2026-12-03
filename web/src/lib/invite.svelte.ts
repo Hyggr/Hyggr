@@ -5,6 +5,7 @@
 import { api, ApiError, type GuestLogin, type Participant } from './api.ts';
 import { joinedRooms, joinEvent, joinEventAs, start, type EventDetails } from './matrix.svelte.ts';
 import { session } from './session.svelte.ts';
+import { UserError } from './errors.ts';
 
 export interface EventInvitation {
 	roomId: string;
@@ -13,6 +14,8 @@ export interface EventInvitation {
 	organizerName: string;
 	/** The event's picture as a URL an <img> can show, or null if it has none. */
 	picture: string | null;
+	/** The event has reached its participant limit. */
+	full: boolean;
 }
 
 /** Loads the event an invite link's token leads to. Throws if the link isn't valid. */
@@ -22,6 +25,7 @@ export async function loadInvite(token: string): Promise<EventInvitation> {
 		roomId: invite.roomId,
 		details: invite.details,
 		organizerName: invite.organizerName,
+		full: invite.full,
 		// Served by our server, so it needs no sign-in. The time stops the browser
 		// showing an old picture after the organiser changes it.
 		picture: invite.hasPicture
@@ -54,7 +58,7 @@ export async function joinAsYourself(token: string): Promise<string | null> {
  * it. Returns the room ID.
  */
 export async function claimName(token: string, userId: string): Promise<string> {
-	if (!session.matrix) throw new Error('Sign in to join with your account');
+	if (!session.matrix) throw new UserError('Sign in to join with your account.');
 	const { roomId, name } = await api.claimGuest(token, userId, session.matrix.accessToken);
 	await joinEventAs(roomId, name);
 	return roomId;

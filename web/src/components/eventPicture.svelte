@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { eventIcon } from '../lib/eventIcons.ts';
 	import { pictureUrl, setPicture, type ReportErrors } from '../lib/eventRoom.svelte.ts';
 
 	let {
@@ -6,11 +7,14 @@
 		mxc,
 		canChange = false,
 		reportErrors,
-		size = 'large'
+		size = 'large',
+		icon
 	}: {
 		roomId?: string;
 		/** The room avatar as an mxc:// URL, or null when the event has no picture. */
 		mxc: string | null;
+		/** The event's icon (lib/eventIcons.ts), shown while there's no picture. The default one if unset. */
+		icon?: string | null;
 		/** Organisers get a button to add or change it. */
 		canChange: boolean;
 		reportErrors: ReportErrors;
@@ -23,8 +27,14 @@
 		square: 'h-16 w-16 rounded-md',
 		large: 'h-32 w-full rounded-t-md'
 	};
-	// The grey stand-in while there's no picture. The banner's is lower.
+	// The icon's tile while there's no picture. The banner's is lower.
 	const emptyClass: Record<Size, string> = { ...sizeClass, large: 'h-16 w-full rounded-t-md' };
+	const iconClass: Record<Size, string> = {
+		small: 'h-14 w-14',
+		square: 'h-8 w-8',
+		large: 'h-10 w-10'
+	};
+	const Icon = $derived(eventIcon(icon).icon);
 
 	// Loaded with the access token (see pictureUrl).
 	let picture = $state<string | null>(null);
@@ -56,7 +66,11 @@
 	{#if picture}
 		<img src={picture} alt="" class={'object-cover ' + sizeClass[size]} />
 	{:else}
-		<div class={'bg-subtle ' + emptyClass[size]}></div>
+		<div
+			class={'flex items-center justify-center bg-subtle text-accent-primary ' + emptyClass[size]}
+		>
+			<Icon class={iconClass[size]} aria-hidden="true" />
+		</div>
 	{/if}
 	{#if canChange && roomId}
 		<label

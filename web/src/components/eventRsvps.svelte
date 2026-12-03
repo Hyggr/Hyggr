@@ -1,23 +1,24 @@
 <script lang="ts">
+	import Cross from '@iconify-svelte/akar-icons/cross';
 	import {
 		ANSWERS,
 		answer,
-		createGuest,
 		participants,
+		removeParticipant,
 		type Answer,
 		type EventRoom,
 		type ReportErrors
 	} from '../lib/eventRoom.svelte.ts';
+	import type { Participant } from '../lib/api.ts';
 	import Button from './button.svelte';
-	import InputField from './inputField.svelte';
 	import InviteLink from './inviteLink.svelte';
 	import { RSVP_LABELS } from './RSVPBadge.svelte';
 	import RsvpPicker from './rsvpPicker.svelte';
 
 	/**
-	 * Who's coming, the participants who haven't answered yet (the organiser and
-	 * the names on the list), and the buttons to give or change your own answer.
-	 * Organisers can add names to the list. The invite link is under the title.
+	 * Who's coming, grouped by their answer, then those who haven't answered
+	 * yet, and the buttons to give or change your own answer. Organisers can
+	 * remove participants. The invite link is under the title.
 	 */
 	let {
 		roomId,
@@ -25,17 +26,34 @@
 		reportErrors
 	}: { roomId: string; room: EventRoom; reportErrors: ReportErrors } = $props();
 
+	const uid = $props.id();
+
 	// The participants who haven't answered: the organiser first, then the names
 	// on the list. Someone who has answered is already in room.rsvps.
 	const unanswered = $derived(
 		participants(room).filter((p) => !room.rsvps.some((r) => r.userId === p.userId))
 	);
 
-	const counts = $derived(
-		Object.fromEntries(
-			ANSWERS.map((a) => [a, room.rsvps.filter((r) => r.status === a).length])
-		) as Record<Answer, number>
+	const byAnswer = $derived(
+		Object.fromEntries(ANSWERS.map((a) => [a, room.rsvps.filter((r) => r.status === a)])) as Record<
+			Answer,
+			EventRoom['rsvps']
+		>
 	);
+
+	const counts = $derived(
+		Object.fromEntries(ANSWERS.map((a) => [a, byAnswer[a].length])) as Record<Answer, number>
+	);
+
+	const total = $derived(room.rsvps.length + unanswered.length);
+	const limit = $derived(room.details?.maxParticipants);
+
+	// Each answer in its own colour, as on the buttons below.
+	const ANSWER_COLORS: Record<Answer, string> = {
+		going: 'text-going',
+		maybe: 'text-maybe',
+		'cant-go': 'text-cant-go'
+	};
 
 	/** " (organiser)", " (You)", both or nothing, after a participant's name. */
 	function tags(userId: string): string {
@@ -52,76 +70,75 @@
 		busy = false;
 	}
 
-	let adding = $state(false);
-	let newName = $state('');
-	let saving = $state(false);
-	async function add(e: SubmitEvent) {
-		e.preventDefault();
-		if (saving || !newName.trim()) return;
-		saving = true;
-		await reportErrors(async () => {
-			await createGuest(room, roomId, newName);
-			newName = '';
-			adding = false;
-		});
-		saving = false;
+	const canRemove = (userId: string) =>
+		room.canRemoveParticipants && userId !== room.myUserId && !room.organizers.includes(userId);
+
+	let removing = $state<string | null>(null);
+	async function remove(p: Participant) {
+		if (removing || !window.confirm(`Remove ${p.name} from the event?`)) return;
+		removing = p.userId;
+		await reportErrors(() => removeParticipant(room, roomId, p.userId));
+		removing = null;
 	}
 </script>
 
+{#snippet person(p: Participant, outdated = false)}
+	<li class="flex items-center gap-2">
+		<span class="min-w-0 flex-1 wrap-break-word">
+			{p.name}{tags(p.userId)}
+			{#if outdated}<span class="text-body-sm italic">(before the plan changed)</span>{/if}
+		</span>
+		{#if canRemove(p.userId)}
+			<Button
+				variant="icon"
+				ariaLabel="Remove {p.name}"
+				onClick={() => remove(p)}
+				disabled={!!removing}
+			>
+				<Cross class="h-4 w-4 text-secondary" aria-hidden="true" />
+			</Button>
+		{/if}
+	</li>
+{/snippet}
+
 <div class="flex flex-col gap-3 rounded-md border border-default bg-subtle p-2">
 	<div class="flex flex-col items-start gap-1 px-2">
-		<h2 class="text-h3">Guest list ({room.rsvps.length + unanswered.length})</h2>
-		{#if room.canEdit}
-			{#if adding}
-				<form onsubmit={add} class="flex w-full flex-col gap-2">
-					<InputField
-						label="Participant's name"
-						bind:value={newName}
-						maxlength={80}
-						autocomplete="off"
-						disabled={saving}
-						autofocus
-					/>
-					<div class="flex flex-wrap items-center gap-3">
-						<Button
-							type="submit"
-							name={saving ? 'Adding…' : 'Add'}
-							disabled={saving || !newName.trim()}
-						/>
-						<Button
-							variant="mutedLink"
-							name="Cancel"
-							disabled={saving}
-							onClick={() => {
-								adding = false;
-								newName = '';
-							}}
-						/>
-					</div>
-				</form>
-			{:else}
-				<Button variant="link" name="+ Add participant" onClick={() => (adding = true)} />
-			{/if}
-		{/if}
+		<h2 class="text-h3">
+			Guest list ({limit ? `${total - counts['cant-go']} of ${limit}` : total})
+		</h2>
 		{#if room.inviteLink}
 			<div class="w-full pt-1">
 				<InviteLink link={room.inviteLink} {reportErrors} />
 			</div>
 		{/if}
 	</div>
-	{#if room.rsvps.length || unanswered.length}
-		<ul class="flex flex-col gap-1 px-2 text-secondary">
-			{#each room.rsvps as r (r.userId)}
-				<li>
-					{r.name}{tags(r.userId)}
-					is {RSVP_LABELS[r.status]}
-					{#if r.outdated}<span class="text-body-sm italic">(before the plan changed)</span>{/if}
-				</li>
+	{#if total}
+		<div class="flex flex-col gap-3 px-2 text-secondary">
+			{#each ANSWERS as a (a)}
+				{#if byAnswer[a].length}
+					<section aria-labelledby="{uid}-{a}" class="flex flex-col gap-1">
+						<h3 id="{uid}-{a}" class={'text-label ' + ANSWER_COLORS[a]}>
+							{RSVP_LABELS[a]} ({byAnswer[a].length})
+						</h3>
+						<ul class="flex flex-col gap-1">
+							{#each byAnswer[a] as r (r.userId)}
+								{@render person(r, r.outdated)}
+							{/each}
+						</ul>
+					</section>
+				{/if}
 			{/each}
-			{#each unanswered as g (g.userId)}
-				<li>{g.name}{tags(g.userId)} <span class="italic">hasn't answered yet</span></li>
-			{/each}
-		</ul>
+			{#if unanswered.length}
+				<section aria-labelledby="{uid}-none" class="flex flex-col gap-1">
+					<h3 id="{uid}-none" class="text-label">No answer yet ({unanswered.length})</h3>
+					<ul class="flex flex-col gap-1">
+						{#each unanswered as p (p.userId)}
+							{@render person(p)}
+						{/each}
+					</ul>
+				</section>
+			{/if}
+		</div>
 	{:else}
 		<p class="px-2 text-secondary">Nobody has answered yet.</p>
 	{/if}

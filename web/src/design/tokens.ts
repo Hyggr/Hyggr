@@ -67,7 +67,7 @@ for (const line of css.split('\n')) {
 	else palette.push({ name, value });
 }
 
-/** The palette grouped by hue: frost, amber, ... in the order of app.css. */
+/** The palette grouped by hue (sand, clay, ...) in the order of app.css. */
 export const hues: { hue: string; colors: PaletteColor[] }[] = [];
 for (const c of palette) {
 	const hue = c.name.replace(/-\d+$/, '');

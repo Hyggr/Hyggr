@@ -5,7 +5,7 @@ import {
 	acceptInvite,
 	test,
 	createEvent,
-	inviteParticipant,
+	inviteLink,
 	postBringList,
 	register,
 	unique
@@ -15,7 +15,7 @@ test('a pinned bring list works from the pinned messages', async ({ page, newPag
 	await register(page, 'Olivia Organiser');
 	const title = unique('Movie night ');
 	await createEvent(page, { title });
-	const link = await inviteParticipant(page, title, 'Gus Guest');
+	const link = await inviteLink(page, title);
 
 	// Post a bring list in the chat and pin it.
 	await page.getByRole('tab', { name: 'Chat' }).click();
@@ -34,8 +34,8 @@ test('a pinned bring list works from the pinned messages', async ({ page, newPag
 	await guest.getByRole('tab', { name: 'Chat' }).click();
 	await guest.getByRole('button', { name: 'Pinned (1) (new pins)' }).click();
 	const pinned = guest.getByRole('dialog', { name: 'Pinned (1)' });
-	await pinned.getByRole('button', { name: "I'll bring it" }).first().click();
-	await expect(pinned.getByText('You bring it')).toBeVisible();
+	await pinned.getByRole('button', { name: "I'll bring this" }).first().click();
+	await expect(pinned.getByText("You're bringing it")).toBeVisible();
 	await expect(pinned.getByText('1 of 2 taken')).toBeVisible();
 
 	// Jump to message closes them and shows it in the chat, where the claim shows too.
@@ -44,7 +44,7 @@ test('a pinned bring list works from the pinned messages', async ({ page, newPag
 	// Seen now: no dot.
 	await expect(guest.getByRole('button', { name: 'Pinned (1)', exact: true })).toBeVisible();
 	const inChat = guest.getByRole('group', { name: 'Message from Olivia Organiser' });
-	await expect(inChat.getByText('You bring it')).toBeVisible();
+	await expect(inChat.getByText("You're bringing it")).toBeVisible();
 
 	// The organiser sees the claim in the chat.
 	await expect(list.getByText('Gus Guest')).toBeVisible();

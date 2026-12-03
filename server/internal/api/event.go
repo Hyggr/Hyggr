@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -27,7 +28,7 @@ func (s *Server) registerEventRoutes() {
 // invite links. Only the organiser who created the event may. Deleting a room
 // takes the Synapse admin API, which only the bot may use.
 func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request) {
-	caller, ok := s.caller(w, r, "sign in to delete an event")
+	caller, ok := s.caller(w, r, "Sign in to delete an event.")
 	if !ok {
 		return
 	}
@@ -37,7 +38,7 @@ func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if level < matrix.CreatorLevel {
-		writeError(w, http.StatusForbidden, "only the event's organiser can delete it")
+		writeError(w, http.StatusForbidden, "Only the event's organiser can delete it.")
 		return
 	}
 
@@ -46,7 +47,7 @@ func (s *Server) deleteEvent(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithoutCancel(r.Context())
 	if err := s.bot.DeleteRoom(ctx, roomID); err != nil {
 		slog.Error("deleting an event room", "room_id", roomID, "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't delete the event on the homeserver")
+		writeError(w, http.StatusBadGateway, "Couldn't delete the event. Try again in a moment.")
 		return
 	}
 	// The room is gone either way, so a failure here isn't the caller's
@@ -73,7 +74,7 @@ type CreateEventResponse struct {
 // a participant list have no password: Synapse knows them, but they can't
 // organise.
 func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
-	organizer, ok := s.caller(w, r, "sign in to create an event")
+	organizer, ok := s.caller(w, r, "Sign in to create an event.")
 	if !ok {
 		return
 	}
@@ -94,12 +95,12 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	// The description is optional, so it can be empty.
 	in.Description = strings.TrimSpace(in.Description)
 	if utf8.RuneCountInString(in.Description) > 2000 {
-		writeError(w, http.StatusBadRequest, "description must be at most 2000 characters")
+		writeError(w, http.StatusBadRequest, "The description can be at most 2000 characters.")
 		return
 	}
 	if in.Date != nil {
 		if _, err := time.Parse(time.RFC3339, *in.Date); err != nil {
-			writeError(w, http.StatusBadRequest, "date must be a time like 2026-12-12T18:00:00Z")
+			writeError(w, http.StatusBadRequest, "That date or time doesn't look right.")
 			return
 		}
 	}
@@ -107,7 +108,7 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 		location := strings.TrimSpace(*in.Location)
 		switch {
 		case utf8.RuneCountInString(location) > 200:
-			writeError(w, http.StatusBadRequest, "location must be at most 200 characters")
+			writeError(w, http.StatusBadRequest, "The place can be at most 200 characters.")
 			return
 		case location == "":
 			in.Location = nil
@@ -120,10 +121,10 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case err != nil:
 		slog.Error("checking whether the organiser is a guest", "err", err)
-		writeError(w, http.StatusInternalServerError, "couldn't check your account")
+		writeError(w, http.StatusInternalServerError, "Couldn't check your account. Try again in a moment.")
 		return
 	case isGuest:
-		writeError(w, http.StatusForbidden, "only accounts with a password can create events")
+		writeError(w, http.StatusForbidden, "Only accounts with a password can create events.")
 		return
 	}
 	res := CreateEventResponse{UserID: organizer}
@@ -131,7 +132,7 @@ func (s *Server) createEvent(w http.ResponseWriter, r *http.Request) {
 	roomID, err := s.bot.CreateEventRoom(r.Context(), in.Event, organizer, in.Encrypted)
 	if err != nil {
 		slog.Error("creating an event room", "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't create the event on the homeserver")
+		writeError(w, http.StatusBadGateway, "Couldn't create the event. Try again in a moment.")
 		return
 	}
 	res.RoomID = roomID
@@ -154,10 +155,10 @@ func requireText(w http.ResponseWriter, s, field string, max int) (string, bool)
 	s = strings.TrimSpace(s)
 	switch {
 	case s == "":
-		writeError(w, http.StatusBadRequest, field+" is required")
+		writeError(w, http.StatusBadRequest, "Enter a "+field+".")
 		return "", false
 	case utf8.RuneCountInString(s) > max:
-		writeError(w, http.StatusBadRequest, field+" is too long")
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("The %s can be at most %d characters.", field, max))
 		return "", false
 	}
 	return s, true

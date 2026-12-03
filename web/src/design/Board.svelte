@@ -6,6 +6,7 @@
 	(the board lists the ones it doesn't show yet).
 -->
 <script lang="ts">
+	import { UserError } from '../lib/errors.ts';
 	import ChevronLeft from '@iconify-svelte/akar-icons/chevron-left';
 	import Moon from '@iconify-svelte/akar-icons/moon';
 	import Sun from '@iconify-svelte/akar-icons/sun';
@@ -21,6 +22,8 @@
 	import EventChat from '../components/eventChat.svelte';
 	import EventList from '../components/eventList.svelte';
 	import EventPicture from '../components/eventPicture.svelte';
+	import IconPicker from '../components/iconPicker.svelte';
+	import IntegerField from '../components/integerField.svelte';
 	import EventPinned from '../components/eventPinned.svelte';
 	import EventRsvps from '../components/eventRsvps.svelte';
 	import EventSummary from '../components/eventSummary.svelte';
@@ -40,6 +43,7 @@
 	import RSVPBadge, { type RSVPStatus } from '../components/RSVPBadge.svelte';
 	import RsvpPicker from '../components/rsvpPicker.svelte';
 	import clock from '../../static/clock-1.svg';
+	import rushHour from '../../static/rush_hour_2.jpg';
 	import SearchField from '../components/searchField.svelte';
 	import SpinWheel from '../components/spinWheel.svelte';
 	import TextField from '../components/textField.svelte';
@@ -73,6 +77,8 @@
 		'eventPinned',
 		'eventRsvps',
 		'eventSummary',
+		'iconPicker',
+		'integerField',
 		'inviteLink',
 		'messageComposer',
 		'eventList',
@@ -199,6 +205,8 @@
 
 	// The scheme and state of the open edit pop-up.
 	let editing = $state<string | null>(null);
+	let samplePicture = $state<string | null>(null);
+
 	const EDIT_DETAILS = {
 		title: 'Movie night',
 		description: 'Bring snacks!',
@@ -248,6 +256,7 @@
 		pinned: [samplePin],
 		rsvps: sampleRsvps,
 		myRsvp: sampleRsvps[1],
+		unread: { count: 0, first: null },
 		hasOlder: false,
 		loadingOlder: false,
 		canEdit: true,
@@ -255,6 +264,10 @@
 		picture: null,
 		canChangePicture: true,
 		canPin: true,
+		canRemoveParticipants: true,
+		organizers: ['@anna:localhost'],
+		canDeleteOwnMessages: true,
+		canDeleteOthersMessages: true,
 		myName: 'You',
 		myUserId: '@you:localhost',
 		inviteLink: 'https://hyggr.example/invitation?token=6f2c9a',
@@ -287,8 +300,15 @@
 	});
 
 	const EVENTS = [
-		{ roomId: '!a', title: 'Movie night', date: '2026-12-04T19:00', location: null, picture: null },
-		{ roomId: '!b', title: 'Julefrokost', date: null, location: null, picture: null }
+		{
+			roomId: '!a',
+			title: 'Movie night',
+			date: '2026-12-04T19:00',
+			location: null,
+			picture: null,
+			icon: 'movie'
+		},
+		{ roomId: '!b', title: 'Julefrokost', date: null, location: null, picture: null, icon: null }
 	];
 </script>
 
@@ -452,13 +472,16 @@
 				<Button name="Disabled" disabled />
 				<Button name="Link" variant="link" />
 				<Button name="Muted link" variant="mutedLink" />
+				<Button name="Danger link" variant="dangerLink" />
+				<Button name="Small" size="small" />
+				<Button name="Large" size="large" />
 				<Button variant="icon" ariaLabel="Back"><ChevronLeft class="h-6 w-6" /></Button>
 				<Button variant="pill" ariaLabel="Account"><Avatar mxc="" name="Anna" /></Button>
 			</div>
 		{/snippet}
 		{@render component(
 			'button',
-			'Variants: primary, secondary, danger, link, mutedLink, icon, pill.',
+			'Variants: primary, secondary, danger, link, mutedLink, dangerLink, icon, pill. Sizes small and large (primary, secondary, danger).',
 			buttons
 		)}
 
@@ -513,7 +536,12 @@
 		{/snippet}
 		{@render component('verifyDevice', '', verifyDevices)}
 		{#snippet search()}
-			<SearchField showSearchIcon label="Search" />
+			<SearchField
+				showSearchIcon
+				label="Search events"
+				placeholder="Search events"
+				maxlength={40}
+			/>
 		{/snippet}
 		{@render component('searchField', '', search)}
 
@@ -587,6 +615,7 @@
 						highlighted={i === 1}
 						onRetry={() => {}}
 						onTogglePin={() => togglePin(m.id)}
+						onDelete={() => (messages = messages.filter((x) => x.id !== m.id))}
 						onEndPoll={() => endPoll(m.id)}
 					/>
 				{/each}
@@ -685,35 +714,25 @@
 								: EDIT_DETAILS}
 							onSave={async () => {
 								await new Promise((r) => setTimeout(r, 1000));
-								if (state === 'fails to save') throw new Error("Couldn't save the changes.");
+								if (state === 'fails to save') throw new UserError("Couldn't save the changes.");
 							}}
 							onClose={() => (editing = null)}
 							onDelete={state === 'empty'
 								? undefined
 								: async () => {
 										await new Promise((r) => setTimeout(r, 1000));
-										if (state === 'fails to save') throw new Error("Couldn't delete the event.");
+										if (state === 'fails to save')
+											throw new UserError("Couldn't delete the event.");
 									}}
-							picture={state === 'filled' ? editPicture : undefined}
+							canChangePicture={state === 'filled'}
 						/>
 					{/if}
 				{/each}
 			</div>
 		{/snippet}
-		{#snippet editPicture()}
-			<div class="flex justify-center">
-				<EventPicture
-					roomId="!sample"
-					mxc={null}
-					canChange
-					size="small"
-					reportErrors={ignoreErrors}
-				/>
-			</div>
-		{/snippet}
 		{@render component(
 			'editEvent',
-			'A pop-up: tap to open it. "filled" has the picture at the top. "empty" has no delete button, as for organisers who didn\'t create the event.',
+			'A pop-up: tap to open it. "filled" can upload a picture instead of an icon. "empty" has no delete button, as for organisers who didn\'t create the event.',
 			editEvents
 		)}
 
@@ -757,11 +776,25 @@
 			<div class="flex gap-3">
 				<EventPicture mxc={null} canChange={false} size="square" reportErrors={ignoreErrors} />
 				<EventPicture mxc={null} canChange={false} size="small" reportErrors={ignoreErrors} />
+				<EventPicture
+					mxc={null}
+					icon="birthday"
+					canChange={false}
+					size="square"
+					reportErrors={ignoreErrors}
+				/>
+				<EventPicture
+					mxc={null}
+					icon="birthday"
+					canChange={false}
+					size="small"
+					reportErrors={ignoreErrors}
+				/>
 			</div>
 		{/snippet}
 		{@render component(
 			'eventPicture',
-			'No picture yet: a banner as an organiser and as a guest, then square and small. A real picture needs a signed-in client.',
+			'No picture yet, so the icon shows: a banner as an organiser and as a guest, then square and small with the default icon and with another one. A real picture needs a signed-in client.',
 			pictures
 		)}
 
@@ -769,7 +802,12 @@
 			<EventRsvps roomId="!sample" room={sampleRoom} reportErrors={ignoreErrors} />
 			<EventRsvps
 				roomId="!sample"
-				room={{ ...sampleRoom, canEdit: false }}
+				room={{
+					...sampleRoom,
+					canEdit: false,
+					canRemoveParticipants: false,
+					details: { ...sampleDetails, maxParticipants: 6 }
+				}}
 				reportErrors={ignoreErrors}
 			/>
 			<EventRsvps
@@ -787,14 +825,45 @@
 		{/snippet}
 		{@render component(
 			'eventRsvps',
-			"Who's coming (one answer is from before the plan changed) and who hasn't answered: as an organiser, with Add participant, and as a guest. Then nobody yet.",
+			"Who's coming by answer (one is from before the plan changed) and who hasn't answered: as an organiser, who can remove participants, and as a guest in an event with a limit of 6. Then nobody yet.",
 			rsvpLists
+		)}
+
+		{#snippet integerFields()}
+			<IntegerField
+				label="Participant limit"
+				placeholder="No limit"
+				hint="Those who can't go don't count"
+			/>
+			<IntegerField label="Participant limit (set)" value="8" />
+			<IntegerField label="Participant limit (disabled)" value="8" disabled />
+		{/snippet}
+		{@render component(
+			'integerField',
+			'Interactive: type digits only, or step with − and +; − from 1 empties it. Then with a number, and disabled.',
+			integerFields
+		)}
+
+		{#snippet iconPickers()}
+			<IconPicker
+				picture={samplePicture}
+				onPicture={(file) => (samplePicture = URL.createObjectURL(file))}
+				onRemovePicture={() => (samplePicture = null)}
+			/>
+			<IconPicker picture={rushHour} onPicture={() => {}} label="Picture (one chosen)" />
+			<IconPicker value="dinner" label="Icon (without uploading)" />
+			<IconPicker disabled onPicture={() => {}} label="Picture (disabled)" />
+		{/snippet}
+		{@render component(
+			'iconPicker',
+			'Interactive: upload a picture or tap an icon, one or the other; the default icon first. Then with a picture, icons only (for those who may not change the picture), and disabled.',
+			iconPickers
 		)}
 
 		{#snippet invites()}
 			<InviteLink link={sampleRoom.inviteLink ?? ''} reportErrors={ignoreErrors} />
 		{/snippet}
-		{@render component('inviteLink', 'Copy puts the link on the clipboard.', invites)}
+		{@render component('inviteLink', 'Tapping the link or Copy puts it on the clipboard.', invites)}
 
 		{#snippet chats()}
 			<div class="flex h-96 flex-col">
@@ -843,7 +912,7 @@
 				roomId="!sample"
 				room={sampleRoom}
 				message={sampleWheel}
-				live={false}
+				openedAt={null}
 				reportErrors={ignoreErrors}
 			/>
 		{/snippet}

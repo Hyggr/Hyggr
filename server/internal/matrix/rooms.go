@@ -2,6 +2,7 @@ package matrix
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -34,6 +35,12 @@ type EventDetails struct {
 	// older version can be shown as needing a new answer.
 	Version   int    `json:"version"`
 	Organizer string `json:"organizer"`
+	// Icon names one of the web app's predefined event icons, shown when the
+	// event has no picture. Empty for none.
+	Icon string `json:"icon,omitempty"`
+	// MaxParticipants is how many may take part, or nil for no limit. Those
+	// who answered "can't go" don't count.
+	MaxParticipants *int `json:"maxParticipants,omitempty"`
 }
 
 // CreateEventRoom creates the Matrix room for a new event and invites the
@@ -154,6 +161,28 @@ func (b *Bot) Invite(ctx context.Context, roomID, userID string) error {
 	}
 	path := "/_matrix/client/v3/rooms/" + url.PathEscape(roomID) + "/invite"
 	return b.do(ctx, "POST", path, b.AccessToken, map[string]string{"user_id": userID}, nil)
+}
+
+// Kick removes userID from a room, or withdraws their invitation. They can
+// join again if invited again.
+func (b *Bot) Kick(ctx context.Context, roomID, userID string) error {
+	path := "/_matrix/client/v3/rooms/" + url.PathEscape(roomID) + "/kick"
+	return b.do(ctx, "POST", path, b.AccessToken, map[string]string{"user_id": userID}, nil)
+}
+
+// StateEvent is one of a room's current state events.
+type StateEvent struct {
+	Type     string          `json:"type"`
+	StateKey string          `json:"state_key"`
+	Content  json.RawMessage `json:"content"`
+}
+
+// AllState is all of a room's current state.
+func (b *Bot) AllState(ctx context.Context, roomID string) ([]StateEvent, error) {
+	var events []StateEvent
+	path := "/_matrix/client/v3/rooms/" + url.PathEscape(roomID) + "/state"
+	err := b.do(ctx, "GET", path, b.AccessToken, nil, &events)
+	return events, err
 }
 
 // PowerLevel is userID's power level in a room, from its m.room.power_levels.
