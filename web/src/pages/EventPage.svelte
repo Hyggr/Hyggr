@@ -124,7 +124,7 @@
 	}
 </script>
 
-<div class="mx-auto flex h-[calc(100dvh-6rem)] max-w-md flex-col gap-3">
+<div class="mx-auto flex h-full max-w-md flex-col gap-3">
 	{#if !signedIn}
 		<p class="rounded-md bg-surface p-4">
 			<a href="/" class="font-bold text-accent-primary underline">Sign in</a> to see this event.
@@ -177,7 +177,7 @@
 				id="event-page-panel-chat"
 				role="tabpanel"
 				aria-labelledby="event-page-tab-chat"
-				class="relative flex w-full shrink-0 snap-start snap-always flex-col pb-3"
+				class="relative flex w-full shrink-0 snap-start snap-always flex-col"
 			>
 				<EventChat bind:this={chat} {roomId} {room} {reportErrors} {seen} />
 				{#if layout === 'popup'}

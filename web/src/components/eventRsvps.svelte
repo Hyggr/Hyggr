@@ -37,6 +37,13 @@
 		) as Record<Answer, number>
 	);
 
+	// Each answer in its own colour, as on the buttons below.
+	const ANSWER_COLORS: Record<Answer, string> = {
+		going: 'text-going',
+		maybe: 'text-maybe',
+		'cant-go': 'text-cant-go'
+	};
+
 	/** " (organiser)", " (You)", both or nothing, after a participant's name. */
 	function tags(userId: string): string {
 		const organiser = userId === room.organizer?.userId ? ' (organiser)' : '';
@@ -114,7 +121,7 @@
 			{#each room.rsvps as r (r.userId)}
 				<li>
 					{r.name}{tags(r.userId)}
-					is {RSVP_LABELS[r.status]}
+					is <span class={ANSWER_COLORS[r.status]}>{RSVP_LABELS[r.status]}</span>
 					{#if r.outdated}<span class="text-body-sm italic">(before the plan changed)</span>{/if}
 				</li>
 			{/each}
