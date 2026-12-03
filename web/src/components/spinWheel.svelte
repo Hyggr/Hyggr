@@ -81,7 +81,7 @@
 	const items = $derived(options.slice(0, MAX_OPTIONS));
 	const isValid = $derived(items.length >= MIN_OPTIONS);
 	const segment = $derived(360 / Math.max(items.length, 1));
-	const fontSize = $derived(items.length <= 6 ? 15 : items.length <= 8 ? 13 : 12);
+	const fontSize = $derived(items.length <= 6 ? 18 : items.length <= 8 ? 16 : 14);
 
 	let rotation = $state(0);
 	let spinning = $state(false);
@@ -185,7 +185,7 @@
 	</div>
 
 	{#if isValid}
-		<div class="relative w-full max-w-72">
+		<div class="relative w-full max-w-48">
 			<!-- Pointer -->
 			<svg
 				viewBox="0 0 20 16"
