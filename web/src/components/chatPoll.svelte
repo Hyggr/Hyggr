@@ -1,38 +1,132 @@
 <script lang="ts">
-	import type { PollInfo } from '../lib/polls.ts';
+	import { errorMessage } from '../lib/errors.ts';
+	import { MAX_TEXT_LENGTH, type PollInfo } from '../lib/polls.ts';
+	import Button from './button.svelte';
+	import ErrorMessage from './errorMessage.svelte';
+	import InputField from './inputField.svelte';
 	import Poll from './poll.svelte';
 
-	/** A poll from the chat, with its vote count and End poll: in the chat and on the Pinned tab. */
+	/**
+	 * A poll from the chat, with its vote count, End poll and Add an answer:
+	 * in the chat and on the Pinned tab.
+	 */
 	let {
 		poll,
 		onVote,
-		onEndPoll
+		onEndPoll,
+		onAddAnswer
 	}: {
 		poll: PollInfo;
-		/** Called with the answer's ID, or null when you take your vote back. */
-		onVote?: (answerId: string | null) => void;
+		/** Called with the IDs of your answers; none when you take your vote back. */
+		onVote?: (answerIds: string[]) => void;
 		/** Given to end it. Shown only for a poll you started (poll.canEnd). */
 		onEndPoll?: () => void;
+		/** Given to add an answer, shown when poll.canAddAnswer. Its error is shown under the field. */
+		onAddAnswer?: (text: string) => Promise<void>;
 	} = $props();
 
-	const votes = $derived(poll.votes.reduce((sum, n) => sum + n, 0));
+	// Your newest picks, until the chat has them: the echo of an earlier vote
+	// mustn't undo them, or the next tap would build on the older picks.
+	let sent = $state<number[] | null>(null);
+	$effect(() => {
+		if (sent && sent.join() === poll.mine.join()) sent = null;
+	});
+	const selected = $derived(sent ?? poll.mine);
+	// For one answer each, votes and people are the same; otherwise count people.
+	const count = $derived(
+		poll.maxSelections > 1
+			? `${poll.voters} ${poll.voters === 1 ? 'person' : 'people'} voted · ` +
+					(poll.maxSelections < poll.answers.length
+						? `Pick up to ${poll.maxSelections}`
+						: 'Pick any')
+			: `${poll.voters} ${poll.voters === 1 ? 'vote' : 'votes'}`
+	);
+
+	const canAdd = $derived(poll.canAddAnswer && !!onAddAnswer);
+	let adding = $state(false);
+	let text = $state('');
+	let error = $state('');
+	let sending = $state(false);
+
+	function startAdding() {
+		adding = true;
+		text = '';
+		error = '';
+	}
+
+	async function add(e: SubmitEvent) {
+		e.preventDefault();
+		const answer = text.trim();
+		if (!answer || sending) return;
+		if (!canAdd || !onAddAnswer) {
+			adding = false;
+			return;
+		}
+		if (poll.answers.some((a) => a.text.trim().toLowerCase() === answer.toLowerCase())) {
+			error = 'That’s already an answer.';
+			return;
+		}
+		sending = true;
+		try {
+			await onAddAnswer(answer);
+			adding = false;
+		} catch (err) {
+			error = errorMessage(err);
+		} finally {
+			sending = false;
+		}
+	}
 </script>
 
 <Poll
 	question={poll.question}
 	options={poll.answers.map((a) => a.text)}
 	votes={poll.votes}
-	selected={poll.mine}
+	voters={poll.voters}
+	{selected}
+	max={poll.maxSelections}
 	ended={poll.ended}
-	onVote={(i) => onVote?.(i === null ? null : poll.answers[i].id)}
+	onVote={(indexes) => {
+		sent = indexes;
+		onVote?.(indexes.map((i) => poll.answers[i].id));
+	}}
 >
-	<span>
-		{votes}
-		{votes === 1 ? 'vote' : 'votes'}{poll.ended ? ' · Final result' : ''}
+	<span>{count}{poll.ended ? ' · Final result' : ''}</span>
+	<span class="flex items-center gap-3">
+		{#if canAdd && !adding}
+			<button type="button" onclick={startAdding} class="text-label-sm text-accent-primary">
+				Add an answer
+			</button>
+		{/if}
+		{#if poll.canEnd && onEndPoll}
+			<button type="button" onclick={onEndPoll} class="text-label-sm text-accent-primary">
+				End poll
+			</button>
+		{/if}
 	</span>
-	{#if poll.canEnd && onEndPoll}
-		<button type="button" onclick={onEndPoll} class="text-label-sm text-accent-primary">
-			End poll
-		</button>
-	{/if}
+	{#snippet after()}
+		{#if adding}
+			<form onsubmit={add} class="flex flex-col gap-2 border-t border-default px-4 py-3">
+				<InputField
+					label="New answer"
+					bind:value={text}
+					oninput={() => (error = '')}
+					onkeydown={(e) => e.key === 'Escape' && !sending && (adding = false)}
+					maxlength={MAX_TEXT_LENGTH}
+					disabled={sending}
+					autofocus
+				/>
+				<ErrorMessage message={error} />
+				<div class="flex justify-end gap-2">
+					<Button
+						variant="secondary"
+						name="Cancel"
+						onClick={() => (adding = false)}
+						disabled={sending}
+					/>
+					<Button type="submit" name="Add" disabled={sending || !text.trim()} />
+				</div>
+			</form>
+		{/if}
+	{/snippet}
 </Poll>

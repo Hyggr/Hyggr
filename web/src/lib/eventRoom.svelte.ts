@@ -342,7 +342,7 @@ export function openEventRoom(
 		const withRoom = (m: ChatMessage): ChatMessage => ({
 			...m,
 			pinned: ids.includes(m.id),
-			poll: m.poll && polls.withVotes(room, m.id, m.poll, m.own),
+			poll: m.poll && polls.withVotes(room, m.id, m.poll, m.own, m.state === 'sent'),
 			custom: m.custom && {
 				...m.custom,
 				// Only messages on the server can have follow-ups.
@@ -387,8 +387,9 @@ export function openEventRoom(
 		return out;
 	}
 
+	/** Fetches a pin from the server. An earlier copy stays shown meanwhile. */
 	function fetchPin(id: string) {
-		fetchedPins.set(id, null);
+		if (!fetchedPins.get(id)) fetchedPins.set(id, null);
 		client
 			.fetchRoomEvent(roomId, id)
 			.then((raw) => {
@@ -409,6 +410,15 @@ export function openEventRoom(
 	const onTimeline = (_ev: MatrixEvent, room: Room | undefined) => {
 		if (room?.roomId === roomId) update();
 	};
+	const onLive = (ev: MatrixEvent, room: Room | undefined) => {
+		if (room?.roomId !== roomId) return;
+		// A fetched pin isn't in the loaded chat, so the SDK doesn't apply its
+		// edits (e.g. a poll's added answers). Fetched again, the server sends it
+		// with its newest edit.
+		const target = ev.isRelation(RelationType.Replace) ? ev.relationEventId : undefined;
+		if (target && fetchedPins.get(target)) fetchPin(target);
+		update();
+	};
 	// Receipts only change what's unread, and arrive far more often than messages.
 	const onReceipt = (_ev: MatrixEvent, room: Room) => {
 		if (room.roomId === roomId && state.status === 'ready')
@@ -425,7 +435,7 @@ export function openEventRoom(
 		if (ev.getRoomId() === roomId) update();
 	};
 
-	client.on(RoomEvent.Timeline, onTimeline);
+	client.on(RoomEvent.Timeline, onLive);
 	client.on(RoomEvent.LocalEchoUpdated, onTimeline);
 	client.on(RoomEvent.Redaction, onTimeline);
 	client.on(RoomEvent.Receipt, onReceipt);
@@ -440,7 +450,7 @@ export function openEventRoom(
 		room: state,
 		close: () => {
 			closed = true;
-			client.off(RoomEvent.Timeline, onTimeline);
+			client.off(RoomEvent.Timeline, onLive);
 			client.off(RoomEvent.LocalEchoUpdated, onTimeline);
 			client.off(RoomEvent.Redaction, onTimeline);
 			client.off(RoomEvent.Receipt, onReceipt);
@@ -460,7 +470,8 @@ function toMessage(
 	ev: MatrixEvent,
 	notices: Record<string, string>
 ): ChatMessage | null {
-	if (ev.isRedacted()) return null;
+	// An edit changes the message it replaces (its getContent()), so it isn't a message of its own.
+	if (ev.isRedacted() || ev.isRelation(RelationType.Replace)) return null;
 	const type = ev.getType();
 	let body: string;
 	let poll: PollInfo | undefined;

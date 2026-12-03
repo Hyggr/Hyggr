@@ -1,25 +1,24 @@
 <script lang="ts">
 	import { errorMessage } from '../lib/errors.ts';
+	import { MAX_TEXT_LENGTH, MAX_ANSWERS } from '../lib/polls.ts';
 	import Cross from '@iconify-svelte/akar-icons/cross';
 	import Button from './button.svelte';
 	import ErrorMessage from './errorMessage.svelte';
+	import Checkbox from './checkbox.svelte';
 	import InputField from './inputField.svelte';
 
 	let {
 		onCreate
 	}: {
 		/** Sends the poll. The sheet closes when it resolves and shows the error if it throws. */
-		onCreate: (question: string, answers: string[]) => Promise<void>;
+		onCreate: (question: string, answers: string[], multiple: boolean) => Promise<void>;
 	} = $props();
-
-	// The same limits as Element, so polls look the same there.
-	const MAX_ANSWERS = 20;
-	const MAX_LENGTH = 340;
 
 	// A modal <dialog> styled as a sheet from the bottom, like the pinned messages.
 	let sheet = $state<HTMLDialogElement>();
 	let question = $state('');
 	let answers = $state(['', '']);
+	let multiple = $state(false);
 	let error = $state('');
 	let sending = $state(false);
 
@@ -30,6 +29,7 @@
 	export function open() {
 		question = '';
 		answers = ['', ''];
+		multiple = false;
 		error = '';
 		sheet?.showModal();
 	}
@@ -49,7 +49,7 @@
 		sending = true;
 		error = '';
 		try {
-			await onCreate(question.trim(), filled);
+			await onCreate(question.trim(), filled, multiple);
 			close();
 		} catch (err) {
 			error = errorMessage(err);
@@ -86,7 +86,7 @@
 			id="poll-question"
 			bind:value={question}
 			placeholder="What should we do?"
-			maxlength={MAX_LENGTH}
+			maxlength={MAX_TEXT_LENGTH}
 		/>
 		<fieldset class="flex flex-col gap-2">
 			<legend class="mb-2 text-label">Answers</legend>
@@ -97,7 +97,7 @@
 						id="poll-answer-{i}"
 						aria-label="Answer {i + 1}"
 						placeholder="Answer {i + 1}"
-						maxlength={MAX_LENGTH}
+						maxlength={MAX_TEXT_LENGTH}
 						class="min-w-0 flex-1 rounded-md border border-default bg-subtle px-3 py-2 text-body placeholder:text-secondary placeholder:italic focus:outline-2 focus:outline-accent-primary"
 					/>
 					{#if answers.length > 2}
@@ -121,6 +121,7 @@
 				/>
 			{/if}
 		</fieldset>
+		<Checkbox label="Allow more than one answer" bind:checked={multiple} />
 		<ErrorMessage message={error} />
 		<div class="flex justify-end gap-2">
 			<Button variant="secondary" name="Cancel" onClick={close} />

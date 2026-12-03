@@ -10,7 +10,7 @@
 		type EventRoom,
 		type ReportErrors
 	} from '../lib/eventRoom.svelte.ts';
-	import { endPoll, votePoll } from '../lib/polls.ts';
+	import { addPollAnswer, endPoll, votePoll } from '../lib/polls.ts';
 	import type { SeenPins } from '../lib/seenPins.svelte.ts';
 	import ChatMessage from './chatMessage.svelte';
 	import { PLUGINS, pluginForMsgtype } from '../plugins/registry.ts';
@@ -220,8 +220,9 @@
 					(message.own ? room.canDeleteOwnMessages : room.canDeleteOthersMessages)
 						? () => reportErrors(() => deleteMessage(roomId, message.id))
 						: undefined}
-					onVote={(answerId) => reportErrors(() => votePoll(roomId, message.id, answerId))}
+					onVote={(answerIds) => reportErrors(() => votePoll(roomId, message.id, answerIds))}
 					onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
+					onAddAnswer={(text) => addPollAnswer(roomId, message.id, text)}
 				/>
 			{/if}
 		{/each}

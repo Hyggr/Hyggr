@@ -143,10 +143,13 @@
 					{ id: 'fri', text: 'Friday' },
 					{ id: 'sat', text: 'Saturday' }
 				],
+				maxSelections: 1,
 				votes: [2, 1],
-				mine: null,
+				voters: 3,
+				mine: [],
 				ended: false,
-				canEnd: false
+				canEnd: false,
+				canAddAnswer: false
 			}
 		}),
 		message({
@@ -159,16 +162,19 @@
 					{ id: 'pizza', text: 'Pizza' },
 					{ id: 'sushi', text: 'Sushi' }
 				],
+				maxSelections: 1,
 				votes: [1, 3],
-				mine: 1,
+				voters: 4,
+				mine: [1],
 				ended: false,
-				canEnd: true
+				canEnd: true,
+				canAddAnswer: true
 			}
 		})
 	]);
 	const endPoll = (id: string) => {
 		const m = messages.find((m) => m.id === id);
-		if (m?.poll) m.poll = { ...m.poll, ended: true, canEnd: false };
+		if (m?.poll) m.poll = { ...m.poll, ended: true, canEnd: false, canAddAnswer: false };
 	};
 	let createPoll = $state<CreatePoll>();
 	let sampleSheet = $state<Sheet>();
@@ -185,10 +191,13 @@
 			{ id: 'up', text: 'Up' },
 			{ id: 'alien', text: 'Alien' }
 		],
+		maxSelections: 3,
 		votes: [1, 3, 2],
-		mine: 1,
+		voters: 4,
+		mine: [1, 2],
 		ended: false,
-		canEnd: false
+		canEnd: false,
+		canAddAnswer: false
 	};
 	let pins = $state<Message[]>([
 		message({
@@ -636,12 +645,16 @@
 
 		{#snippet chatPolls()}
 			<ChatPoll poll={samplePoll} />
-			<ChatPoll poll={{ ...samplePoll, mine: null, canEnd: true }} onEndPoll={() => {}} />
+			<ChatPoll
+				poll={{ ...samplePoll, mine: [], canEnd: true, canAddAnswer: true }}
+				onEndPoll={() => {}}
+				onAddAnswer={async () => {}}
+			/>
 			<ChatPoll poll={{ ...samplePoll, ended: true }} />
 		{/snippet}
 		{@render component(
 			'chatPoll',
-			'A poll from the chat, as in the chat and on the Pinned tab: voted, yours (can be ended), and ended.',
+			'A poll from the chat, as in the chat and on the Pinned tab: voted (multiple choice), yours (can be ended and get another answer), and ended.',
 			chatPolls
 		)}
 
@@ -739,16 +752,28 @@
 		{#snippet polls()}
 			<Poll question="Which day?" options={['Friday', 'Saturday', 'Sunday']} votes={[3, 1, 0]} />
 			<Poll
+				question="Which snacks?"
+				options={['Chips', 'Popcorn', 'Fruit']}
+				votes={[3, 2, 1]}
+				voters={4}
+				selected={[0, 1]}
+				max={2}
+			/>
+			<Poll
 				question="Pizza or sushi?"
 				options={['Pizza', 'Sushi']}
 				votes={[1, 3]}
-				selected={1}
+				selected={[1]}
 				ended
 			>
 				<span>4 votes · Final result</span>
 			</Poll>
 		{/snippet}
-		{@render component('poll', 'Interactive: tap to vote. Ended, with a footer.', polls)}
+		{@render component(
+			'poll',
+			'Interactive: tap to vote. Multiple: tap several options (here at most 2); percentages are of the voters. Ended, with a footer.',
+			polls
+		)}
 
 		{#snippet summaries()}
 			<EventSummary
