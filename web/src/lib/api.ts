@@ -54,6 +54,8 @@ export interface Invite {
 	organizerName: string;
 	/** Whether /api/invites/{token}/picture has a picture. */
 	hasPicture: boolean;
+	/** The event has reached its participant limit, so nobody new can join. */
+	full: boolean;
 }
 
 /** A new event's room and its organiser, who is invited to it. */
@@ -125,12 +127,12 @@ export const api = {
 	/** Gets an event's invite link from the server. Only people in the event's room may. */
 	roomInvite: (roomId: string, accessToken: string) =>
 		get<RoomInvite>(`/events/${encodeURIComponent(roomId)}/invite`, accessToken),
-	/**
-	 * Puts a name on an event's participant list; the server makes its account.
-	 * accessToken is the organiser's.
-	 */
-	addGuest: (roomId: string, name: string, accessToken: string) =>
-		post<Participant>(`/events/${encodeURIComponent(roomId)}/guests`, { name }, accessToken),
+	/** Takes someone out of an event. accessToken is an organiser's. */
+	removeParticipant: (roomId: string, userId: string, accessToken: string) =>
+		del(
+			`/events/${encodeURIComponent(roomId)}/participants/${encodeURIComponent(userId)}`,
+			accessToken
+		),
 	/** Gets an event's participant list, without logins. Only people in the event's room may. */
 	listGuests: (roomId: string, accessToken: string) =>
 		get<{ guests: Participant[] }>(`/events/${encodeURIComponent(roomId)}/guests`, accessToken),

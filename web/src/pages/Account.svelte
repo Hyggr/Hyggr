@@ -244,7 +244,6 @@
 				one.
 			</p>
 			<Button
-				variant="link"
 				name="Create account"
 				onClick={() => navigate('/create-account')}
 				class="self-start"
@@ -287,9 +286,8 @@
 		{/if}
 	</section>
 
-	<!-- Experiments -->
 	<section class="flex flex-col gap-3">
-		<Title title="Experiments" />
+		<Title title="Preferences" />
 		<p class="text-body-sm text-secondary">Only changed on this device.</p>
 		<SelectField
 			label="Pinned messages"

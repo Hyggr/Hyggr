@@ -15,9 +15,9 @@
 	{#if session.matrix && !session.matrix.hasPassword && route.path !== '/create-account'}
 		<!-- A guest can keep their account by choosing a password. -->
 		<Button
-			variant="link"
 			onClick={() => navigate('/create-account')}
 			ariaLabel="Create account"
+			size="small"
 			class="justify-self-start"
 		>
 			<!-- Phones only have room for a short label next to the title. -->

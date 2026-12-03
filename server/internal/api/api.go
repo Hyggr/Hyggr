@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/Hyggr/Hyggr/server/internal/config"
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
@@ -33,6 +34,8 @@ type Server struct {
 	mux   *http.ServeMux
 	store Store
 	bot   *matrix.Bot
+	// joinLocks holds a *sync.Mutex per event room, for admit.
+	joinLocks sync.Map
 }
 
 // New returns the API with all routes registered. bot is the logged-in bot
@@ -51,6 +54,7 @@ func New(cfg config.Config, db Store, bot *matrix.Bot) *Server {
 	s.registerEventRoutes()
 	s.registerInviteRoutes()
 	s.registerGuestRoutes()
+	s.registerParticipantRoutes()
 	return s
 }
 

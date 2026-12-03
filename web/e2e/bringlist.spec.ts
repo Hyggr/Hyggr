@@ -4,7 +4,7 @@ import {
 	acceptInvite,
 	test,
 	createEvent,
-	inviteParticipant,
+	inviteLink,
 	postBringList,
 	register,
 	unique
@@ -14,7 +14,7 @@ test('participants can add and remove items on a posted bring list', async ({ pa
 	await register(page, 'Olivia Organiser');
 	const title = unique('Picnic ');
 	await createEvent(page, { title });
-	const link = await inviteParticipant(page, title, 'Gus Guest');
+	const link = await inviteLink(page, title);
 
 	await postBringList(page, ['Chips', 'Soda']);
 
@@ -42,7 +42,7 @@ test('participants can add and remove items on a posted bring list', async ({ pa
 	await guestList
 		.getByRole('listitem')
 		.filter({ hasText: 'Napkins' })
-		.getByRole('button', { name: "I'll bring it" })
+		.getByRole('button', { name: "I'll bring this" })
 		.click();
 	await expect(guestList.getByText('1 of 3 taken')).toBeVisible();
 

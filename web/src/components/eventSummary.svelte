@@ -5,6 +5,8 @@
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import {
 		deleteEvent,
+		removePicture,
+		setPicture,
 		updateDetails,
 		type EventRoom,
 		type ReportErrors
@@ -19,9 +21,9 @@
 	import Title from './title.svelte';
 
 	/**
-	 * The event's page beside the chat: title, date, place, the description and
-	 * who's coming (with your answer and the invite link). Those who can edit
-	 * the event get a button for it.
+	 * The event's page beside the chat: title and organiser, date, place, the
+	 * description and who's coming (with your answer and the invite link).
+	 * Those who can edit the event get a button for it.
 	 */
 	let {
 		roomId,
@@ -47,8 +49,13 @@
 
 <section class="flex shrink-0 flex-col gap-2 rounded-md bg-surface p-3">
 	<div class="flex items-center gap-2">
-		<div class="min-w-0 wrap-break-word">
+		<div class="flex min-w-0 flex-col gap-1 wrap-break-word">
 			<Title title={details.title} size="ExtraLarge" />
+			{#if room.organizer}
+				<span class="text-body text-secondary"
+					>Event by <span class="font-bold text-primary">{room.organizer.name}</span></span
+				>
+			{/if}
 		</div>
 		{#if room.canEdit}
 			<Button
@@ -62,9 +69,13 @@
 		{/if}
 	</div>
 	<div class="flex items-center gap-3">
-		{#if room.picture}
-			<EventPicture mxc={room.picture} canChange={false} size="square" {reportErrors} />
-		{/if}
+		<EventPicture
+			mxc={room.picture}
+			icon={details.icon}
+			canChange={false}
+			size="square"
+			{reportErrors}
+		/>
 		<div class="flex min-w-0 flex-col gap-2">
 			<span class="flex items-center gap-2 text-body-lg text-secondary">
 				<Clock class="h-5 w-5 shrink-0 text-primary" />
@@ -78,7 +89,10 @@
 	</div>
 
 	{#if details.description}
-		<p class="pt-2 whitespace-pre-line">{details.description}</p>
+		<div class="mt-2 flex flex-col gap-1 rounded-md border border-default bg-subtle p-3">
+			<h2 class="text-h3">About</h2>
+			<p class="text-body-lg wrap-break-word whitespace-pre-line">{details.description}</p>
+		</div>
 	{/if}
 	{#if room.membership === 'invite'}
 		<div class="mt-2 flex justify-center">
@@ -94,7 +108,11 @@
 {#if editing}
 	<EditEvent
 		{details}
-		onSave={(changes) => updateDetails(roomId, changes)}
+		onSave={async (changes, newPicture) => {
+			if (Object.keys(changes).length) await updateDetails(roomId, changes);
+			if (newPicture) await setPicture(roomId, newPicture);
+			else if (newPicture === null) await removePicture(roomId);
+		}}
 		onClose={() => (editing = false)}
 		onDelete={room.canDelete
 			? async () => {
@@ -103,11 +121,7 @@
 					navigate('/home', { replace: true });
 				}
 			: undefined}
-		picture={room.canChangePicture ? picture : undefined}
+		picture={room.picture}
+		canChangePicture={room.canChangePicture}
 	/>
-	{#snippet picture()}
-		<div class="flex justify-center">
-			<EventPicture {roomId} mxc={room.picture} canChange size="small" {reportErrors} />
-		</div>
-	{/snippet}
 {/if}

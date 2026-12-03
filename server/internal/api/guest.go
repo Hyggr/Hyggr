@@ -265,11 +265,14 @@ func (s *Server) addSelfAsGuest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A deleted event's link can outlive it, so check the event is still there
-	// before making an account for it.
-	if !s.requireEvent(w, r, roomID) {
+	// (admit does) before making an account for it. On the participant list,
+	// the new name counts towards the limit.
+	unlock, ok := s.admit(w, r, roomID, "")
+	if !ok {
 		return
 	}
 	guest, ok := s.newGuest(w, r, roomID, name)
+	unlock()
 	if !ok {
 		return
 	}

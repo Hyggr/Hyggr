@@ -42,6 +42,10 @@ export interface EventDetails {
 	finalized: boolean;
 	version: number;
 	organizer: string;
+	/** A predefined icon (lib/eventIcons.ts), shown when there's no picture. */
+	icon?: string;
+	/** How many may take part, apart from those who can't go. No limit when missing or null. */
+	maxParticipants?: number | null;
 }
 
 /** One event in the lists on the home page. */
@@ -51,6 +55,7 @@ export interface EventSummary {
 	date: string | null;
 	location: string | null;
 	picture: string | null;
+	icon: string | null;
 }
 
 export const matrix = $state<{
@@ -395,7 +400,8 @@ function summary(room: Room, d: EventDetails): EventSummary {
 		title: d.title || room.name,
 		date: d.date ?? null,
 		location: d.location ?? null,
-		picture: room.getMxcAvatarUrl()
+		picture: room.getMxcAvatarUrl(),
+		icon: d.icon ?? null
 	};
 }
 

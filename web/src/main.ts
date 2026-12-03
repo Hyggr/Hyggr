@@ -5,6 +5,7 @@ import '@fontsource-variable/fraunces/wght.css';
 import '@fontsource-variable/nunito/wght.css';
 import '@fontsource-variable/nunito/wght-italic.css';
 import './app.css';
+import './lib/keyboard.ts';
 import { resume } from './lib/matrix.svelte.ts';
 
 mount(App, { target: document.getElementById('app')! });
