@@ -460,7 +460,8 @@ function toMessage(
 	ev: MatrixEvent,
 	notices: Record<string, string>
 ): ChatMessage | null {
-	if (ev.isRedacted()) return null;
+	// An edit changes the message it replaces (its getContent()), so it isn't a message of its own.
+	if (ev.isRedacted() || ev.isRelation(RelationType.Replace)) return null;
 	const type = ev.getType();
 	let body: string;
 	let poll: PollInfo | undefined;

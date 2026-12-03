@@ -642,12 +642,16 @@
 
 		{#snippet chatPolls()}
 			<ChatPoll poll={samplePoll} />
-			<ChatPoll poll={{ ...samplePoll, mine: [], canEnd: true }} onEndPoll={() => {}} />
+			<ChatPoll
+				poll={{ ...samplePoll, mine: [], canEnd: true }}
+				onEndPoll={() => {}}
+				onAddAnswer={async () => {}}
+			/>
 			<ChatPoll poll={{ ...samplePoll, ended: true }} />
 		{/snippet}
 		{@render component(
 			'chatPoll',
-			'A poll from the chat, as in the chat and on the Pinned tab: voted, yours (can be ended), and ended.',
+			'A poll from the chat, as in the chat and on the Pinned tab: voted (multiple choice), yours (can be ended and get another answer), and ended.',
 			chatPolls
 		)}
 

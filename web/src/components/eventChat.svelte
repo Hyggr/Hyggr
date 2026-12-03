@@ -10,7 +10,7 @@
 		type EventRoom,
 		type ReportErrors
 	} from '../lib/eventRoom.svelte.ts';
-	import { endPoll, votePoll } from '../lib/polls.ts';
+	import { addPollAnswer, endPoll, votePoll } from '../lib/polls.ts';
 	import type { SeenPins } from '../lib/seenPins.svelte.ts';
 	import ChatMessage from './chatMessage.svelte';
 	import { PLUGINS, pluginForMsgtype } from '../plugins/registry.ts';
@@ -222,6 +222,12 @@
 						: undefined}
 					onVote={(answerIds) => reportErrors(() => votePoll(roomId, message.id, answerIds))}
 					onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
+					onAddAnswer={async (text) => {
+						// Shown on the page, then rejected again, so the field stays open.
+						const run = addPollAnswer(roomId, message.id, text);
+						await reportErrors(() => run);
+						await run;
+					}}
 				/>
 			{/if}
 		{/each}

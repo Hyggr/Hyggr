@@ -11,7 +11,8 @@
 		multiple = false,
 		ended = false,
 		onVote,
-		children
+		children,
+		after
 	}: {
 		question: string;
 		/** Any number of choices. */
@@ -33,6 +34,8 @@
 		onVote?: (indexes: number[]) => void;
 		/** Shown below the answers, e.g. the number of votes. */
 		children?: Snippet;
+		/** Shown at the bottom, under `children`, e.g. a field to add an answer. */
+		after?: Snippet;
 	} = $props();
 
 	const total = $derived(voters ?? options.reduce((sum, _, i) => sum + (votes[i] ?? 0), 0));
@@ -107,6 +110,7 @@
 			{@render children()}
 		</div>
 	{/if}
+	{@render after?.()}
 </section>
 
 <style>

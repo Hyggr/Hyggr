@@ -1,14 +1,17 @@
 // Polls in an event's chat: standard Matrix polls (m.poll.start, .response and
 // .end), so Element and other clients show them too. One answer per person,
 // or any number of them when the poll allows more (max_selections), and
-// everyone sees the results.
+// everyone sees the results. Who started a poll can add answers to it later,
+// with a standard edit (m.replace), also after people have voted.
 
 import {
 	M_POLL_END,
 	M_POLL_KIND_DISCLOSED,
 	M_POLL_RESPONSE,
 	M_POLL_START,
+	M_TEXT,
 	PollEvent,
+	RelationType,
 	type MatrixEvent,
 	type Poll,
 	type Relations,
@@ -18,8 +21,15 @@ import {
 // The SDK's builders for poll events aren't exported from its index.
 import { PollEndEvent } from 'matrix-js-sdk/lib/extensible_events_v1/PollEndEvent';
 import { PollResponseEvent } from 'matrix-js-sdk/lib/extensible_events_v1/PollResponseEvent';
-import { PollStartEvent } from 'matrix-js-sdk/lib/extensible_events_v1/PollStartEvent';
+import {
+	PollAnswerSubevent,
+	PollStartEvent
+} from 'matrix-js-sdk/lib/extensible_events_v1/PollStartEvent';
 import { getClient } from './matrix.svelte.ts';
+
+// The same limits as Element, so polls look the same there.
+export const MAX_ANSWERS = 20;
+export const MAX_ANSWER_LENGTH = 340;
 
 /** A poll in the chat, with the votes so far. */
 export interface PollInfo {
@@ -35,7 +45,7 @@ export interface PollInfo {
 	mine: number[];
 	/** Ended polls show their final result and take no more votes. */
 	ended: boolean;
-	/** Whether you may end it: you started it and it's still open. */
+	/** Whether you may end it and add answers: you started it and it's still open. */
 	canEnd: boolean;
 }
 
@@ -170,6 +180,39 @@ export async function startPoll(
 		M_POLL_START.name,
 		ev.content as TimelineEvents[typeof M_POLL_START.name]
 	);
+}
+
+/**
+ * Adds an answer to a poll you started, as an edit of it. The answers already
+ * there keep their IDs, so the votes for them still count, also in Element.
+ * A multiple-choice poll stays one where any number can be picked.
+ */
+export async function addPollAnswer(roomId: string, pollId: string, text: string) {
+	const client = getClient();
+	// The poll as it is now, with any earlier edits.
+	const ev = client.getRoom(roomId)?.findEventById(pollId);
+	if (!ev) throw new Error('The poll is no longer in the loaded chat.');
+	const start = new PollStartEvent({
+		type: ev.getType(),
+		content: ev.getContent()
+	} as ConstructorParameters<typeof PollStartEvent>[0]);
+	const answers = [...start.answers, PollAnswerSubevent.from(crypto.randomUUID(), text)];
+	const question = start.question.text;
+	const poll = {
+		[M_POLL_START.name]: {
+			question: start.question.serialize().content,
+			kind: start.rawKind,
+			max_selections: start.maxSelections > 1 ? answers.length : 1,
+			answers: answers.map((a) => a.serialize().content)
+		},
+		// What clients that don't know polls show.
+		[M_TEXT.name]: `${question}\n${answers.map((a, i) => `${i + 1}. ${a.text}`).join('\n')}`
+	};
+	await client.sendEvent(roomId, M_POLL_START.name, {
+		...poll,
+		'm.new_content': poll,
+		'm.relates_to': { rel_type: RelationType.Replace, event_id: pollId }
+	} as unknown as TimelineEvents[typeof M_POLL_START.name]);
 }
 
 /** Votes for these answers, replacing your earlier vote. None takes your vote back. */

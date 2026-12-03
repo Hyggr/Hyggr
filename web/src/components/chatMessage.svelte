@@ -17,6 +17,7 @@
 		onDelete,
 		onVote,
 		onEndPoll,
+		onAddAnswer,
 		content
 	}: {
 		message: ChatMessage;
@@ -34,6 +35,8 @@
 		onVote?: (answerIds: string[]) => void;
 		/** For a poll you started: ends it. */
 		onEndPoll?: () => void;
+		/** Given to add an answer to a poll you started. Rejects if it fails. */
+		onAddAnswer?: (text: string) => Promise<void>;
 		/** Shown in place of the text bubble, e.g. a plugin's message such as a wheel. */
 		content?: Snippet;
 	} = $props();
@@ -189,7 +192,7 @@
 		</div>
 	{:else if message.poll}
 		<div class={'w-full rounded-md' + (highlighted ? ' outline-2 outline-accent-primary' : '')}>
-			<ChatPoll poll={message.poll} {onVote} {onEndPoll} />
+			<ChatPoll poll={message.poll} {onVote} {onEndPoll} {onAddAnswer} />
 		</div>
 	{:else}
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

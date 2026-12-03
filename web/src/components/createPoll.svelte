@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { errorMessage } from '../lib/errors.ts';
+	import { MAX_ANSWER_LENGTH, MAX_ANSWERS } from '../lib/polls.ts';
 	import Cross from '@iconify-svelte/akar-icons/cross';
 	import Button from './button.svelte';
 	import ErrorMessage from './errorMessage.svelte';
@@ -12,10 +13,6 @@
 		/** Sends the poll. The sheet closes when it resolves and shows the error if it throws. */
 		onCreate: (question: string, answers: string[], multiple: boolean) => Promise<void>;
 	} = $props();
-
-	// The same limits as Element, so polls look the same there.
-	const MAX_ANSWERS = 20;
-	const MAX_LENGTH = 340;
 
 	// A modal <dialog> styled as a sheet from the bottom, like the pinned messages.
 	let sheet = $state<HTMLDialogElement>();
@@ -89,7 +86,7 @@
 			id="poll-question"
 			bind:value={question}
 			placeholder="What should we do?"
-			maxlength={MAX_LENGTH}
+			maxlength={MAX_ANSWER_LENGTH}
 		/>
 		<fieldset class="flex flex-col gap-2">
 			<legend class="mb-2 text-label">Answers</legend>
@@ -100,7 +97,7 @@
 						id="poll-answer-{i}"
 						aria-label="Answer {i + 1}"
 						placeholder="Answer {i + 1}"
-						maxlength={MAX_LENGTH}
+						maxlength={MAX_ANSWER_LENGTH}
 						class="min-w-0 flex-1 rounded-md border border-default bg-subtle px-3 py-2 text-body placeholder:text-secondary placeholder:italic focus:outline-2 focus:outline-accent-primary"
 					/>
 					{#if answers.length > 2}

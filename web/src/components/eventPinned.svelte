@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { setPinned, type EventRoom, type ReportErrors } from '../lib/eventRoom.svelte.ts';
-	import { endPoll, votePoll } from '../lib/polls.ts';
+	import { addPollAnswer, endPoll, votePoll } from '../lib/polls.ts';
 	import type { SeenPins } from '../lib/seenPins.svelte.ts';
 	import { pluginForMsgtype } from '../plugins/registry.ts';
 	import ChatPoll from './chatPoll.svelte';
@@ -47,6 +47,12 @@
 			poll={message.poll}
 			onVote={(answerIds) => reportErrors(() => votePoll(roomId, message.id, answerIds))}
 			onEndPoll={() => reportErrors(() => endPoll(roomId, message.id))}
+			onAddAnswer={async (text) => {
+				// Shown on the page, then rejected again, so the field stays open.
+				const run = addPollAnswer(roomId, message.id, text);
+				await reportErrors(() => run);
+				await run;
+			}}
 		/>
 	{:else if message.custom && pluginForMsgtype(message.custom.msgtype)}
 		<PluginMessage {roomId} {room} {message} openedAt={null} {reportErrors} />
