@@ -156,9 +156,8 @@
 		}
 	}
 
-	/** Marks or clears a whole day in your answer, and shows who can make it. */
+	/** Marks or clears a whole day in your answer. */
 	function toggleDay(id: string) {
-		focused = id;
 		if (!send || !av) return;
 		const next = new Set(mine?.slots ?? []);
 		if (!next.delete(id)) next.add(id);
@@ -341,7 +340,8 @@
 			{:else}
 				<span class="text-caption text-secondary">
 					{#if tapToAnswer}
-						{mine ? 'Tap a day to change your answer.' : 'Tap the days you can make.'}
+						{mine ? 'Tap a day to change your answer' : 'Tap the days you can make'}, and a count to
+						see who can make it.
 					{:else}
 						{summary.answered
 							? `Tap a ${unit} to see who can make it.`

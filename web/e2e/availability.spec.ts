@@ -44,7 +44,7 @@ test('people mark the days they can make, and the organiser picks one', async ({
 	await sheet.getByRole('button', { name: 'Ask' }).click();
 	await expect(sheet).toBeHidden();
 
-	await tapDays(page, ['Fri 21 Jun', 'Thu 20 Jun']);
+	await tapDays(page, ['Thu 20 Jun', 'Fri 21 Jun']);
 	const guest = await acceptInvite(newPage, link, 'Gus Guest');
 	await tapDays(guest, ['Fri 21 Jun', 'Sun 23 Jun']);
 
