@@ -5,7 +5,8 @@
 		type = 'text',
 		value = $bindable(''),
 		label,
-		placeholder = 'Write here'
+		placeholder = 'Write here',
+		maxlength
 	}: {
 		showSearchIcon?: boolean;
 		type?: string;
@@ -13,6 +14,7 @@
 		/** What the field is for, read by screen readers (and found by tests), e.g. "Username". */
 		label?: string;
 		placeholder?: string;
+		maxlength?: number;
 	} = $props();
 </script>
 
@@ -23,6 +25,7 @@
 		aria-label={label}
 		class="w-full rounded-md border-default bg-subtle pl-2 text-body-lg placeholder:text-secondary placeholder:italic"
 		{placeholder}
+		{maxlength}
 	/>
 	{#if showSearchIcon}
 		<Search class="relative h-10 w-10 p-1" />

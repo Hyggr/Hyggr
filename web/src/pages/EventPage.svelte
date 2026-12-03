@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '../lib/errors.ts';
 	import ChatBubble from '@iconify-svelte/akar-icons/chat-bubble';
 	import Pin from '@iconify-svelte/akar-icons/pin';
 	import { tick } from 'svelte';
@@ -50,7 +51,7 @@
 		try {
 			await action();
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = errorMessage(e);
 		}
 	};
 

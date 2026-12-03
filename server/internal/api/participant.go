@@ -23,7 +23,7 @@ func (s *Server) registerParticipantRoutes() {
 // may, and not the organiser who created the event or anyone at their own
 // level or above. They can come back through the invite link.
 func (s *Server) removeParticipant(w http.ResponseWriter, r *http.Request) {
-	caller, ok := s.caller(w, r, "sign in to remove participants")
+	caller, ok := s.caller(w, r, "Sign in to remove participants.")
 	if !ok {
 		return
 	}
@@ -33,7 +33,7 @@ func (s *Server) removeParticipant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if level < matrix.OrganizerLevel {
-		writeError(w, http.StatusForbidden, "only organisers can remove participants")
+		writeError(w, http.StatusForbidden, "Only organisers can remove participants.")
 		return
 	}
 	ctx := r.Context()
@@ -44,7 +44,7 @@ func (s *Server) removeParticipant(w http.ResponseWriter, r *http.Request) {
 	// The bot, as the room's creator, is above every level but isn't listed in
 	// the power levels, so it reads as level 0.
 	if target == caller || target == s.bot.UserID || targetLevel >= level {
-		writeError(w, http.StatusForbidden, "you can't remove that participant")
+		writeError(w, http.StatusForbidden, "You can't remove that participant.")
 		return
 	}
 	membership, ok := s.membership(w, r, roomID, target)
@@ -56,13 +56,13 @@ func (s *Server) removeParticipant(w http.ResponseWriter, r *http.Request) {
 	ctx = context.WithoutCancel(ctx)
 	if err := s.store.DeleteGuest(ctx, roomID, target); err != nil && !errors.Is(err, store.ErrNotFound) {
 		slog.Error("taking a name off the list", "room_id", roomID, "user_id", target, "err", err)
-		writeError(w, http.StatusInternalServerError, "couldn't remove the participant")
+		writeError(w, http.StatusInternalServerError, "Couldn't remove the participant. Try again in a moment.")
 		return
 	}
 	if membership == "join" || membership == "invite" {
 		if err := s.bot.Kick(ctx, roomID, target); err != nil {
 			slog.Error("removing someone from an event", "room_id", roomID, "user_id", target, "err", err)
-			writeError(w, http.StatusBadGateway, "couldn't remove the participant on the homeserver")
+			writeError(w, http.StatusBadGateway, "Couldn't remove the participant. Try again in a moment.")
 			return
 		}
 	}
@@ -86,7 +86,7 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, roomID, newcomer 
 		return nil, false
 	case full:
 		lock.Unlock()
-		writeError(w, http.StatusConflict, "this event is full")
+		writeError(w, http.StatusConflict, "This event is full.")
 		return nil, false
 	}
 	return lock.Unlock, true

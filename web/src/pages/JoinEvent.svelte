@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '../lib/errors.ts';
 	import Button from '../components/button.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import InputField from '../components/inputField.svelte';
@@ -85,7 +86,7 @@
 		try {
 			navigate(eventPath(await signIn()), { replace: true });
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = errorMessage(e);
 			// The name can be on the list anyway, e.g. if signing in failed after the
 			// server added it, or someone else added it: show it, so it can be picked.
 			guests = await loadGuests(token).catch(() => guests);

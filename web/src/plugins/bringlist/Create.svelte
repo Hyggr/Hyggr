@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '../../lib/errors.ts';
 	import Cross from '@iconify-svelte/akar-icons/cross';
 	import Button from '../../components/button.svelte';
 	import ErrorMessage from '../../components/errorMessage.svelte';
@@ -45,7 +46,7 @@
 			await postBringList(roomId, title.trim(), filled);
 			close();
 		} catch (err) {
-			error = err instanceof Error ? err.message : String(err);
+			error = errorMessage(err);
 		} finally {
 			sending = false;
 		}

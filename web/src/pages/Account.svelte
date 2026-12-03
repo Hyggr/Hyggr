@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '../lib/errors.ts';
 	import ChevronLeft from '@iconify-svelte/akar-icons/chevron-left';
 	import Pencil from '@iconify-svelte/akar-icons/pencil';
 	import Avatar from '../components/avatar.svelte';
@@ -44,7 +45,7 @@
 			await action();
 			if (done) notice = done;
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = errorMessage(e);
 		} finally {
 			busy = false;
 		}

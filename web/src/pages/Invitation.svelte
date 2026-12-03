@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { errorMessage } from '../lib/errors.ts';
 	import Button from '../components/button.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import TextField from '../components/textField.svelte';
@@ -66,7 +67,7 @@
 			if (joined) navigate(eventPath(joined));
 			else navigate(`/join?token=${encodeURIComponent(token)}`);
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = errorMessage(e);
 		} finally {
 			joining = false;
 		}

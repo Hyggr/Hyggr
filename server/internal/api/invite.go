@@ -40,11 +40,11 @@ func (s *Server) inviteRoom(w http.ResponseWriter, r *http.Request) (string, boo
 	roomID, err := s.store.LookupInvite(r.Context(), r.PathValue("token"))
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		writeError(w, http.StatusNotFound, "this invite link isn't valid")
+		writeError(w, http.StatusNotFound, "This invite link doesn't work.")
 		return "", false
 	case err != nil:
 		slog.Error("looking up an invite", "err", err)
-		writeError(w, http.StatusInternalServerError, "couldn't look up the invite")
+		writeError(w, http.StatusInternalServerError, "Couldn't load the invite. Try again in a moment.")
 		return "", false
 	}
 	return roomID, true
@@ -60,7 +60,7 @@ func (s *Server) lookupInvite(w http.ResponseWriter, r *http.Request) {
 	details, err := s.bot.EventDetails(ctx, roomID)
 	if err != nil {
 		slog.Error("reading an invited event's details", "room_id", roomID, "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't load the event")
+		writeError(w, http.StatusBadGateway, "Couldn't load the event. Try again in a moment.")
 		return
 	}
 	picture, err := s.bot.RoomPicture(ctx, roomID)
@@ -99,22 +99,22 @@ func (s *Server) invitePicture(w http.ResponseWriter, r *http.Request) {
 	mxc, err := s.bot.RoomPicture(r.Context(), roomID)
 	if err != nil {
 		slog.Error("reading an invited event's picture", "room_id", roomID, "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't load the picture")
+		writeError(w, http.StatusBadGateway, "Couldn't load the picture. Try again in a moment.")
 		return
 	}
 	if mxc == "" {
-		writeError(w, http.StatusNotFound, "this event has no picture")
+		writeError(w, http.StatusNotFound, "This event has no picture.")
 		return
 	}
 	img, contentType, err := s.bot.DownloadPicture(r.Context(), mxc, 800, 600)
 	if err != nil {
 		slog.Error("downloading an invited event's picture", "room_id", roomID, "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't load the picture")
+		writeError(w, http.StatusBadGateway, "Couldn't load the picture. Try again in a moment.")
 		return
 	}
 	// Only ever serve an image from our own origin, whatever was uploaded.
 	if !strings.HasPrefix(contentType, "image/") {
-		writeError(w, http.StatusNotFound, "this event has no picture")
+		writeError(w, http.StatusNotFound, "This event has no picture.")
 		return
 	}
 	w.Header().Set("Content-Type", contentType)
@@ -138,11 +138,11 @@ func (s *Server) joinInvite(w http.ResponseWriter, r *http.Request) {
 	allowed, err := s.mayJoinWithAccount(r, roomID, userID)
 	if err != nil {
 		slog.Error("checking whether someone joining is a guest", "room_id", roomID, "err", err)
-		writeError(w, http.StatusInternalServerError, "couldn't check your account")
+		writeError(w, http.StatusInternalServerError, "Couldn't check your account. Try again in a moment.")
 		return
 	}
 	if !allowed {
-		writeError(w, http.StatusForbidden, "pick your name from the participant list instead")
+		writeError(w, http.StatusForbidden, "Pick your name from the participant list instead.")
 		return
 	}
 	unlock, ok := s.admit(w, r, roomID, userID)
@@ -159,7 +159,7 @@ func (s *Server) joinInvite(w http.ResponseWriter, r *http.Request) {
 // event their invite link leads to. If it can't, it writes the error and
 // returns false.
 func (s *Server) linkCaller(w http.ResponseWriter, r *http.Request) (userID, roomID string, ok bool) {
-	userID, ok = s.caller(w, r, "sign in to join with your account")
+	userID, ok = s.caller(w, r, "Sign in to join with your account.")
 	if !ok {
 		return "", "", false
 	}
@@ -180,12 +180,12 @@ func (s *Server) inviteCaller(w http.ResponseWriter, r *http.Request, roomID, us
 	err := s.bot.Invite(r.Context(), roomID, userID)
 	if matrix.HasCode(err, "M_FORBIDDEN") {
 		// E.g. they were banned from the event.
-		writeError(w, http.StatusForbidden, "you can't join this event")
+		writeError(w, http.StatusForbidden, "You can't join this event.")
 		return false
 	}
 	if err != nil {
 		slog.Error("inviting someone with an invite link", "room_id", roomID, "user_id", userID, "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		writeError(w, http.StatusBadGateway, "Something went wrong on our side. Try again in a moment.")
 		return false
 	}
 	return true
@@ -215,32 +215,32 @@ func (s *Server) mayJoinWithAccount(r *http.Request, roomID, userID string) (boo
 func (s *Server) roomInvite(w http.ResponseWriter, r *http.Request) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || token == "" {
-		writeError(w, http.StatusUnauthorized, "sign in to see the invite link")
+		writeError(w, http.StatusUnauthorized, "Sign in to see the invite link.")
 		return
 	}
 	roomID := r.PathValue("roomId")
 	inRoom, err := s.bot.InRoom(r.Context(), token, roomID)
 	switch {
 	case matrix.HasCode(err, "M_UNKNOWN_TOKEN"):
-		writeError(w, http.StatusUnauthorized, "your sign-in isn't valid any more")
+		writeError(w, http.StatusUnauthorized, "You've been signed out. Sign in again.")
 		return
 	case err != nil:
 		slog.Error("checking the caller's rooms", "err", err)
-		writeError(w, http.StatusBadGateway, "couldn't reach the homeserver")
+		writeError(w, http.StatusBadGateway, "Something went wrong on our side. Try again in a moment.")
 		return
 	case !inRoom:
-		writeError(w, http.StatusForbidden, "only people in the event can see its invite link")
+		writeError(w, http.StatusForbidden, "Only people in the event can see its invite link.")
 		return
 	}
 
 	inviteToken, err := s.store.RoomInvite(r.Context(), roomID)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		writeError(w, http.StatusNotFound, "this event has no invite link")
+		writeError(w, http.StatusNotFound, "This event has no invite link.")
 		return
 	case err != nil:
 		slog.Error("looking up an event's invite link", "room_id", roomID, "err", err)
-		writeError(w, http.StatusInternalServerError, "couldn't look up the invite link")
+		writeError(w, http.StatusInternalServerError, "Couldn't load the invite link. Try again in a moment.")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"inviteLink": s.inviteLink(inviteToken)})
