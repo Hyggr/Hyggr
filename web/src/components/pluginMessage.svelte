@@ -47,7 +47,12 @@
 	<plugin.Message
 		{roomId}
 		{message}
-		event={{ details: room.details, myUserId: room.myUserId, participants: participants(room) }}
+		event={{
+			details: room.details,
+			myUserId: room.myUserId,
+			organizers: room.organizers,
+			participants: participants(room)
+		}}
 		setDetails={room.canEdit
 			? (changes) => reported(() => updateDetails(roomId, changes))
 			: undefined}

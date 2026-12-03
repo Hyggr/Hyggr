@@ -1,8 +1,8 @@
 // "When are you free?": one chat message (m.room.message with msgtype
 // "hyggr.availability") offering some days, or some days split into time
 // slots. Everyone marks the ones they can make with a follow-up
-// (hyggr.availability.answer), and the message shows
-// when the most people, ideally everyone, are free.
+// (hyggr.availability.answer), and the message shows a heat map of when
+// people are free.
 //
 // Two kinds:
 // - days: whole days, as calendar dates ("2026-12-05"), the same date for
@@ -11,17 +11,25 @@
 //   absolute time (ISO, UTC), so people in another timezone see the slots in
 //   their own time.
 //
-// A slot is named "<day index>:<slot index>"; a whole day is slot 0. Each
-// answer lists all the slots someone can make, and their latest one counts.
-// An empty list means none work for them, which is still an answer.
+// Who posted it and the organisers can change the days and times later with
+// a follow-up (hyggr.availability.edit) holding the whole new content; the
+// latest one counts. Its kind can't change.
+//
+// In here a slot is named "<day index>:<slot index>"; a whole day is slot 0.
+// Answers name slots by when they are instead (a date, or a slot's start in
+// ISO), so they keep meaning the same slots after an edit. Each answer lists
+// all the slots someone can make, and their latest one counts. An empty list
+// means none work for them, which is still an answer.
 
 import type { RelatedEvent } from '../../lib/relations.ts';
 import { formatClock, formatDay, toDateField } from '../../lib/format.ts';
 import { getClient } from '../../lib/matrix.svelte.ts';
 
 export const AVAILABILITY_MSGTYPE = 'hyggr.availability';
-/** Content: { slots: the slot ids you can make }. Replaces your earlier answer. */
+/** Content: { slots: the slot keys you can make }. Replaces your earlier answer. */
 export const ANSWER_TYPE = 'hyggr.availability.answer';
+/** Content: the whole new Availability. Only counts from who posted it or an organiser. */
+export const EDIT_TYPE = 'hyggr.availability.edit';
 
 export const MAX_DAYS = 14;
 /** How far apart the first and last day offered may be. */
@@ -65,13 +73,18 @@ export function slotStart(av: Availability, day: number, slot: number): Date {
 	return new Date(new Date(av.starts[day]).getTime() + slot * SLOT_MINUTES * 60_000);
 }
 
+/** A slot by when it is, as answers name it: its date, or its start in ISO. */
+export function slotKey(av: Availability, day: number, slot: number): string {
+	return av.kind === 'days' ? av.dates[day] : slotStart(av, day, slot).toISOString();
+}
+
 // Read back to catch dates that don't exist, e.g. "2026-02-31", which Date rolls over.
 const isDate = (d: unknown): d is string =>
 	typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && toDateField(localDate(d)) === d;
 
 const isTime = (t: unknown): t is string => typeof t === 'string' && !Number.isNaN(Date.parse(t));
 
-/** A message's content as an Availability, or null if it's malformed. */
+/** A message's (or an edit's) content as an Availability, or null if it's malformed. */
 export function toAvailability(content: Record<string, unknown> | undefined): Availability | null {
 	if (!content) return null;
 	const title =
@@ -126,18 +139,23 @@ function atClock(date: Date, minutes: number): Date {
 	return d;
 }
 
-/**
- * What to post, from the dates picked and, for times, the daily window
- * ("17:00" to "22:00") in your timezone. Returns an error message instead
- * when it doesn't make sense.
- */
-export function buildAvailability(input: {
+/** "07:00" for 7, and "24:00" for midnight at the end of the day. */
+export const hourClock = (hour: number) => `${String(hour).padStart(2, '0')}:00`;
+
+export interface FormInput {
 	title: string;
 	kind: 'days' | 'times';
 	dates: string[];
+	/** The daily window for times, in whole hours ("17:00" to "22:00", or up to "24:00"). */
 	fromTime: string;
 	toTime: string;
-}): Availability | string {
+}
+
+/**
+ * What to post, from the dates picked and, for times, the daily window in
+ * your timezone. Returns an error message instead when it doesn't make sense.
+ */
+export function buildAvailability(input: FormInput): Availability | string {
 	const title = input.title.trim() || DEFAULT_TITLE;
 	const dates = [...new Set(input.dates)].filter(isDate).sort();
 	if (!dates.length) return 'Pick at least one day.';
@@ -154,6 +172,22 @@ export function buildAvailability(input: {
 	return { kind: 'times', title, starts, slotsPerDay: minutes / SLOT_MINUTES };
 }
 
+/** The form's fields for changing `av`: its dates and, for times, its daily window in your timezone. */
+export function formInput(av: Availability): FormInput {
+	const dates = Array.from({ length: dayCount(av) }, (_, d) => toDateField(slotStart(av, d, 0)));
+	if (av.kind === 'days') {
+		return { title: av.title, kind: 'days', dates, fromTime: '17:00', toTime: '22:00' };
+	}
+	const hour = slotStart(av, 0, 0).getHours();
+	return {
+		title: av.title,
+		kind: 'times',
+		dates,
+		fromTime: hourClock(hour),
+		toTime: hourClock(Math.min(24, hour + av.slotsPerDay))
+	};
+}
+
 /** "Fri 5 Dec" or "Fri 5 Dec, 18:00–20:00" for slots `from` up to (not including) `to`. */
 export function formatSlots(av: Availability, day: number, from: number, to: number): string {
 	const start = slotStart(av, day, from);
@@ -165,74 +199,110 @@ export interface Answer {
 	userId: string;
 	name: string;
 	own: boolean;
+	/** Slot ids ("<day>:<slot>") in the current days and times. */
 	slots: Set<string>;
 }
 
-/** Everyone's latest answer. `related` must be oldest first. Unknown slot ids are dropped. */
-export function answers(av: Availability, related: RelatedEvent[]): Answer[] {
-	const valid = new Set(allSlots(av));
-	const byUser = new Map<string, Answer>();
+// Answers sent before edits existed name slots by index, in the days and
+// times there were when they were sent.
+const isIndexId = (id: string) => /^\d+:\d+$/.test(id);
+
+/** Times are compared as instants, however the ISO text is written. */
+const normalKey = (av: Availability, key: string) =>
+	av.kind === 'days' ? key : String(Date.parse(key));
+
+/**
+ * The days and times as they are now, after any edits, and everyone's latest
+ * answer to them. `related` must be oldest first; `mayEdit` says whose edits
+ * count. Answers lose the slots that no longer exist.
+ */
+export function resolve(
+	original: Availability,
+	related: RelatedEvent[],
+	mayEdit: (userId: string) => boolean
+): { av: Availability; answers: Answer[] } {
+	let av = original;
+	const byUser = new Map<string, { ev: RelatedEvent; keys: string[] }>();
 	for (const ev of related) {
-		if (ev.type !== ANSWER_TYPE || !Array.isArray(ev.content.slots)) continue;
-		const slots = new Set(
-			ev.content.slots.filter((id): id is string => typeof id === 'string' && valid.has(id))
-		);
-		// Deleted and re-added, so the latest answer is last.
-		byUser.delete(ev.senderId);
-		byUser.set(ev.senderId, {
-			userId: ev.senderId,
-			name: ev.senderName,
-			own: ev.own,
-			slots
-		});
+		if (ev.type === EDIT_TYPE && mayEdit(ev.senderId)) {
+			const edited = toAvailability(ev.content);
+			if (edited?.kind === original.kind) av = edited;
+		} else if (ev.type === ANSWER_TYPE && Array.isArray(ev.content.slots)) {
+			const keys: string[] = [];
+			for (const id of ev.content.slots) {
+				if (typeof id !== 'string') continue;
+				if (!isIndexId(id)) keys.push(id);
+				else {
+					const [d, s] = parseSlotId(id);
+					if (d < dayCount(av) && s < slotsPerDay(av)) keys.push(slotKey(av, d, s));
+				}
+			}
+			// Deleted and re-added, so the latest answer is last.
+			byUser.delete(ev.senderId);
+			byUser.set(ev.senderId, { ev, keys });
+		}
 	}
-	return [...byUser.values()];
+
+	const final = av;
+	const idOf = new Map(
+		allSlots(final).map((id) => {
+			const [d, s] = parseSlotId(id);
+			return [normalKey(final, slotKey(final, d, s)), id];
+		})
+	);
+	const answers = [...byUser.values()].map(({ ev, keys }) => ({
+		userId: ev.senderId,
+		name: ev.senderName,
+		own: ev.own,
+		slots: new Set(
+			keys.map((k) => idOf.get(normalKey(final, k))).filter((id): id is string => !!id)
+		)
+	}));
+	return { av: final, answers };
 }
 
-/** Consecutive slots on one day that the same people can make. */
+/** Consecutive slots on one day. */
 export interface Range {
 	day: number;
 	from: number;
 	/** The slot after the last one. */
 	to: number;
-	/** Who can make all of it. */
-	people: Answer[];
 }
 
 interface Summary {
 	answered: number;
 	/** Who can make each slot. */
 	free: Map<string, Answer[]>;
-	/** How many can make the best slots; 0 when nobody can make any. */
-	best: number;
-	/** The best slots, joined into ranges where the same people can make them. */
-	bestRanges: Range[];
 }
 
 export function summarize(av: Availability, all: Answer[]): Summary {
 	const free = new Map<string, Answer[]>();
 	for (const id of allSlots(av)) free.set(id, []);
 	for (const a of all) for (const id of a.slots) free.get(id)?.push(a);
-	const best = Math.max(0, ...[...free.values()].map((p) => p.length));
-
-	const bestRanges: Range[] = [];
-	if (best > 0) {
-		for (let d = 0; d < dayCount(av); d++) {
-			let current: Range | null = null;
-			for (let s = 0; s < slotsPerDay(av); s++) {
-				const people = free.get(slotId(d, s)) ?? [];
-				if (people.length !== best) current = null;
-				else if (current && samePeople(current.people, people)) current.to = s + 1;
-				else bestRanges.push((current = { day: d, from: s, to: s + 1, people }));
-			}
-		}
-	}
-	return { answered: all.length, free, best, bestRanges };
+	return { answered: all.length, free };
 }
 
-// Every slot's list is filled in the order of `all`, so comparing in order is enough.
-const samePeople = (a: Answer[], b: Answer[]) =>
-	a.length === b.length && a.every((p, i) => p === b[i]);
+/**
+ * The slots around `id` on its day that the same people can make, e.g. the
+ * whole evening when the same friends are free all of it. Just the slot when
+ * nobody can make it.
+ */
+export function rangeAround(av: Availability, free: Map<string, Answer[]>, id: string): Range {
+	const [day, slot] = parseSlotId(id);
+	const people = free.get(id) ?? [];
+	// Every slot's list is filled in the same order, so comparing in order is enough.
+	const same = (s: number) => {
+		const other = free.get(slotId(day, s)) ?? [];
+		return other.length === people.length && other.every((p, i) => p === people[i]);
+	};
+	let from = slot;
+	let to = slot + 1;
+	if (people.length) {
+		while (from > 0 && same(from - 1)) from--;
+		while (to < slotsPerDay(av) && same(to)) to++;
+	}
+	return { day, from, to };
+}
 
 /**
  * The event date for a range: its start and end for times. For a whole day,
@@ -254,7 +324,14 @@ export function rangeDate(
 	return { date: atClock(slotStart(av, range.day, 0), minutes).toISOString(), endDate: null };
 }
 
-export const answerContent = (slots: Iterable<string>) => ({ slots: [...slots].sort() });
+/** An answer's content, from slot ids in `av`. */
+export function answerContent(av: Availability, slots: Iterable<string>) {
+	const keys = [...slots].map((id) => {
+		const [d, s] = parseSlotId(id);
+		return slotKey(av, d, s);
+	});
+	return { slots: keys.sort() };
+}
 
 export async function postAvailability(roomId: string, av: Availability): Promise<void> {
 	const days = dayCount(av);

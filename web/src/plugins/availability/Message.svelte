@@ -5,18 +5,21 @@
 	import ErrorMessage from '../../components/errorMessage.svelte';
 	import InputField from '../../components/inputField.svelte';
 	import Sheet from '../../components/sheet.svelte';
-	import Tabs from '../../components/tabs.svelte';
 	import Title from '../../components/title.svelte';
 	import { toTimeField } from '../../lib/format.ts';
 	import type { MessageProps } from '../types.ts';
+	import Form from './Form.svelte';
 	import Grid from './Grid.svelte';
 	import {
 		ANSWER_TYPE,
 		answerContent,
-		answers,
+		EDIT_TYPE,
 		formatSlots,
+		formInput,
 		parseSlotId,
+		rangeAround,
 		rangeDate,
+		resolve,
 		slotStart,
 		summarize,
 		toAvailability,
@@ -25,33 +28,41 @@
 	} from './availability.ts';
 
 	/**
-	 * "When are you free?" in the chat: when the most people can make it, and
-	 * who hasn't answered. A tab switches to the heat map of everyone's answers,
-	 * so the message stays short on a phone. You mark your own times in a sheet.
-	 * An organiser can make a best time the event's date.
+	 * "When are you free?" in the chat: a heat map of everyone's answers, and
+	 * who hasn't answered. Tapping a day or time shows who can make it, and lets
+	 * an organiser make it the event's date. You mark your own times in a sheet.
+	 * Who posted it and the organisers can change the days and times.
 	 */
 	let { message, event, setDetails, send }: MessageProps = $props();
 
-	// The chat hands over a new copy of the content and the answers on every
-	// sync. Comparing them as text keeps `av` and `all` the same until they
-	// really change, so the summary and the grid aren't worked out again each time.
-	const avText = $derived(JSON.stringify(toAvailability(message.custom?.content)));
-	const av = $derived(JSON.parse(avText) as Availability | null);
-	// An answer's content never changes; a new answer is a new event.
+	const original = $derived(toAvailability(message.custom?.content));
+
+	/** Whose edits count: who posted it, and the organisers. */
+	const mayEdit = (userId: string) =>
+		userId === message.senderId || event.organizers.includes(userId);
+
+	// The chat hands over a new copy of the content and the follow-ups on every
+	// sync. Keying them as text keeps `av` and `all` the same until they really
+	// change, so the summary and the grid aren't worked out again each time.
+	// A follow-up's content never changes; a new one is a new event.
 	const relatedKey = $derived(
-		(message.custom?.related ?? []).map((e) => `${e.id}:${e.state}:${e.senderName}`).join()
+		(message.custom?.related ?? []).map((e) => `${e.id}:${e.state}:${e.senderName}`).join() +
+			'|' +
+			event.organizers.join() +
+			'|' +
+			JSON.stringify(original)
 	);
-	const all = $derived.by(() => {
+	const resolved = $derived.by(() => {
 		void relatedKey;
-		return av
-			? answers(
-					av,
-					untrack(() => message.custom?.related ?? [])
-				)
-			: [];
+		return untrack(() =>
+			original ? resolve(original, message.custom?.related ?? [], mayEdit) : null
+		);
 	});
+	const av = $derived(resolved?.av ?? null);
+	const all = $derived(resolved?.answers ?? []);
 	const summary = $derived(av && summarize(av, all));
 	const mine = $derived(all.find((a) => a.own));
+	const canChange = $derived(!!send && mayEdit(event.myUserId));
 
 	// The event's participants who haven't answered.
 	const waiting = $derived(
@@ -60,11 +71,6 @@
 			.map((p) => (p.userId === event.myUserId ? 'you' : p.name))
 	);
 
-	const SHOWN_RANGES = 3;
-	let allRanges = $state(false);
-	let view = $state<string>('best');
-	// The same message can be in the page more than once.
-	const uid = $props.id();
 	const SHOWN_WAITING = 4;
 	const unit = $derived(av?.kind === 'days' ? 'day' : 'time');
 
@@ -75,13 +81,6 @@
 		const shown = waiting.slice(0, SHOWN_WAITING);
 		const more = waiting.length - shown.length;
 		return `${answered} · Waiting for ${shown.join(', ')}${more ? ` and ${more} more` : ''}`;
-	});
-
-	const heading = $derived.by(() => {
-		if (!summary) return '';
-		if (summary.best < summary.answered)
-			return `Most people (${summary.best} of ${summary.answered}) can make`;
-		return summary.answered === 1 ? 'Best time so far' : `Everyone (${summary.answered}) can make`;
 	});
 
 	const names = (people: { name: string; own: boolean }[]) =>
@@ -112,10 +111,10 @@
 	}
 
 	async function save() {
-		if (!send || saving) return;
+		if (!send || !av || saving) return;
 		saving = true;
 		try {
-			await send(ANSWER_TYPE, answerContent(draft));
+			await send(ANSWER_TYPE, answerContent(av, draft));
 			sheet?.close();
 		} catch {
 			// Shown on the event page.
@@ -124,25 +123,53 @@
 		}
 	}
 
+	// Changing the days and times, in another sheet. The form is made again each time it opens.
+	let changeSheet = $state<Sheet>();
+	let changing = $state(false);
+	let changeOpened = $state(0);
+
+	function startChange() {
+		changeOpened++;
+		changeSheet?.open();
+	}
+
+	async function change(next: Availability) {
+		if (!send) return;
+		changing = true;
+		try {
+			await send(EDIT_TYPE, { ...next });
+			changeSheet?.close();
+		} catch {
+			// Shown on the event page.
+		} finally {
+			changing = false;
+		}
+	}
+
 	// The slot tapped in the heat map, to show who can make it.
 	let focused = $state<string | null>(null);
 	const focusedInfo = $derived.by(() => {
-		if (!av || !summary || !focused) return null;
+		if (!av || !summary || !focused || !summary.free.has(focused)) return null;
 		const [d, s] = parseSlotId(focused);
 		const can = summary.free.get(focused) ?? [];
 		return {
 			when: formatSlots(av, d, s, s + 1),
 			can,
-			cant: all.filter((a) => !can.includes(a))
+			cant: all.filter((a) => !can.includes(a)),
+			range: rangeAround(av, summary.free, focused)
 		};
 	});
 
-	// Making a best time the event's date: which range, and for a whole day the time.
-	let using = $state<string | null>(null);
-	const rangeKey = (r: Range) => `${r.day}:${r.from}:${r.to}`;
+	// Making the tapped time the event's date: for a whole day, also the time.
+	let using = $state(false);
 	let time = $state('');
 	let useError = $state('');
 	let settingDate = $state(false);
+
+	$effect(() => {
+		void focused;
+		using = false;
+	});
 
 	/** The event's current time of day ("19:00"), to suggest for a whole day. */
 	function currentTime(): string {
@@ -150,8 +177,8 @@
 		return Number.isNaN(d.getTime()) ? '' : toTimeField(d);
 	}
 
-	function startUsing(range: Range) {
-		using = rangeKey(range);
+	function startUsing() {
+		using = true;
 		time = currentTime();
 		useError = '';
 	}
@@ -167,7 +194,7 @@
 		settingDate = true;
 		try {
 			await setDetails(when);
-			using = null;
+			using = false;
 		} catch {
 			// Shown on the event page.
 		} finally {
@@ -187,119 +214,61 @@
 {#if !av || !summary}
 	<p class="rounded-md border border-default bg-canvas px-4 py-2">{message.body}</p>
 {:else}
-	{#snippet allTimes()}
-		<Grid {av} mode="heat" free={summary.free} answered={summary.answered} bind:focused />
-		{#if focusedInfo}
-			<div class="flex flex-col gap-1 rounded-md bg-subtle px-3 py-2 text-body-sm">
-				<span class="text-label-sm">{focusedInfo.when}</span>
-				<span><span class="text-going">Can:</span> {names(focusedInfo.can) || 'nobody'}</span>
-				{#if focusedInfo.cant.length}
-					<span><span class="text-cant-go">Can't:</span> {names(focusedInfo.cant)}</span>
-				{/if}
-			</div>
-		{:else}
-			<span class="text-caption text-secondary">Tap a {unit} to see who can make it.</span>
-		{/if}
-	{/snippet}
-
-	{#snippet bestTimes()}
-		<div class="flex flex-col gap-2">
-			<h3 class={'text-label ' + (summary.best === summary.answered ? 'text-going' : '')}>
-				{heading}
-			</h3>
-			<ul class="flex flex-col divide-y divide-default">
-				{#each summary.bestRanges.slice(0, allRanges ? undefined : SHOWN_RANGES) as range (rangeKey(range))}
-					<li class="flex flex-col gap-1 py-2">
-						<div class="flex items-center gap-2">
-							<span class="min-w-0 flex-1 text-label-sm">
-								{formatSlots(av, range.day, range.from, range.to)}
-							</span>
-							{#if isEventDate(range)}
-								<span class="shrink-0 text-body-sm text-going">The event's date</span>
-							{:else if setDetails && using !== rangeKey(range)}
-								<Button
-									variant="link"
-									name="Use this time"
-									onClick={() => startUsing(range)}
-									class="shrink-0"
-								/>
-							{/if}
-						</div>
-						<span class="text-body-sm text-secondary">{names(range.people)}</span>
-						{#if using === rangeKey(range)}
-							<form
-								onsubmit={(e) => useRange(e, range)}
-								class="flex flex-col gap-2 rounded-md bg-subtle p-3"
-							>
-								{#if av.kind === 'days'}
-									<InputField
-										label="What time does it start?"
-										type="time"
-										bind:value={time}
-										oninput={() => (useError = '')}
-										disabled={settingDate}
-									/>
-								{:else}
-									<span class="text-body-sm"> Make this the event's date and time? </span>
-								{/if}
-								<ErrorMessage message={useError} />
-								<div class="flex justify-end gap-2">
-									<Button
-										variant="secondary"
-										name="Cancel"
-										onClick={() => (using = null)}
-										disabled={settingDate}
-									/>
-									<Button type="submit" name="Set the date" disabled={settingDate} />
-								</div>
-							</form>
-						{/if}
-					</li>
-				{/each}
-			</ul>
-			{#if summary.bestRanges.length > SHOWN_RANGES}
-				<Button
-					variant="link"
-					name={allRanges ? 'Show fewer' : `Show ${summary.bestRanges.length - SHOWN_RANGES} more`}
-					onClick={() => (allRanges = !allRanges)}
-					class="self-start"
-				/>
-			{/if}
-		</div>
-	{/snippet}
-
 	<section class="overflow-hidden rounded-md border border-default bg-surface">
 		<div class="bg-accent-primary px-4 py-3 text-center text-on-accent">
 			<Title title={av.title} />
 		</div>
 
 		<div class="flex flex-col gap-3 px-4 py-3">
-			{#if summary.answered === 0}
-				<p class="text-body-sm text-secondary">Nobody has answered yet.</p>
-			{:else}
-				<Tabs
-					id="{uid}-view"
-					label="What to show"
-					tabs={[
-						{ id: 'best', label: `Best ${unit}s` },
-						{ id: 'all', label: `All ${unit}s` }
-					]}
-					bind:selected={view}
-				/>
-				<div
-					id="{uid}-view-panel-{view}"
-					role="tabpanel"
-					aria-labelledby="{uid}-view-tab-{view}"
-					class="flex flex-col gap-3"
-				>
-					{#if view === 'all'}
-						{@render allTimes()}
-					{:else if summary.best === 0}
-						<p class="text-body-sm text-secondary">None of these work for anyone who answered.</p>
-					{:else}
-						{@render bestTimes()}
+			<Grid {av} mode="heat" free={summary.free} answered={summary.answered} bind:focused />
+			{#if focusedInfo}
+				{@const range = focusedInfo.range}
+				<div class="flex flex-col gap-1 rounded-md bg-subtle px-3 py-2 text-body-sm">
+					<span class="text-label-sm">{focusedInfo.when}</span>
+					<span><span class="text-going">Can:</span> {names(focusedInfo.can) || 'nobody'}</span>
+					{#if focusedInfo.cant.length}
+						<span><span class="text-cant-go">Can't:</span> {names(focusedInfo.cant)}</span>
+					{/if}
+					{#if isEventDate(range)}
+						<span class="text-going">The event's date</span>
+					{:else if setDetails && !using}
+						<Button variant="link" name="Use this time" onClick={startUsing} class="self-start" />
+					{/if}
+					{#if using}
+						<form
+							onsubmit={(e) => useRange(e, range)}
+							class="mt-1 flex flex-col gap-2 border-t border-default pt-2"
+						>
+							{#if av.kind === 'days'}
+								<InputField
+									label="What time does it start?"
+									type="time"
+									bind:value={time}
+									oninput={() => (useError = '')}
+									disabled={settingDate}
+								/>
+							{:else}
+								<span>
+									Make {formatSlots(av, range.day, range.from, range.to)} the event's date and time?
+								</span>
+							{/if}
+							<ErrorMessage message={useError} />
+							<div class="flex justify-end gap-2">
+								<Button
+									variant="secondary"
+									name="Cancel"
+									onClick={() => (using = false)}
+									disabled={settingDate}
+								/>
+								<Button type="submit" name="Set the date" disabled={settingDate} />
+							</div>
+						</form>
 					{/if}
 				</div>
+			{:else}
+				<span class="text-caption text-secondary">
+					{summary.answered ? `Tap a ${unit} to see who can make it.` : 'Nobody has answered yet.'}
+				</span>
 			{/if}
 
 			{#if send}
@@ -307,6 +276,14 @@
 					variant={mine ? 'secondary' : 'primary'}
 					name={mine ? 'Change your answer' : "Mark when you're free"}
 					onClick={edit}
+				/>
+			{/if}
+			{#if canChange}
+				<Button
+					variant="link"
+					name="Change the days and times"
+					onClick={startChange}
+					class="self-center"
 				/>
 			{/if}
 		</div>
@@ -340,6 +317,26 @@
 					disabled={saving}
 				/>
 			{/snippet}
+		</Sheet>
+	{/if}
+
+	{#if canChange}
+		<Sheet
+			bind:this={changeSheet}
+			title="Change the days and times"
+			subtitle={av.title}
+			busy={changing}
+		>
+			{#key changeOpened}
+				<Form
+					initial={formInput(av)}
+					lockKind
+					submitName="Save"
+					busy={changing}
+					onsubmit={change}
+					oncancel={() => changeSheet?.close()}
+				/>
+			{/key}
 		</Sheet>
 	{/if}
 {/if}

@@ -1,6 +1,6 @@
 import Calendar from '@iconify-svelte/akar-icons/calendar';
 import type { Plugin } from '../types.ts';
-import { AVAILABILITY_MSGTYPE } from './availability.ts';
+import { AVAILABILITY_MSGTYPE, EDIT_TYPE } from './availability.ts';
 import Create from './Create.svelte';
 import Message from './Message.svelte';
 
@@ -12,5 +12,6 @@ export default {
 	msgtype: AVAILABILITY_MSGTYPE,
 	Create,
 	Message,
-	followUps: true
+	followUps: true,
+	notices: { [EDIT_TYPE]: 'changed the days and times' }
 } satisfies Plugin;
