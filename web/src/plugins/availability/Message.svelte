@@ -90,6 +90,9 @@
 	// While saving, the sheet stays open, so a failed save keeps your draft.
 	let sheet = $state<Sheet>();
 	let draft = $state(new SvelteSet<string>());
+	// The days and times as the sheet opened, which the draft's slot ids are in,
+	// so a change to them meanwhile doesn't move your marks.
+	let draftAv = $state.raw<Availability | null>(null);
 	let saving = $state(false);
 	// Save is only on the last week, so a later one isn't missed.
 	let page = $state(0);
@@ -100,6 +103,7 @@
 
 	function edit() {
 		draft = new SvelteSet(mine?.slots ?? []);
+		draftAv = av;
 		page = 0;
 		sheet?.open();
 	}
@@ -111,10 +115,10 @@
 	}
 
 	async function save() {
-		if (!send || !av || saving) return;
+		if (!send || !draftAv || saving) return;
 		saving = true;
 		try {
-			await send(ANSWER_TYPE, answerContent(av, draft));
+			await send(ANSWER_TYPE, answerContent(draftAv, draft));
 			sheet?.close();
 		} catch {
 			// Shown on the event page.
@@ -148,6 +152,12 @@
 
 	// The slot tapped in the heat map, to show who can make it.
 	let focused = $state<string | null>(null);
+	// A slot id means another time once the days and times change, so let go of it then.
+	const avText = $derived(JSON.stringify(av));
+	$effect(() => {
+		void avText;
+		focused = null;
+	});
 	const focusedInfo = $derived.by(() => {
 		if (!av || !summary || !focused || !summary.free.has(focused)) return null;
 		const [d, s] = parseSlotId(focused);
@@ -301,7 +311,7 @@
 						? 'Tap the days you can make.'
 						: 'Tap or drag over the times you can make.'}
 				</p>
-				<Grid {av} mode="edit" selected={draft} bind:page bind:lastPage />
+				<Grid av={draftAv ?? av} mode="edit" selected={draft} bind:page bind:lastPage />
 			</div>
 			{#snippet footer()}
 				<Button

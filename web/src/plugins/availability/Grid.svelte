@@ -56,6 +56,8 @@
 	const allDays = $derived(Array.from({ length: dayCount(av) }, (_, d) => d));
 	const days = $derived(allDays.slice(page * PAGE, page * PAGE + PAGE));
 	$effect.pre(() => {
+		// Fewer days after a change can leave the week shown past the last one.
+		if (page > pages - 1) page = pages - 1;
 		lastPage = page >= pages - 1;
 	});
 	const rows = $derived(Array.from({ length: slotsPerDay(av) }, (_, s) => s));
