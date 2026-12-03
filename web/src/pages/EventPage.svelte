@@ -8,6 +8,7 @@
 	import EventPinned from '../components/eventPinned.svelte';
 	import EventSummary from '../components/eventSummary.svelte';
 	import Tabs from '../components/tabs.svelte';
+	import Title from '../components/title.svelte';
 	import {
 		markRead,
 		openEventRoom,
@@ -168,11 +169,14 @@
 						<span class="text-accent-primary">Jump to them</span>
 					</Button>
 				{/if}
-				<EventSummary {roomId} {room} details={room.details} {reportErrors}>
-					{#snippet pins()}
-						<EventPinned {roomId} room={room!} {reportErrors} {seen} onJump={jumpToMessage} />
-					{/snippet}
-				</EventSummary>
+				<EventSummary {roomId} {room} details={room.details} {reportErrors} />
+				<section class="mt-3 flex flex-col gap-3 rounded-md bg-surface p-3">
+					<Title
+						title={room.pinned.length ? `Pinned (${room.pinned.length})` : 'Pinned'}
+						size="Medium"
+					/>
+					<EventPinned {roomId} {room} {reportErrors} {seen} onJump={jumpToMessage} />
+				</section>
 			</div>
 			<div
 				bind:this={chatPanel}

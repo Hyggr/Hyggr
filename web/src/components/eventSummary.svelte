@@ -2,7 +2,6 @@
 	import Clock from '@iconify-svelte/akar-icons/clock';
 	import Location from '@iconify-svelte/akar-icons/location';
 	import Pencil from '@iconify-svelte/akar-icons/pencil';
-	import type { Snippet } from 'svelte';
 	import type { EventDetails } from '../lib/matrix.svelte.ts';
 	import {
 		deleteEvent,
@@ -23,23 +22,19 @@
 
 	/**
 	 * The event's page beside the chat: title and organiser, what's decided
-	 * (date, place and the pinned messages), the description and who's coming
-	 * (with your answer and the invite link). Those who can edit the event get
-	 * a button for it.
+	 * (date and place), the description and who's coming (with your answer and
+	 * the invite link). Those who can edit the event get a button for it.
 	 */
 	let {
 		roomId,
 		room,
 		details,
-		reportErrors,
-		pins
+		reportErrors
 	}: {
 		roomId: string;
 		room: EventRoom;
 		details: EventDetails;
 		reportErrors: ReportErrors;
-		/** The pinned messages, under the date and place. */
-		pins?: Snippet;
 	} = $props();
 
 	let editing = $state(false);
@@ -91,11 +86,6 @@
 			<Location class="h-5 w-5 shrink-0 text-primary" />
 			{details.location || 'Place not decided yet'}
 		</span>
-		{#if pins}
-			<div class="mt-2 border-t border-default pt-3">
-				{@render pins()}
-			</div>
-		{/if}
 	</div>
 
 	{#if details.description}

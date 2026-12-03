@@ -1,5 +1,5 @@
 // The organiser pins a bring list; a guest uses it from the pinned messages,
-// under "Decided" on the event page.
+// at the bottom of the event page.
 import { expect } from '@playwright/test';
 import {
 	acceptInvite,

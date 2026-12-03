@@ -795,11 +795,7 @@
 				room={sampleRoom}
 				details={sampleDetails}
 				reportErrors={ignoreErrors}
-			>
-				{#snippet pins()}
-					<PinnedList pinned={[]} onJump={() => {}} onUnpin={() => {}} />
-				{/snippet}
-			</EventSummary>
+			/>
 			<EventSummary
 				roomId="!sample"
 				room={{ ...sampleRoom, membership: 'invite', myRsvp: null }}
