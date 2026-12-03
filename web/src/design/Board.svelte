@@ -755,6 +755,7 @@
 				voters={4}
 				selected={[0, 1]}
 				multiple
+				max={2}
 			/>
 			<Poll
 				question="Pizza or sushi?"
@@ -768,7 +769,7 @@
 		{/snippet}
 		{@render component(
 			'poll',
-			'Interactive: tap to vote. Multiple: tap several options; percentages are of the voters. Ended, with a footer.',
+			'Interactive: tap to vote. Multiple: tap several options (here at most 2); percentages are of the voters. Ended, with a footer.',
 			polls
 		)}
 

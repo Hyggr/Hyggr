@@ -30,14 +30,23 @@
 
 	const multiple = $derived(poll.maxSelections > 1);
 	// The chat hands over a new copy of the poll on every sync. Keyed as text,
-	// `mine` only changes when your answers do, so a sync doesn't undo a pick
-	// that is still on its way to the server.
+	// `mine` only changes when your answers do.
 	const mineKey = $derived(poll.mine.join());
 	const mine = $derived(mineKey ? mineKey.split(',').map(Number) : []);
+	// Your newest picks, until the chat has them: the echo of an earlier vote
+	// mustn't undo them, or the next tap would build on the older picks.
+	let sent = $state<number[] | null>(null);
+	$effect(() => {
+		if (sent && sent.join() === mineKey) sent = null;
+	});
+	const selected = $derived(sent ?? mine);
 	// For one answer each, votes and people are the same; otherwise count people.
 	const count = $derived(
 		multiple
-			? `${poll.voters} ${poll.voters === 1 ? 'person' : 'people'} voted · Pick any`
+			? `${poll.voters} ${poll.voters === 1 ? 'person' : 'people'} voted · ` +
+					(poll.maxSelections < poll.answers.length
+						? `Pick up to ${poll.maxSelections}`
+						: 'Pick any')
 			: `${poll.voters} ${poll.voters === 1 ? 'vote' : 'votes'}`
 	);
 
@@ -60,6 +69,10 @@
 		e.preventDefault();
 		const answer = text.trim();
 		if (!answer || sending || !onAddAnswer) return;
+		if (!canAdd) {
+			adding = false;
+			return;
+		}
 		if (poll.answers.some((a) => a.text.trim().toLowerCase() === answer.toLowerCase())) {
 			error = 'That’s already an answer.';
 			return;
@@ -81,10 +94,14 @@
 	options={poll.answers.map((a) => a.text)}
 	votes={poll.votes}
 	voters={poll.voters}
-	selected={mine}
+	{selected}
 	{multiple}
+	max={poll.maxSelections}
 	ended={poll.ended}
-	onVote={(indexes) => onVote?.(indexes.map((i) => poll.answers[i].id))}
+	onVote={(indexes) => {
+		sent = indexes;
+		onVote?.(indexes.map((i) => poll.answers[i].id));
+	}}
 >
 	<span>{count}{poll.ended ? ' · Final result' : ''}</span>
 	<span class="flex items-center gap-3">

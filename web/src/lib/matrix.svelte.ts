@@ -15,6 +15,7 @@ import {
 	M_POLL_START,
 	MatrixError,
 	PendingEventOrdering,
+	RelationType,
 	RoomEvent,
 	RoomStateEvent,
 	SyncState,
@@ -134,14 +135,17 @@ export async function register(
 /**
  * With pending events detached (see startClient below), a failed send holds
  * back every later one in its room until it's resent. Only chat messages and
- * polls have a retry button, so any other failed send, e.g. a vote, is dropped.
- * Whatever sent it still gets the error.
+ * polls have a retry button, so any other failed send, e.g. a vote or an edit,
+ * is dropped. Whatever sent it still gets the error.
  */
 function dropFailedSendsWithoutRetry(c: MatrixClient) {
 	c.on(RoomEvent.LocalEchoUpdated, (ev) => {
 		if (ev.status !== EventStatus.NOT_SENT) return;
 		const type = ev.getType();
-		if (type === EventType.RoomMessage || M_POLL_START.matches(type)) return;
+		const hasRetry =
+			(type === EventType.RoomMessage || M_POLL_START.matches(type)) &&
+			!ev.isRelation(RelationType.Replace);
+		if (hasRetry) return;
 		// Not while the SDK is still announcing the failure.
 		queueMicrotask(() => {
 			if (ev.status === EventStatus.NOT_SENT) c.cancelPendingEvent(ev);

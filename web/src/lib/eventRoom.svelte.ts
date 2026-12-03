@@ -409,6 +409,17 @@ export function openEventRoom(
 	const onTimeline = (_ev: MatrixEvent, room: Room | undefined) => {
 		if (room?.roomId === roomId) update();
 	};
+	const onLive = (ev: MatrixEvent, room: Room | undefined, toStart: boolean | undefined) => {
+		if (room?.roomId !== roomId) return;
+		// A fetched pin isn't in the loaded chat, so the SDK doesn't apply its
+		// edits (e.g. a poll's added answers): apply them here.
+		const pin = ev.isRelation(RelationType.Replace)
+			? fetchedPins.get(ev.relationEventId ?? '')
+			: undefined;
+		const newer = (pin?.replacingEvent()?.getTs() ?? 0) <= ev.getTs();
+		if (pin && !toStart && ev.getSender() === pin.getSender() && newer) pin.makeReplaced(ev);
+		update();
+	};
 	// Receipts only change what's unread, and arrive far more often than messages.
 	const onReceipt = (_ev: MatrixEvent, room: Room) => {
 		if (room.roomId === roomId && state.status === 'ready')
@@ -425,7 +436,7 @@ export function openEventRoom(
 		if (ev.getRoomId() === roomId) update();
 	};
 
-	client.on(RoomEvent.Timeline, onTimeline);
+	client.on(RoomEvent.Timeline, onLive);
 	client.on(RoomEvent.LocalEchoUpdated, onTimeline);
 	client.on(RoomEvent.Redaction, onTimeline);
 	client.on(RoomEvent.Receipt, onReceipt);
@@ -440,7 +451,7 @@ export function openEventRoom(
 		room: state,
 		close: () => {
 			closed = true;
-			client.off(RoomEvent.Timeline, onTimeline);
+			client.off(RoomEvent.Timeline, onLive);
 			client.off(RoomEvent.LocalEchoUpdated, onTimeline);
 			client.off(RoomEvent.Redaction, onTimeline);
 			client.off(RoomEvent.Receipt, onReceipt);

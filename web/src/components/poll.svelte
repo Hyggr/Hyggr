@@ -9,6 +9,7 @@
 		voters = $bindable(),
 		selected = $bindable([]),
 		multiple = false,
+		max = Infinity,
 		ended = false,
 		onVote,
 		children,
@@ -28,6 +29,8 @@
 		selected?: number[];
 		/** Whether the current user may pick more than one option. */
 		multiple?: boolean;
+		/** With `multiple`: how many options they may pick at most. */
+		max?: number;
 		/** Ended: shows the final result and takes no more votes. */
 		ended?: boolean;
 		/** Called after the user votes, changes their vote, or removes it (empty). */
@@ -51,6 +54,7 @@
 	function vote(i: number) {
 		if (ended) return;
 		const had = selected.includes(i);
+		if (!had && multiple && selected.length >= max) return;
 		const next = had
 			? selected.filter((j) => j !== i)
 			: multiple

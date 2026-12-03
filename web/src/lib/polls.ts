@@ -93,7 +93,8 @@ export function watchPolls(onChange: () => void) {
 				watchedRoom = room;
 			}
 			for (const poll of room.polls.values()) {
-				if (watched.has(poll)) continue;
+				// The SDK takes an edit of a poll for a poll of its own.
+				if (watched.has(poll) || poll.rootEvent.isRelation(RelationType.Replace)) continue;
 				const onResponses = (relations: Relations) => {
 					responses.set(poll.pollId, relations);
 					onChange();
@@ -202,17 +203,26 @@ export async function addPollAnswer(roomId: string, pollId: string, text: string
 		[M_POLL_START.name]: {
 			question: start.question.serialize().content,
 			kind: start.rawKind,
-			max_selections: start.maxSelections > 1 ? answers.length : 1,
+			// "Any number" stays any number; a smaller limit stays as it was.
+			max_selections:
+				start.maxSelections > 1 && start.maxSelections >= start.answers.length
+					? answers.length
+					: start.maxSelections,
 			answers: answers.map((a) => a.serialize().content)
 		},
 		// What clients that don't know polls show.
 		[M_TEXT.name]: `${question}\n${answers.map((a, i) => `${i + 1}. ${a.text}`).join('\n')}`
 	};
-	await client.sendEvent(roomId, M_POLL_START.name, {
-		...poll,
-		'm.new_content': poll,
-		'm.relates_to': { rel_type: RelationType.Replace, event_id: pollId }
-	} as unknown as TimelineEvents[typeof M_POLL_START.name]);
+	// An edit has the type of the event it replaces.
+	await client.sendEvent(
+		roomId,
+		ev.getType() as typeof M_POLL_START.name,
+		{
+			...poll,
+			'm.new_content': poll,
+			'm.relates_to': { rel_type: RelationType.Replace, event_id: pollId }
+		} as unknown as TimelineEvents[typeof M_POLL_START.name]
+	);
 }
 
 /** Votes for these answers, replacing your earlier vote. None takes your vote back. */
