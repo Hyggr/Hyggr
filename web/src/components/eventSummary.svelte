@@ -76,7 +76,7 @@
 		{/if}
 	</div>
 	<!-- The conclusions: the chat is for discussing, this is what came of it. -->
-	<div class="mt-2 flex flex-col gap-2 rounded-md border border-default bg-subtle p-3">
+	<div class="mt-2 flex flex-col gap-2 border-t border-default pt-3">
 		<h2 class="text-h3">Decided</h2>
 		<span class="flex items-center gap-2 text-body-lg text-secondary">
 			<Clock class="h-5 w-5 shrink-0 text-primary" />
@@ -89,7 +89,7 @@
 	</div>
 
 	{#if details.description}
-		<div class="mt-2 flex flex-col gap-1 rounded-md border border-default bg-subtle p-3">
+		<div class="mt-2 flex flex-col gap-1 border-t border-default pt-3">
 			<h2 class="text-h3">Description</h2>
 			<p class="text-body-lg wrap-break-word whitespace-pre-line">{details.description}</p>
 		</div>
@@ -99,7 +99,7 @@
 			<Button name="Join event" onClick={join} disabled={joining} />
 		</div>
 	{:else}
-		<div class="mt-2">
+		<div class="mt-2 border-t border-default pt-3">
 			<EventRsvps {roomId} {room} {reportErrors} />
 		</div>
 	{/if}

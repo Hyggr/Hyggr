@@ -5,7 +5,7 @@
 	import Button from './button.svelte';
 	import InputField from './inputField.svelte';
 
-	/** The event's invite link. Tapping it, or the button above it, copies it. */
+	/** The event's invite link. Tapping it, or the button beside it, copies it. */
 	let { link, reportErrors }: { link: string; reportErrors: ReportErrors } = $props();
 
 	let copied = $state(false);
@@ -22,8 +22,8 @@
 	}
 </script>
 
-<div class="flex flex-col gap-1">
-	<Button variant="secondary" size="small" onClick={copy} class="self-start">
+<div class="flex items-center gap-2">
+	<Button variant="secondary" size="small" onClick={copy} class="shrink-0">
 		{#if copied}
 			<Check class="h-4 w-4 text-going" aria-hidden="true" /> Copied
 		{:else}
@@ -37,6 +37,6 @@
 		readonly
 		value={link}
 		onclick={copy}
-		class="min-w-0"
+		class="min-w-0 flex-1"
 	/>
 </div>

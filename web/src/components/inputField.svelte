@@ -26,7 +26,7 @@
 		hideLabel?: boolean;
 		/**
 		 * Quiet: no outline or side padding, and small grey text. For the invite
-		 * link, which is only there to copy.
+		 * link, which is only there to copy, beside a small button of the same height.
 		 */
 		borderless?: boolean;
 		/** Classes for the whole field (label and input), e.g. a width. */
@@ -34,9 +34,12 @@
 	} & Omit<HTMLInputAttributes, 'value' | 'class'> = $props();
 
 	const inputClass = $derived(
-		'w-full rounded-md bg-subtle py-2 placeholder:text-secondary placeholder:italic focus:outline-2 focus:outline-accent-primary disabled:opacity-60' +
+		'w-full rounded-md bg-subtle placeholder:text-secondary placeholder:italic focus:outline-2 focus:outline-accent-primary disabled:opacity-60' +
 			// Without an outline, side padding would only look like a gap before the text.
-			(borderless ? ' text-body-sm text-secondary' : ' border border-default px-3 text-body')
+			// Less padding, so it's as tall as the small button beside the invite link.
+			(borderless
+				? ' py-1 text-body-sm text-secondary'
+				: ' border border-default px-3 py-2 text-body')
 	);
 </script>
 
