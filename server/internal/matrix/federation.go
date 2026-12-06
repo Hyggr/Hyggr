@@ -1,11 +1,10 @@
 package matrix
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -16,17 +15,17 @@ import (
 	"time"
 )
 
-// Federation reaches other homeservers over the Matrix federation API, to
-// check who an OpenID token belongs to. The server names it's given come from
-// whoever calls our API, so it only connects to public addresses: never to
-// this machine or the private network it's on.
+// Federation reaches homeservers over the Matrix federation API, to check who
+// an OpenID token belongs to. The server names it's given come from whoever
+// calls our API, so it only connects to public addresses, never to this
+// machine or the private network it's on, except for a trusted Destination.
 type Federation struct {
-	// Locate finds where a homeserver serves the federation API. Tests replace
-	// it; NewFederation's follows the spec's server discovery.
+	// OwnServerName is our homeserver's server name, which is reached at
+	// OwnURL directly instead of through server discovery.
+	OwnServerName, OwnURL string
+	// Locate finds where any other homeserver serves the federation API. Nil
+	// follows the spec's server discovery; tests replace it.
 	Locate func(ctx context.Context, serverName string) (Destination, error)
-	// AllowPrivate lets it connect to private and loopback addresses, for
-	// tests with a homeserver on this machine.
-	AllowPrivate bool
 }
 
 // Destination is where a homeserver serves the federation API.
@@ -37,97 +36,69 @@ type Destination struct {
 	// Addr is the address to connect to instead of URL's host, from an SRV
 	// record, or "".
 	Addr string
-}
-
-// NewFederation returns a Federation that finds homeservers the way the
-// Matrix spec says.
-func NewFederation() *Federation {
-	f := &Federation{}
-	f.Locate = f.locate
-	return f
+	// Trusted lets it be on a private address, like our own homeserver.
+	Trusted bool
 }
 
 // ErrBadServerName is returned for a server name that isn't one.
 var ErrBadServerName = errors.New("matrix: not a server name")
 
-// OpenIDUserinfo asks a homeserver who an OpenID token it issued belongs to.
-// The user ID it answers with must be on that homeserver: a token the
-// homeserver doesn't know gives an *Error with the code "M_UNKNOWN_TOKEN".
+// OpenIDUserinfo asks the homeserver serverName who an OpenID token it issued
+// belongs to. The user ID it answers with must be on that homeserver: a token
+// the homeserver doesn't know gives an *Error with the code "M_UNKNOWN_TOKEN".
 func (f *Federation) OpenIDUserinfo(ctx context.Context, serverName, token string) (string, error) {
-	if _, _, ok := splitServerName(serverName); !ok {
+	host, port, ok := splitServerName(serverName)
+	if !ok {
 		return "", ErrBadServerName
 	}
-	dest, err := f.Locate(ctx, serverName)
+	var dest Destination
+	var err error
+	switch {
+	case serverName == f.OwnServerName:
+		dest = Destination{URL: f.OwnURL, Trusted: true}
+	case f.Locate != nil:
+		dest, err = f.Locate(ctx, serverName)
+	default:
+		dest = f.locate(ctx, host, port)
+	}
 	if err != nil {
 		return "", err
 	}
-	path := "/_matrix/federation/v1/openid/userinfo?access_token=" + url.QueryEscape(token)
 	var res struct {
 		Sub string `json:"sub"`
 	}
-	if err := f.getJSON(ctx, dest, path, false, &res); err != nil {
+	path := "/_matrix/federation/v1/openid/userinfo?access_token=" + url.QueryEscape(token)
+	if err := f.client(dest, false).do(ctx, "GET", path, "", nil, &res); err != nil {
 		return "", err
 	}
-	return ownUser(serverName, res.Sub)
-}
-
-// ownUser returns the user ID a homeserver's userinfo answered with, if it's
-// one of that homeserver's own: a homeserver can only vouch for its users. If
-// not, it's as if the token were unknown.
-func ownUser(serverName, sub string) (string, error) {
-	if !strings.HasPrefix(sub, "@") || UserServer(sub) != serverName {
+	// A homeserver can only vouch for its own users.
+	if !strings.HasPrefix(res.Sub, "@") || UserServer(res.Sub) != serverName {
 		return "", &Error{
 			Status:  http.StatusUnauthorized,
 			Code:    "M_UNKNOWN_TOKEN",
-			Message: fmt.Sprintf("%s vouched for %q, which isn't one of its users", serverName, sub),
+			Message: fmt.Sprintf("%s vouched for %q, which isn't one of its users", serverName, res.Sub),
 		}
 	}
-	return sub, nil
-}
-
-// VerifyOpenID returns the user an OpenID token belongs to, asking the
-// homeserver serverName that issued it. Our own homeserver is asked directly,
-// as it serves the federation API next to the client API.
-func (b *Bot) VerifyOpenID(ctx context.Context, serverName, token string) (string, error) {
-	if serverName != UserServer(b.UserID) {
-		return b.Federation.OpenIDUserinfo(ctx, serverName, token)
-	}
-	var res struct {
-		Sub string `json:"sub"`
-	}
-	path := "/_matrix/federation/v1/openid/userinfo?access_token=" + url.QueryEscape(token)
-	if err := b.do(ctx, "GET", path, "", nil, &res); err != nil {
-		return "", err
-	}
-	return ownUser(serverName, res.Sub)
+	return res.Sub, nil
 }
 
 // UserServer is the server name in a user ID: "example.org" for
 // "@alice:example.org", or "" if it has none.
 func UserServer(userID string) string {
-	_, server, ok := strings.Cut(userID, ":")
-	if !ok {
-		return ""
-	}
+	_, server, _ := strings.Cut(userID, ":")
 	return server
 }
 
 // locate is the spec's server discovery
-// (https://spec.matrix.org/latest/server-server-api/#resolving-server-names),
-// without the deprecated _matrix._tcp SRV record.
-func (f *Federation) locate(ctx context.Context, serverName string) (Destination, error) {
-	host, port, ok := splitServerName(serverName)
-	switch {
-	case !ok:
-		return Destination{}, ErrBadServerName
-	case isIPLiteral(host) || port != "":
-		return Destination{URL: "https://" + net.JoinHostPort(trimBrackets(host), defaultPort(port))}, nil
+// (https://spec.matrix.org/latest/server-server-api/#resolving-server-names)
+// for a server name's host and port, without the deprecated _matrix._tcp SRV
+// record.
+func (f *Federation) locate(ctx context.Context, host, port string) Destination {
+	if !isIPLiteral(host) && port == "" {
+		host, port = f.wellKnown(ctx, host, port)
 	}
-	if delegated, ok := f.wellKnown(ctx, host); ok {
-		host, port, _ = splitServerName(delegated)
-		if isIPLiteral(host) || port != "" {
-			return Destination{URL: "https://" + net.JoinHostPort(trimBrackets(host), defaultPort(port))}, nil
-		}
+	if isIPLiteral(host) || port != "" {
+		return Destination{URL: "https://" + net.JoinHostPort(host, cmp.Or(port, "8448"))}
 	}
 	// A target of "." means there's no such service (RFC 2782).
 	if _, srvs, err := net.DefaultResolver.LookupSRV(ctx, "matrix-fed", "tcp", host); err == nil && len(srvs) > 0 && srvs[0].Target != "." {
@@ -135,69 +106,33 @@ func (f *Federation) locate(ctx context.Context, serverName string) (Destination
 		return Destination{
 			URL:  "https://" + net.JoinHostPort(host, srvPort),
 			Addr: net.JoinHostPort(strings.TrimSuffix(srvs[0].Target, "."), srvPort),
-		}, nil
+		}
 	}
-	return Destination{URL: "https://" + net.JoinHostPort(host, "8448")}, nil
+	return Destination{URL: "https://" + net.JoinHostPort(host, "8448")}
 }
 
-// wellKnown is the server a hostname delegates federation to in its
-// /.well-known/matrix/server, if it does.
-func (f *Federation) wellKnown(ctx context.Context, host string) (string, bool) {
+// wellKnown is the host and port a hostname delegates federation to in its
+// /.well-known/matrix/server, or the ones it's given if it doesn't.
+func (f *Federation) wellKnown(ctx context.Context, host, port string) (string, string) {
 	var res struct {
 		Server string `json:"m.server"`
 	}
-	err := f.getJSON(ctx, Destination{URL: "https://" + host}, "/.well-known/matrix/server", true, &res)
+	err := f.client(Destination{URL: "https://" + host}, true).
+		do(ctx, "GET", "/.well-known/matrix/server", "", nil, &res)
 	if err != nil {
-		return "", false
+		return host, port
 	}
-	if _, _, ok := splitServerName(res.Server); !ok {
-		return "", false
+	if h, p, ok := splitServerName(res.Server); ok {
+		return h, p
 	}
-	return res.Server, true
+	return host, port
 }
 
-// getJSON GETs path from dest and decodes the JSON response into out.
-func (f *Federation) getJSON(ctx context.Context, dest Destination, path string, followRedirects bool, out any) error {
-	req, err := http.NewRequestWithContext(ctx, "GET", dest.URL+path, nil)
-	if err != nil {
-		return err
-	}
-	res, err := f.client(dest, followRedirects).Do(req)
-	if err != nil {
-		// Without the URL, which can carry a token.
-		var urlErr *url.Error
-		if errors.As(err, &urlErr) {
-			err = urlErr.Err
-		}
-		return fmt.Errorf("matrix: GET %s: %w", dest.URL, err)
-	}
-	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, 64<<10))
-	if err != nil {
-		return fmt.Errorf("matrix: reading %s: %w", dest.URL, err)
-	}
-	if res.StatusCode != http.StatusOK {
-		mxErr := &Error{Status: res.StatusCode, Message: res.Status}
-		var e struct {
-			Code    string `json:"errcode"`
-			Message string `json:"error"`
-		}
-		if json.Unmarshal(body, &e) == nil {
-			mxErr.Code = e.Code
-			if e.Message != "" {
-				mxErr.Message = e.Message
-			}
-		}
-		return mxErr
-	}
-	return json.Unmarshal(body, out)
-}
-
-// client is an HTTP client for one request to dest. It connects to dest.Addr
-// if set, and refuses private addresses unless AllowPrivate is set.
-func (f *Federation) client(dest Destination, followRedirects bool) *http.Client {
+// client is a Client for requests to dest. It connects to dest.Addr if set,
+// and only to public addresses unless dest is trusted.
+func (f *Federation) client(dest Destination, followRedirects bool) *Client {
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
-	if !f.AllowPrivate {
+	if !dest.Trusted {
 		dialer.Control = refusePrivate
 	}
 	transport := &http.Transport{
@@ -214,7 +149,7 @@ func (f *Federation) client(dest Destination, followRedirects bool) *http.Client
 	if !followRedirects {
 		c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
-	return c
+	return &Client{baseURL: strings.TrimRight(dest.URL, "/"), http: c}
 }
 
 // refusePrivate is a net.Dialer Control that refuses to connect to addresses
@@ -259,34 +194,22 @@ func isPublic(ip netip.Addr) bool {
 }
 
 // splitServerName splits a server name, such as "example.org",
-// "example.org:8448" or "[::1]:8448", into its host and port ("" if none). ok is
-// false if it isn't a valid server name.
+// "example.org:8448" or "[::1]:8448", into its host (without brackets) and
+// port ("" if none). ok is false if it isn't a valid server name.
 func splitServerName(name string) (host, port string, ok bool) {
 	host = name
-	if strings.HasPrefix(name, "[") {
-		end := strings.Index(name, "]")
-		if end < 0 {
-			return "", "", false
-		}
-		host, port = name[:end+1], strings.TrimPrefix(name[end+1:], ":")
-		if name[end+1:] != "" && !strings.HasPrefix(name[end+1:], ":") {
-			return "", "", false
-		}
-		if _, err := netip.ParseAddr(trimBrackets(host)); err != nil {
-			return "", "", false
-		}
-	} else if h, p, found := strings.Cut(name, ":"); found {
-		host, port = h, p
-	}
-	if port != "" {
+	if i := strings.LastIndexByte(name, ':'); i > strings.LastIndexByte(name, ']') {
+		host, port = name[:i], name[i+1:]
 		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
 			return "", "", false
 		}
-	} else if strings.HasSuffix(name, ":") {
-		return "", "", false
 	}
-	if strings.HasPrefix(host, "[") {
-		return host, port, true
+	if inner, isIPv6 := strings.CutPrefix(host, "["); isIPv6 {
+		ip, closed := strings.CutSuffix(inner, "]")
+		if _, err := netip.ParseAddr(ip); !closed || err != nil {
+			return "", "", false
+		}
+		return ip, port, true
 	}
 	if host == "" || len(host) > 255 {
 		return "", "", false
@@ -300,17 +223,6 @@ func splitServerName(name string) (host, port string, ok bool) {
 }
 
 func isIPLiteral(host string) bool {
-	_, err := netip.ParseAddr(trimBrackets(host))
+	_, err := netip.ParseAddr(host)
 	return err == nil
-}
-
-func trimBrackets(host string) string {
-	return strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
-}
-
-func defaultPort(port string) string {
-	if port == "" {
-		return "8448"
-	}
-	return port
 }

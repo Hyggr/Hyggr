@@ -24,12 +24,20 @@ func newTestServer(t *testing.T) (*api.Server, *matrixtest.Synapse) {
 
 func newTestServerWithStore(t *testing.T) (*api.Server, *matrixtest.Synapse, *memStore) {
 	t.Helper()
+	return newTestServerWith(t, func(*matrix.Bot) {})
+}
+
+// newTestServerWith is newTestServerWithStore, with the bot changed by
+// configure first.
+func newTestServerWith(t *testing.T, configure func(*matrix.Bot)) (*api.Server, *matrixtest.Synapse, *memStore) {
+	t.Helper()
 	db := newMemStore()
 	syn := matrixtest.New(t, "test-secret")
 	bot, err := matrix.NewBot(context.Background(), matrix.NewClient(syn.URL, "test-secret"), "hyggrbot")
 	if err != nil {
 		t.Fatal(err)
 	}
+	configure(bot)
 	cfg := config.Config{ServerName: matrixtest.ServerName, PublicURL: "https://hyggr.example"}
 	return api.New(cfg, db, bot), syn, db
 }

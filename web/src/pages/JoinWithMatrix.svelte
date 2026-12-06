@@ -67,14 +67,10 @@
 		{:else if joined}
 			<Title title="You've joined" size="ExtraLarge" />
 			<TextField text={`You're in ${title} as ${joined.userId}. Open it in your Matrix app.`} />
-			<a
-				href={joined.link}
-				target="_blank"
-				rel="noopener noreferrer"
-				class="rounded-md bg-accent-primary px-5 py-2 text-label text-on-accent"
-			>
-				Open in your Matrix app
-			</a>
+			<Button
+				name="Open in your Matrix app"
+				onClick={() => window.open(joined?.link, '_blank', 'noopener')}
+			/>
 		{:else}
 			<Title title="Join with Matrix" size="ExtraLarge" />
 			<TextField

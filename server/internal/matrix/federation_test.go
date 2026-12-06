@@ -16,8 +16,10 @@ func TestSplitServerName(t *testing.T) {
 		"example.org":       {"example.org", "", true},
 		"example.org:8448":  {"example.org", "8448", true},
 		"1.2.3.4:443":       {"1.2.3.4", "443", true},
-		"[::1]":             {"[::1]", "", true},
-		"[2001:db8::1]:443": {"[2001:db8::1]", "443", true},
+		"[::1]":             {"::1", "", true},
+		"[2001:db8::1]:443": {"2001:db8::1", "443", true},
+		"::1":               {"", "", false},
+		"a:b:443":           {"", "", false},
 		"":                  {"", "", false},
 		"example.org:":      {"", "", false},
 		"example.org:0":     {"", "", false},
@@ -63,38 +65,36 @@ func TestIsPublic(t *testing.T) {
 }
 
 func TestLocateWithoutLookups(t *testing.T) {
-	f := NewFederation()
+	f := &Federation{}
 	for name, want := range map[string]string{
 		"example.org:8448":  "https://example.org:8448",
 		"1.2.3.4":           "https://1.2.3.4:8448",
 		"[2001:db8::1]:443": "https://[2001:db8::1]:443",
 	} {
-		dest, err := f.Locate(context.Background(), name)
-		if err != nil || dest.URL != want || dest.Addr != "" {
-			t.Errorf("Locate(%q) = %+v, %v; want %s", name, dest, err, want)
+		host, port, _ := splitServerName(name)
+		if dest := f.locate(context.Background(), host, port); dest.URL != want || dest.Addr != "" {
+			t.Errorf("locate(%q) = %+v; want %s", name, dest, want)
 		}
-	}
-	if _, err := f.Locate(context.Background(), "not a name"); err != ErrBadServerName {
-		t.Errorf("Locate of a bad name: err = %v, want ErrBadServerName", err)
 	}
 }
 
-func TestOpenIDUserinfoRefusesPrivateAddresses(t *testing.T) {
+func TestOpenIDUserinfoRefusesUntrustedPrivateAddresses(t *testing.T) {
 	called := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		called = true
 		w.Write([]byte(`{"sub": "@alice:example.org"}`))
 	}))
 	defer srv.Close()
+	trusted := false
 	f := &Federation{Locate: func(context.Context, string) (Destination, error) {
-		return Destination{URL: srv.URL}, nil
+		return Destination{URL: srv.URL, Trusted: trusted}, nil
 	}}
 	if _, err := f.OpenIDUserinfo(context.Background(), "example.org", "token"); err == nil || called {
 		t.Errorf("connected to %s: err = %v, called = %v", srv.URL, err, called)
 	}
 
-	f.AllowPrivate = true
+	trusted = true
 	if userID, err := f.OpenIDUserinfo(context.Background(), "example.org", "token"); err != nil || userID != "@alice:example.org" {
-		t.Errorf("with AllowPrivate: %q, %v", userID, err)
+		t.Errorf("trusted: %q, %v", userID, err)
 	}
 }

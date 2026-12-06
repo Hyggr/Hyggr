@@ -138,14 +138,6 @@ func (s *Server) joinInvite(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// JoinOpenIDResponse is the event someone with an account on another
-// homeserver was invited to.
-type JoinOpenIDResponse struct {
-	RoomID string `json:"roomId"`
-	// ServerName is ours, for their homeserver to join the room through.
-	ServerName string `json:"serverName"`
-}
-
 // joinWithOpenID lets someone with an account on any homeserver join the event
 // an invite link leads to. Instead of an access token, which would give us
 // their whole account, they send an OpenID token from their homeserver, which
@@ -163,11 +155,12 @@ func (s *Server) joinWithOpenID(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "openIdToken and serverName are required.")
 		return
 	}
+	// Before asking their homeserver, so a dead link doesn't reach out to it.
 	roomID, ok := s.inviteRoom(w, r)
 	if !ok || !s.requireEvent(w, r, roomID) {
 		return
 	}
-	userID, err := s.bot.VerifyOpenID(r.Context(), in.ServerName, in.OpenIDToken)
+	userID, err := s.bot.Federation.OpenIDUserinfo(r.Context(), in.ServerName, in.OpenIDToken)
 	var mxErr *matrix.Error
 	switch {
 	case errors.Is(err, matrix.ErrBadServerName):
@@ -182,7 +175,7 @@ func (s *Server) joinWithOpenID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.admitAccount(w, r, roomID, userID) {
-		writeJSON(w, http.StatusOK, JoinOpenIDResponse{RoomID: roomID, ServerName: s.cfg.ServerName})
+		writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
 	}
 }
 

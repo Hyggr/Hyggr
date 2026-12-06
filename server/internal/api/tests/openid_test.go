@@ -9,46 +9,20 @@ import (
 	"testing"
 
 	"github.com/Hyggr/Hyggr/server/internal/api"
-	"github.com/Hyggr/Hyggr/server/internal/config"
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
 	"github.com/Hyggr/Hyggr/server/internal/matrix/matrixtest"
 )
-
-// remoteHomeserver is another homeserver's federation API, which vouches for
-// the OpenID tokens in users (token → user ID).
-func remoteHomeserver(t *testing.T, users map[string]string) *httptest.Server {
-	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		userID, ok := users[r.URL.Query().Get("access_token")]
-		if r.URL.Path != "/_matrix/federation/v1/openid/userinfo" || !ok {
-			w.WriteHeader(http.StatusUnauthorized)
-			fmt.Fprint(w, `{"errcode": "M_UNKNOWN_TOKEN", "error": "Unknown token"}`)
-			return
-		}
-		json.NewEncoder(w).Encode(map[string]string{"sub": userID})
-	}))
-	t.Cleanup(srv.Close)
-	return srv
-}
 
 // newOpenIDTestServer is newTestServer, with every other homeserver found at
 // remoteURL.
 func newOpenIDTestServer(t *testing.T, remoteURL string) (*api.Server, *matrixtest.Synapse) {
 	t.Helper()
-	syn := matrixtest.New(t, "test-secret")
-	bot, err := matrix.NewBot(context.Background(), matrix.NewClient(syn.URL, "test-secret"), "hyggrbot")
-	if err != nil {
-		t.Fatal(err)
-	}
-	bot.Federation = &matrix.Federation{
-		Locate: func(context.Context, string) (matrix.Destination, error) {
-			return matrix.Destination{URL: remoteURL}, nil
-		},
-		AllowPrivate: true,
-	}
-	cfg := config.Config{ServerName: matrixtest.ServerName, PublicURL: "https://hyggr.example"}
-	return api.New(cfg, newMemStore(), bot), syn
+	s, syn, _ := newTestServerWith(t, func(bot *matrix.Bot) {
+		bot.Federation.Locate = func(context.Context, string) (matrix.Destination, error) {
+			return matrix.Destination{URL: remoteURL, Trusted: true}, nil
+		}
+	})
+	return s, syn
 }
 
 // joinWithOpenID asks to join the event of an invite link's token with an
@@ -64,25 +38,24 @@ func membership(syn *matrixtest.Synapse, roomID, userID string) any {
 }
 
 func TestJoinWithOpenID(t *testing.T) {
-	remote := remoteHomeserver(t, map[string]string{
-		"alice-token":   "@alice:remote.example",
-		"mallory-token": "@mallory:" + matrixtest.ServerName,
-	})
+	remote := matrixtest.New(t, "remote-secret")
 	s, syn := newOpenIDTestServer(t, remote.URL)
 	event := newEvent(t, s, "Movie night", "alex")
 	syn.Join(event.UserID, event.RoomID)
 
-	// Someone on another homeserver is invited, and told to join through ours.
-	rec := joinWithOpenID(s, inviteToken(t, event), "alice-token", "remote.example")
+	// Someone on another homeserver is invited.
+	rec := joinWithOpenID(s, inviteToken(t, event), remote.OpenIDToken("@alice:remote.example"), "remote.example")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("remote user: status = %d, body %s", rec.Code, rec.Body)
 	}
-	var res api.JoinOpenIDResponse
+	var res struct {
+		RoomID string `json:"roomId"`
+	}
 	if err := json.NewDecoder(rec.Body).Decode(&res); err != nil {
 		t.Fatal(err)
 	}
-	if res.RoomID != event.RoomID || res.ServerName != matrixtest.ServerName {
-		t.Errorf("response = %+v, want room %s through %s", res, event.RoomID, matrixtest.ServerName)
+	if res.RoomID != event.RoomID {
+		t.Errorf("room = %q, want %q", res.RoomID, event.RoomID)
 	}
 	if got := membership(syn, event.RoomID, "@alice:remote.example"); got != "invite" {
 		t.Errorf("remote user's membership = %v, want invite", got)
@@ -99,10 +72,9 @@ func TestJoinWithOpenID(t *testing.T) {
 }
 
 func TestJoinWithOpenIDRefused(t *testing.T) {
-	remote := remoteHomeserver(t, map[string]string{
-		// remote.example vouching for one of our users.
-		"mallory-token": "@mallory:" + matrixtest.ServerName,
-	})
+	remote := matrixtest.New(t, "remote-secret")
+	// remote.example vouching for one of our users.
+	mallory := remote.OpenIDToken("@mallory:" + matrixtest.ServerName)
 	s, syn := newOpenIDTestServer(t, remote.URL)
 	event := newEvent(t, s, "Movie night", "alex")
 	syn.Join(event.UserID, event.RoomID)
@@ -119,12 +91,12 @@ func TestJoinWithOpenIDRefused(t *testing.T) {
 		want                int
 	}{
 		"unknown token":          {s, invite, "nope", "remote.example", http.StatusUnauthorized},
-		"another server's user":  {s, invite, "mallory-token", "remote.example", http.StatusUnauthorized},
+		"another server's user":  {s, invite, mallory, "remote.example", http.StatusUnauthorized},
 		"unknown own token":      {s, invite, "nope", matrixtest.ServerName, http.StatusUnauthorized},
-		"not a server name":      {s, invite, "mallory-token", "not a server", http.StatusBadRequest},
+		"not a server name":      {s, invite, mallory, "not a server", http.StatusBadRequest},
 		"no token":               {s, invite, "", "remote.example", http.StatusBadRequest},
 		"unknown invite":         {s, "nope", "nope", "remote.example", http.StatusNotFound},
-		"homeserver unreachable": {down, downInvite, "alice-token", "remote.example", http.StatusBadGateway},
+		"homeserver unreachable": {down, downInvite, "token", "remote.example", http.StatusBadGateway},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if rec := joinWithOpenID(tc.s, tc.invite, tc.token, tc.from); rec.Code != tc.want {

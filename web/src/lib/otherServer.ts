@@ -6,12 +6,18 @@
 // Our server never sees your password or an access token: it gets an OpenID
 // token, which only says who you are, and checks it with your homeserver.
 
-import { AutoDiscovery, createClient, HTTPError, MatrixError } from 'matrix-js-sdk';
+import {
+	AutoDiscovery,
+	ConnectionError,
+	createClient,
+	HTTPError,
+	MatrixError,
+	type MatrixClient
+} from 'matrix-js-sdk';
 import { api } from './api.ts';
 import { UserError } from './errors.ts';
 
 export interface OtherServerJoin {
-	roomId: string;
 	/** The account that joined, e.g. "@alice:example.org". */
 	userId: string;
 	/** A matrix.to link that opens the event in the person's Matrix app. */
@@ -29,8 +35,8 @@ export function parseMatrixId(id: string): { username: string; serverName: strin
 
 /**
  * Joins the event an invite link leads to with the Matrix account matrixId on
- * another homeserver, signing in to it with its password. Returns the event's
- * room and a link to open it with.
+ * another homeserver, signing in to it with its password. Returns the account
+ * and a link to open the event with.
  */
 export async function joinFromOtherServer(
 	token: string,
@@ -39,69 +45,71 @@ export async function joinFromOtherServer(
 ): Promise<OtherServerJoin> {
 	const id = parseMatrixId(matrixId);
 	if (!id) throw new UserError('Enter your Matrix ID, like @alice:example.org.');
-	if (id.serverName === (await api.config()).serverName) {
-		throw new UserError('That account is on this server. Sign in instead.');
-	}
+	const server = id.serverName;
+	// Independent of our server name, so looked up meanwhile.
+	const homeserver = findHomeserver(server);
+	homeserver.catch(() => {});
+	const ours = (await api.config()).serverName;
+	if (server === ours) throw new UserError('That account is on this server. Sign in instead.');
+	const baseUrl = await homeserver;
 
-	const baseUrl = await findHomeserver(id.serverName);
-	const signedOut = createClient({ baseUrl });
-	const flows = await signedOut.loginFlows().catch(() => {
-		throw new UserError(`Couldn't reach the Matrix server ${id.serverName}.`);
-	});
-	if (!flows.flows.some((f) => f.type === 'm.login.password')) {
-		throw new UserError(
-			`${id.serverName} only lets you sign in on its own page, which Hyggr can't do yet.`
-		);
-	}
-	const login = await signedOut
-		.loginRequest({
+	// What their homeserver failing at each step means for the person: its
+	// errors would otherwise read as Hyggr's own (e.g. "You've been signed out").
+	const failed = {
+		reach: `Couldn't reach the Matrix server ${server}.`,
+		signIn: `${server} wouldn't sign you in. Try again in a moment.`,
+		confirm: `${server} wouldn't confirm who you are. Try again.`,
+		join: `${server} couldn't join the event. Try again in a moment.`
+	};
+	let step: keyof typeof failed = 'reach';
+	let client: MatrixClient | null = null;
+	try {
+		const signedOut = createClient({ baseUrl });
+		const flows = await signedOut.loginFlows();
+		if (!flows.flows.some((f) => f.type === 'm.login.password')) {
+			throw new UserError(
+				`${server} only lets you sign in on its own page, which Hyggr can't do yet.`
+			);
+		}
+		step = 'signIn';
+		const login = await signedOut.loginRequest({
 			type: 'm.login.password',
-			identifier: { type: 'm.id.user', user: `@${id.username}:${id.serverName}` },
+			identifier: { type: 'm.id.user', user: `@${id.username}:${server}` },
 			password,
 			initial_device_display_name: 'Hyggr (joining an event)'
-		})
-		.catch((e) => {
-			if (e instanceof MatrixError && e.errcode === 'M_FORBIDDEN') {
-				throw new UserError('Wrong Matrix ID or password.');
-			}
-			throw e;
 		});
-
-	const client = createClient({
-		baseUrl,
-		accessToken: login.access_token,
-		userId: login.user_id,
-		deviceId: login.device_id
-	});
-	try {
-		const openId = await client
-			.getOpenIdToken()
-			.catch(theirError(`${id.serverName} wouldn't confirm who you are. Try again.`));
-		const joined = await api.joinWithOpenId(token, openId.access_token, openId.matrix_server_name);
-		await client
-			.joinRoom(joined.roomId, { viaServers: [joined.serverName] })
-			.catch(theirError(`${id.serverName} couldn't join the event. Try again in a moment.`));
-		return {
-			roomId: joined.roomId,
+		client = createClient({
+			baseUrl,
+			accessToken: login.access_token,
 			userId: login.user_id,
-			link: `https://matrix.to/#/${encodeURIComponent(joined.roomId)}?via=${encodeURIComponent(joined.serverName)}`
+			deviceId: login.device_id
+		});
+		step = 'confirm';
+		const openId = await client.getOpenIdToken();
+		const { roomId } = await api.joinWithOpenId(
+			token,
+			openId.access_token,
+			openId.matrix_server_name
+		);
+		step = 'join';
+		await client.joinRoom(roomId, { viaServers: [ours] });
+		return {
+			userId: login.user_id,
+			link: `https://matrix.to/#/${encodeURIComponent(roomId)}?via=${encodeURIComponent(ours)}`
 		};
+	} catch (e) {
+		if (step === 'signIn' && e instanceof MatrixError && e.errcode === 'M_FORBIDDEN') {
+			throw new UserError('Wrong Matrix ID or password.');
+		}
+		if (e instanceof HTTPError || e instanceof ConnectionError) {
+			console.error(e);
+			throw new UserError(failed[step]);
+		}
+		throw e;
 	} finally {
-		// The device was only for joining.
-		await client.logout().catch(() => {});
+		// The device was only for joining; nobody needs to wait for it to go.
+		client?.logout().catch(() => {});
 	}
-}
-
-/**
- * Turns an error response from the other homeserver into a message, so it isn't
- * shown as if it came from Hyggr (e.g. "You've been signed out").
- */
-function theirError(message: string) {
-	return (e: unknown): never => {
-		if (!(e instanceof HTTPError)) throw e;
-		console.error(e);
-		throw new UserError(message);
-	};
 }
 
 /** Where a server name's homeserver serves the client API. */
