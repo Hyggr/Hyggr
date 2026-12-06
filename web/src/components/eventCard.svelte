@@ -18,7 +18,7 @@
 		/** The event's icon, shown when it has no picture. */
 		icon?: string | null;
 		date: string;
-		/** The place, if it's decided. */
+		/** The place; without one, it says it's not decided yet. */
 		location?: string | null;
 		rsvp?: RSVPStatus;
 	} = $props();
@@ -45,11 +45,9 @@
 			<Clock class="h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />
 			{date}
 		</p>
-		{#if location}
-			<p class="flex items-center gap-2">
-				<Location class="h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />
-				{location}
-			</p>
-		{/if}
+		<p class="flex items-center gap-2">
+			<Location class="h-4 w-4 shrink-0 text-secondary" aria-hidden="true" />
+			{location || 'Place not decided yet'}
+		</p>
 	</div>
 </div>
