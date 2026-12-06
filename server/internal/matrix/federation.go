@@ -129,7 +129,8 @@ func (f *Federation) locate(ctx context.Context, serverName string) (Destination
 			return Destination{URL: "https://" + net.JoinHostPort(trimBrackets(host), defaultPort(port))}, nil
 		}
 	}
-	if _, srvs, err := net.DefaultResolver.LookupSRV(ctx, "matrix-fed", "tcp", host); err == nil && len(srvs) > 0 {
+	// A target of "." means there's no such service (RFC 2782).
+	if _, srvs, err := net.DefaultResolver.LookupSRV(ctx, "matrix-fed", "tcp", host); err == nil && len(srvs) > 0 && srvs[0].Target != "." {
 		srvPort := strconv.Itoa(int(srvs[0].Port))
 		return Destination{
 			URL:  "https://" + net.JoinHostPort(host, srvPort),
@@ -229,13 +230,32 @@ func refusePrivate(network, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-// sharedAddressSpace is carrier-grade NAT (RFC 6598), which isn't public
-// either but which netip doesn't count as private.
-var sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
+// notPublic are ranges that aren't on the public internet but that netip
+// doesn't count as private: carrier-grade NAT, special-purpose and reserved
+// IPv4 ranges, and IPv6 ranges that embed an IPv4 address (NAT64, 6to4,
+// Teredo), which could lead to a private one.
+var notPublic = []netip.Prefix{
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("2001::/32"),
+	netip.MustParsePrefix("2002::/16"),
+}
 
 func isPublic(ip netip.Addr) bool {
 	ip = ip.Unmap()
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !sharedAddressSpace.Contains(ip)
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		return false
+	}
+	for _, p := range notPublic {
+		if p.Contains(ip) {
+			return false
+		}
+	}
+	return true
 }
 
 // splitServerName splits a server name, such as "example.org",

@@ -6,7 +6,7 @@
 // Our server never sees your password or an access token: it gets an OpenID
 // token, which only says who you are, and checks it with your homeserver.
 
-import { AutoDiscovery, createClient, MatrixError } from 'matrix-js-sdk';
+import { AutoDiscovery, createClient, HTTPError, MatrixError } from 'matrix-js-sdk';
 import { api } from './api.ts';
 import { UserError } from './errors.ts';
 
@@ -74,9 +74,13 @@ export async function joinFromOtherServer(
 		deviceId: login.device_id
 	});
 	try {
-		const openId = await client.getOpenIdToken();
+		const openId = await client
+			.getOpenIdToken()
+			.catch(theirError(`${id.serverName} wouldn't confirm who you are. Try again.`));
 		const joined = await api.joinWithOpenId(token, openId.access_token, openId.matrix_server_name);
-		await client.joinRoom(joined.roomId, { viaServers: [joined.serverName] });
+		await client
+			.joinRoom(joined.roomId, { viaServers: [joined.serverName] })
+			.catch(theirError(`${id.serverName} couldn't join the event. Try again in a moment.`));
 		return {
 			roomId: joined.roomId,
 			userId: login.user_id,
@@ -86,6 +90,18 @@ export async function joinFromOtherServer(
 		// The device was only for joining.
 		await client.logout().catch(() => {});
 	}
+}
+
+/**
+ * Turns an error response from the other homeserver into a message, so it isn't
+ * shown as if it came from Hyggr (e.g. "You've been signed out").
+ */
+function theirError(message: string) {
+	return (e: unknown): never => {
+		if (!(e instanceof HTTPError)) throw e;
+		console.error(e);
+		throw new UserError(message);
+	};
 }
 
 /** Where a server name's homeserver serves the client API. */

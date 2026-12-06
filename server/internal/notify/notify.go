@@ -160,7 +160,8 @@ func (n *Notifier) send(ctx context.Context, c store.EventChange) error {
 	// anyone has been emailed.
 	var to []string
 	for userID := range members {
-		if slices.Contains(c.ChangedBy, userID) {
+		// Accounts on other homeservers have no email or settings here.
+		if slices.Contains(c.ChangedBy, userID) || matrix.UserServer(userID) != matrix.UserServer(n.Bot.UserID) {
 			continue
 		}
 		addresses, err := n.addresses(ctx, userID)
