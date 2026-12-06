@@ -4,8 +4,8 @@
 import { syncBarColor } from './theme.svelte.ts';
 
 export const PINNED_LAYOUTS = {
-	popup: 'Pin button in the chat',
 	event: 'On the event page',
+	popup: 'Pin button in the chat',
 	tab: 'Own tab'
 } as const;
 
@@ -24,7 +24,7 @@ function initialPinnedLayout(): PinnedLayout {
 	} catch {
 		// Storage can be blocked (e.g. private mode).
 	}
-	return 'popup';
+	return 'event';
 }
 
 /** The color palettes, by the data-palette value app.css styles. */

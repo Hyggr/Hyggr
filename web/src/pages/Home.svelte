@@ -5,6 +5,7 @@
 	import SearchField from '../components/searchField.svelte';
 	import Title from '../components/title.svelte';
 	import { matrix, type EventSummary } from '../lib/matrix.svelte.ts';
+	import { eventPath } from '../lib/format.ts';
 	import { session } from '../lib/session.svelte.ts';
 	import plus from '../../static/Vector.svg';
 
@@ -22,6 +23,16 @@
 	let invites = $derived(matching(matrix.invites));
 	let upcoming = $derived(events.filter((e) => !isPast(e.date)));
 	let past = $derived(events.filter((e) => isPast(e.date)));
+
+	// A guest is on one event's participant list, so their home is that event.
+	const guestRoomId = $derived(
+		session.matrix?.hasPassword === false
+			? (matrix.events[0] ?? matrix.invites[0])?.roomId
+			: undefined
+	);
+	$effect(() => {
+		if (guestRoomId) navigate(eventPath(guestRoomId), { replace: true });
+	});
 </script>
 
 <div class="mx-auto flex h-full max-w-md flex-row gap-4 px-3 pb-3">

@@ -12,6 +12,7 @@
 	import {
 		confirmEmail,
 		listEmails,
+		MAX_NAME_LENGTH,
 		removeAvatar,
 		removeEmail,
 		requestEmail,
@@ -222,7 +223,7 @@
 			label="Display name"
 			bind:value={name}
 			oninput={() => (nameTouched = true)}
-			maxlength={80}
+			maxlength={MAX_NAME_LENGTH}
 			hint="Shown to friends in your events."
 			bold
 		/>

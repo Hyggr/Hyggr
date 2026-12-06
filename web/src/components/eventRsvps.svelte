@@ -101,8 +101,8 @@
 	</li>
 {/snippet}
 
-<div class="flex flex-col gap-3 rounded-md border border-default bg-subtle p-2">
-	<div class="flex flex-col items-start gap-1 px-2">
+<div class="flex flex-col gap-3">
+	<div class="flex flex-col items-start gap-1">
 		<h2 class="text-h3">
 			Guest list ({limit ? `${total} of ${limit}` : total})
 		</h2>
@@ -113,7 +113,7 @@
 		{/if}
 	</div>
 	{#if total}
-		<div class="flex flex-col gap-3 px-2 text-secondary">
+		<div class="flex flex-col gap-3 text-secondary">
 			{#each ANSWERS as a (a)}
 				{#if byAnswer[a].length}
 					<section aria-labelledby="{uid}-{a}" class="flex flex-col gap-1">
@@ -140,7 +140,7 @@
 			{/if}
 		</div>
 	{:else}
-		<p class="px-2 text-secondary">Nobody has answered yet.</p>
+		<p class="text-secondary">Nobody has answered yet.</p>
 	{/if}
 	<RsvpPicker selected={room.myRsvp?.status ?? null} onChoose={choose} disabled={busy} {counts} />
 </div>

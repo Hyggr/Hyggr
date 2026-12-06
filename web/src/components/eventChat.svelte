@@ -173,7 +173,7 @@
 </script>
 
 <section
-	class="flex min-h-64 flex-1 flex-col overflow-hidden rounded-md border border-default bg-surface"
+	class="flex min-h-64 flex-1 flex-col overflow-hidden rounded-t-md border border-default bg-surface"
 >
 	<ol
 		bind:this={chat}

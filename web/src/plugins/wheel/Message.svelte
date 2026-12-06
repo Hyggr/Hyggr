@@ -12,8 +12,7 @@
 	/**
 	 * A wheel in the chat, at its newest spin. A spin turns once for those who
 	 * are here when it arrives; anyone opening the event later sees the result.
-	 * Replay only animates it again here. Anyone can spin it again, until
-	 * whoever posted it ends it.
+	 * Anyone can spin it again, until whoever posted it ends it.
 	 */
 	let { message, arrivedLive, send }: MessageProps = $props();
 
@@ -55,38 +54,39 @@
 	     wheel reads play only when it appears. -->
 	<p class="text-body-sm text-secondary">Spinning…</p>
 {:else}
-	<div class="flex flex-col gap-2">
-		<!-- A new spin is a new wheel, so it can turn as it appears. Not sent (failed):
-		     drawn at its result, next to the chat's "Tap to retry". -->
-		{#key shown?.id}
-			<SpinWheel
-				options={wheel.options}
-				spin={shown?.spin ?? wheel.spin}
-				play={shown?.play ?? false}
-				title={wheel.question || 'Spin the wheel'}
-				subtitle={wheelNow.spins.length > 1 ? `Spun ${wheelNow.spins.length} times` : ''}
-			/>
-		{/key}
-		{#if wheelNow.ended}
-			<p class="text-center text-body-sm text-secondary">The wheel has ended.</p>
-		{:else if send}
-			<div class="flex justify-center gap-3">
-				<Button
-					variant="secondary"
-					size="small"
-					name="Spin again"
-					disabled={busy}
-					onClick={() => act(SPIN_TYPE, { spin: randomSpin(wheel.options.length) })}
-				/>
-				{#if message.own}
-					<Button
-						variant="mutedLink"
-						name="End wheel"
-						disabled={busy}
-						onClick={() => act(END_TYPE, {})}
-					/>
+	<!-- A new spin is a new wheel, so it can turn as it appears. Not sent (failed):
+	     drawn at its result, next to the chat's "Tap to retry". -->
+	{#key shown?.id}
+		<SpinWheel
+			options={wheel.options}
+			spin={shown?.spin ?? wheel.spin}
+			play={shown?.play ?? false}
+			title={wheel.question || 'Spin the wheel'}
+			subtitle={wheelNow.spins.length > 1 ? `Spun ${wheelNow.spins.length} times` : ''}
+		>
+			{#snippet actions()}
+				{#if wheelNow.ended}
+					<p class="text-body-sm text-secondary">The wheel has ended.</p>
+				{:else if send}
+					<div class="flex justify-center gap-3">
+						<Button
+							variant="secondary"
+							size="small"
+							name="Spin again"
+							disabled={busy}
+							onClick={() => act(SPIN_TYPE, { spin: randomSpin(wheel.options.length) })}
+						/>
+						{#if message.own}
+							<Button
+								variant="mutedLink"
+								name="End wheel"
+								disabled={busy}
+								onClick={() => act(END_TYPE, {})}
+							/>
+						{/if}
+					</div>
 				{/if}
-			</div>
-		{/if}
-	</div>
+			{/snippet}
+		</SpinWheel>
+	{/key}
 {/if}

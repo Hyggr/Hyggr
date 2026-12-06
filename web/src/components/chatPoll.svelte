@@ -8,7 +8,7 @@
 
 	/**
 	 * A poll from the chat, with its vote count, End poll and Add an answer:
-	 * in the chat and on the Pinned tab.
+	 * in the chat and in the pinned messages.
 	 */
 	let {
 		poll,

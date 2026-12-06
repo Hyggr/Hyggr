@@ -2,6 +2,7 @@
 	import { errorMessage } from '../lib/errors.ts';
 	import Button from '../components/button.svelte';
 	import Checkbox from '../components/checkbox.svelte';
+	import DateTimeField from '../components/dateTimeField.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import IconPicker from '../components/iconPicker.svelte';
 	import { DEFAULT_ICON } from '../lib/eventIcons.ts';
@@ -122,25 +123,7 @@
 			placeholder="Movie night"
 		/>
 
-		<div class="flex flex-wrap gap-4">
-			<InputField
-				label="Date"
-				type="date"
-				bind:value={date}
-				oninput={() => (error = '')}
-				disabled={creating}
-				class="min-w-40 flex-1"
-			/>
-			<InputField
-				label="Time"
-				type="time"
-				bind:value={time}
-				oninput={() => (error = '')}
-				disabled={creating}
-				class="min-w-32 flex-1"
-			/>
-		</div>
-		<span class="-mt-3 text-body-sm text-secondary">Leave both empty if it isn't decided yet.</span>
+		<DateTimeField bind:date bind:time disabled={creating} onChange={() => (error = '')} />
 
 		<InputField
 			label="Where?"
@@ -166,10 +149,10 @@
 			bind:value={limit}
 			disabled={creating}
 			placeholder="No limit"
-			hint="Those who can't go don't count"
+			hint="Everyone counts, also those who can't go"
 		/>
 		<Checkbox
-			label="Encrypt event"
+			label="Private event"
 			hint="If enabled, only people in the event can read the chat. This can't be turned off later."
 			bind:checked={encrypted}
 			disabled={creating}
@@ -180,7 +163,7 @@
 			bind:value={description}
 			disabled={creating}
 			maxlength={2000}
-			placeholder="What should people know or bring?"
+			placeholder="What should people know about the event?"
 		/>
 
 		<ErrorMessage message={error} />

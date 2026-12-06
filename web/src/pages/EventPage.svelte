@@ -62,14 +62,15 @@
 	// Each layout's pages, and the one the pinned messages are on (the popup
 	// opens over the chat instead).
 	const LAYOUTS: Record<PinnedLayout, { pages: Page[]; pinsPage: Page | null }> = {
-		popup: { pages: ['event', 'chat'], pinsPage: null },
 		event: { pages: ['event', 'chat'], pinsPage: 'event' },
+		popup: { pages: ['event', 'chat'], pinsPage: null },
 		tab: { pages: ['event', 'chat', 'pinned'], pinsPage: 'pinned' }
 	};
 	const layout = $derived(experiments.pinnedLayout);
 	const { pages, pinsPage } = $derived(LAYOUTS[layout]);
 	let page = $state<Page>('event');
 	let strip = $state<HTMLElement>();
+	let chatPanel = $state<HTMLElement>();
 	// Where a switcher tap is scrolling to, so the scroll on the way there
 	// doesn't move the switcher back and forth.
 	let scrollingTo: Page | null = null;
@@ -87,6 +88,14 @@
 		markRead(roomId).catch(() => {
 			// Tried again with the next message.
 		});
+	});
+
+	// Leaving the chat closes the on-screen keyboard: the message box would
+	// otherwise keep the focus off screen.
+	$effect(() => {
+		if (page !== 'chat' && chatPanel?.contains(document.activeElement)) {
+			(document.activeElement as HTMLElement).blur();
+		}
 	});
 
 	function show(next: string) {
@@ -108,11 +117,11 @@
 		page = at;
 	}
 
-	const pinnedLabel = (r: EventRoom) =>
-		r.pinned.length ? `Pinned (${r.pinned.length})` : 'Pinned';
-
 	// The Chat dot: messages from others you haven't read.
 	const unreadChat = $derived(page !== 'chat' && !!room?.unread.count);
+
+	const pinnedLabel = (r: EventRoom) =>
+		r.pinned.length ? `Pinned (${r.pinned.length})` : 'Pinned';
 
 	// Pins you haven't seen yet get a dot where the pinned messages are opened.
 	const seen = $derived(new SeenPins(roomId));
@@ -188,6 +197,7 @@
 				{/if}
 			</div>
 			<div
+				bind:this={chatPanel}
 				id="event-page-panel-chat"
 				role="tabpanel"
 				aria-labelledby="event-page-tab-chat"
@@ -221,9 +231,7 @@
 					aria-labelledby="event-page-tab-pinned"
 					class="w-full shrink-0 snap-start snap-always overflow-y-auto pb-3"
 				>
-					<div
-						class="flex min-h-full flex-col rounded-md border border-default bg-surface px-4 py-4"
-					>
+					<div class="flex min-h-full flex-col rounded-md bg-surface p-3">
 						<EventPinned {roomId} {room} {reportErrors} {seen} onJump={jumpToMessage} />
 					</div>
 				</div>

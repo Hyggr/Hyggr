@@ -21,9 +21,9 @@
 	import Title from './title.svelte';
 
 	/**
-	 * The event's page beside the chat: title and organiser, date, place, the
-	 * description and who's coming (with your answer and the invite link).
-	 * Those who can edit the event get a button for it.
+	 * The event's page beside the chat: title and organiser, what's decided
+	 * (date and place), the description and who's coming (with your answer and
+	 * the invite link). Those who can edit the event get a button for it.
 	 */
 	let {
 		roomId,
@@ -48,7 +48,14 @@
 </script>
 
 <section class="flex shrink-0 flex-col gap-2 rounded-md bg-surface p-3">
-	<div class="flex items-center gap-2">
+	<div class="flex items-center gap-3">
+		<EventPicture
+			mxc={room.picture}
+			icon={details.icon}
+			canChange={false}
+			size="square"
+			{reportErrors}
+		/>
 		<div class="flex min-w-0 flex-col gap-1 wrap-break-word">
 			<Title title={details.title} size="ExtraLarge" />
 			{#if room.organizer}
@@ -68,29 +75,22 @@
 			</Button>
 		{/if}
 	</div>
-	<div class="flex items-center gap-3">
-		<EventPicture
-			mxc={room.picture}
-			icon={details.icon}
-			canChange={false}
-			size="square"
-			{reportErrors}
-		/>
-		<div class="flex min-w-0 flex-col gap-2">
-			<span class="flex items-center gap-2 text-body-lg text-secondary">
-				<Clock class="h-5 w-5 shrink-0 text-primary" />
-				{formatDate(details.date)}
-			</span>
-			<span class="flex items-center gap-2 text-body-lg text-secondary">
-				<Location class="h-5 w-5 shrink-0 text-primary" />
-				{details.location || 'Place not decided yet'}
-			</span>
-		</div>
+	<!-- The conclusions: the chat is for discussing, this is what came of it. -->
+	<div class="mt-2 flex flex-col gap-2 border-t border-default pt-3">
+		<h2 class="text-h3">Decided</h2>
+		<span class="flex items-center gap-2 text-body-lg text-secondary">
+			<Clock class="h-5 w-5 shrink-0 text-primary" />
+			{formatDate(details.date)}
+		</span>
+		<span class="flex items-center gap-2 text-body-lg wrap-break-word text-secondary">
+			<Location class="h-5 w-5 shrink-0 text-primary" />
+			{details.location || 'Place not decided yet'}
+		</span>
 	</div>
 
 	{#if details.description}
-		<div class="mt-2 flex flex-col gap-1 rounded-md border border-default bg-subtle p-3">
-			<h2 class="text-h3">About</h2>
+		<div class="mt-2 flex flex-col gap-1 border-t border-default pt-3">
+			<h2 class="text-h3">Description</h2>
 			<p class="text-body-lg wrap-break-word whitespace-pre-line">{details.description}</p>
 		</div>
 	{/if}
@@ -99,7 +99,7 @@
 			<Button name="Join event" onClick={join} disabled={joining} />
 		</div>
 	{:else}
-		<div class="mt-2">
+		<div class="mt-2 border-t border-default pt-3">
 			<EventRsvps {roomId} {room} {reportErrors} />
 		</div>
 	{/if}

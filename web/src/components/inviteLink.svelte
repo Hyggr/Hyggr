@@ -5,7 +5,7 @@
 	import Button from './button.svelte';
 	import InputField from './inputField.svelte';
 
-	/** The event's invite link. Tapping it, or the button next to it, copies it. */
+	/** The event's invite link. Tapping it, or the button beside it, copies it. */
 	let { link, reportErrors }: { link: string; reportErrors: ReportErrors } = $props();
 
 	let copied = $state(false);
@@ -22,20 +22,12 @@
 	}
 </script>
 
-<!-- The field's label is only for screen readers. gap-1 is about one space. -->
-<div class="flex items-center gap-1">
-	<Button
-		variant="link"
-		onClick={copy}
-		ariaLabel={copied ? 'Invite link copied' : 'Copy invite link'}
-		class="shrink-0"
-	>
+<div class="flex items-center gap-2">
+	<Button variant="secondary" size="small" onClick={copy} class="shrink-0">
 		{#if copied}
-			<Check class="-mr-1 -ml-0.5 h-4 w-4" /> Copied:
+			<Check class="h-4 w-4 text-going" aria-hidden="true" /> Copied
 		{:else}
-			<!-- The icon has empty space on its left: pulled in, it lines up with the title.
-			     -mr-1 halves the button's gap between icon and text. -->
-			<Copy class="-mr-1 -ml-0.5 h-4 w-4" /> Copy invite link:
+			<Copy class="h-4 w-4 text-accent-primary" aria-hidden="true" /> Copy invite link
 		{/if}
 	</Button>
 	<InputField

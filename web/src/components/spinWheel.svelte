@@ -26,7 +26,7 @@
 </script>
 
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import Title from './title.svelte';
 	import Button from './button.svelte';
 
@@ -36,7 +36,8 @@
 		subtitle = "Can't decide? Let the wheel pick.",
 		onResult,
 		spin: fixed = null,
-		play = false
+		play = false,
+		actions
 	}: {
 		/** 2–10 options. Extra options beyond 10 are ignored. */
 		options: string[];
@@ -45,12 +46,13 @@
 		onResult?: (option: string) => void;
 		/**
 		 * A result decided elsewhere, e.g. in a wheel posted in the chat. The wheel
-		 * then shows it, and its button replays the same spin instead of picking
-		 * a new result. Without it, Spin picks a result here.
+		 * then shows it, without a Spin button. Without it, Spin picks a result here.
 		 */
 		spin?: WheelSpin | null;
 		/** With `spin`: spin to it when the wheel appears, instead of showing it at once. */
 		play?: boolean;
+		/** Shown in the box under the result, e.g. a chat wheel's own controls. */
+		actions?: Snippet;
 	} = $props();
 
 	const MIN_OPTIONS = 2;
@@ -170,8 +172,7 @@
 
 	function spin() {
 		if (spinning || !isValid) return;
-		if (fixed) replay(fixed);
-		else animate(randomSpin(items.length));
+		animate(randomSpin(items.length));
 	}
 
 	// A fixed result: spin to it when the wheel appears, or show it straight away.
@@ -285,11 +286,14 @@
 			{/if}
 		</p>
 
-		<Button
-			name={spinning ? 'Spinning…' : fixed ? 'Replay' : result ? 'Spin again!' : 'Spin!'}
-			onClick={spin}
-			disabled={spinning}
-		/>
+		{#if !fixed}
+			<Button
+				name={spinning ? 'Spinning…' : result ? 'Spin again!' : 'Spin!'}
+				onClick={spin}
+				disabled={spinning}
+			/>
+		{/if}
+		{@render actions?.()}
 	{:else}
 		<p class="text-secondary">Add at least {MIN_OPTIONS} options to spin the wheel.</p>
 	{/if}

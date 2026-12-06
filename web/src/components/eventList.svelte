@@ -43,6 +43,7 @@
 				<EventCard
 					title={event.title}
 					date={formatDate(event.date)}
+					location={event.location}
 					mxc={event.picture ?? undefined}
 					icon={event.icon}
 				/>
