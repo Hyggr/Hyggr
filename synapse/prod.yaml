@@ -6,4 +6,8 @@
 # 443 (through Caddy) instead of 8448.
 serve_server_wellknown: true
 
+# Serve /.well-known/matrix/client, so Matrix apps (and other Hyggr instances,
+# when someone here joins one of their events) find the client API.
+serve_client_wellknown: true
+
 registration_shared_secret_path: /data/shared_secret

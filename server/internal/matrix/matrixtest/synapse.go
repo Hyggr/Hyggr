@@ -25,9 +25,11 @@ type Synapse struct {
 	mu     sync.Mutex
 	nonces map[string]bool
 	tokens map[string]session // access token → its login
-	nextID int
-	Users  map[string]*User // user ID → user
-	Rooms  []Room           // createRoom request bodies, in order
+	// openIDTokens are the OpenID tokens OpenIDToken issued: token → user ID.
+	openIDTokens map[string]string
+	nextID       int
+	Users        map[string]*User // user ID → user
+	Rooms        []Room           // createRoom request bodies, in order
 	// Joined lists the rooms each user has joined, by user ID. A room's
 	// creator joins it; Join adds others.
 	Joined  map[string][]string
@@ -95,6 +97,7 @@ func New(t *testing.T, secret string) *Synapse {
 		Secret:         secret,
 		nonces:         map[string]bool{},
 		tokens:         map[string]session{},
+		openIDTokens:   map[string]string{},
 		Users:          map[string]*User{},
 		Joined:         map[string][]string{},
 		TakenUsernames: map[string]bool{},
@@ -124,6 +127,7 @@ func New(t *testing.T, secret string) *Synapse {
 	mux.HandleFunc("GET /_matrix/client/v3/sync", s.auth(s.sync))
 	mux.HandleFunc("GET /_synapse/admin/v2/users/{userID}", s.auth(s.adminUser))
 	mux.HandleFunc("GET /_synapse/admin/v1/users/{userID}/accountdata", s.auth(s.accountData))
+	mux.HandleFunc("GET /_matrix/federation/v1/openid/userinfo", s.openIDUserinfo)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	s.URL = srv.URL
@@ -569,6 +573,30 @@ func (s *Synapse) deleteDevices(w http.ResponseWriter, r *http.Request, userID s
 		}
 	}
 	write(w, 200, map[string]any{})
+}
+
+// OpenIDToken issues an OpenID token for userID, as
+// /_matrix/client/v3/user/{userId}/openid/request_token would for them.
+func (s *Synapse) OpenIDToken(userID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.nextID++
+	token := fmt.Sprintf("openid%d", s.nextID)
+	s.openIDTokens[token] = userID
+	return token
+}
+
+// openIDUserinfo says who an OpenID token belongs to, as the federation API
+// does for other servers.
+func (s *Synapse) openIDUserinfo(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	userID, ok := s.openIDTokens[r.URL.Query().Get("access_token")]
+	if !ok {
+		fail(w, 401, "M_UNKNOWN_TOKEN", "Access Token unknown or expired")
+		return
+	}
+	write(w, 200, map[string]string{"sub": userID})
 }
 
 func write(w http.ResponseWriter, status int, body any) {

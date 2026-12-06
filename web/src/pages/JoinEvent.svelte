@@ -177,6 +177,14 @@
 				</p>
 			{/if}
 			<ErrorMessage message={error} />
+			{#if !ownAccount}
+				<Button
+					variant="link"
+					name="Have a Matrix account on another server?"
+					disabled={!!joining}
+					onClick={() => navigate(`/join/matrix?token=${encodeURIComponent(token)}`)}
+				/>
+			{/if}
 			<Button
 				variant="mutedLink"
 				name="Back"

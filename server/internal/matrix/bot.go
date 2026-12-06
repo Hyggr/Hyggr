@@ -19,6 +19,8 @@ const botDeviceID = "HYGGR_SERVER"
 type Bot struct {
 	*Client
 	Session
+	// Federation reaches other homeservers, to check OpenID tokens they issued.
+	Federation *Federation
 }
 
 // NewBot logs the bot in, creating its account on the first start.
@@ -55,7 +57,11 @@ func NewBot(ctx context.Context, c *Client, username string) (*Bot, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &Bot{Client: c, Session: Session{UserID: res.UserID, AccessToken: res.AccessToken, DeviceID: res.DeviceID}}
+	b := &Bot{
+		Client:     c,
+		Session:    Session{UserID: res.UserID, AccessToken: res.AccessToken, DeviceID: res.DeviceID},
+		Federation: NewFederation(),
+	}
 
 	// The bot sends every invite on the instance, so Synapse's per-user rate
 	// limits would throttle it on busy days. People keep their limits.
