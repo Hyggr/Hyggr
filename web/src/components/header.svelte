@@ -3,12 +3,19 @@
 	import Sun from '@iconify-svelte/akar-icons/sun';
 	import { matrix } from '../lib/matrix.svelte.ts';
 	import { navigate, route } from '../lib/router.svelte.ts';
+	import { recoveryNeeded } from '../lib/recovery.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
+	import { verification } from '../lib/verification.svelte.ts';
 	import { theme, toggleTheme } from '../lib/theme.svelte.ts';
 	import Avatar from './avatar.svelte';
 	import Button from './button.svelte';
 
 	let name = $derived(matrix.displayName || session.matrix?.userId || '');
+	// Something to do under Encryption on the Account page: verify this device,
+	// or save a recovery key.
+	let attention = $derived(
+		!!session.matrix?.hasPassword && (verification.needed || recoveryNeeded())
+	);
 </script>
 
 <div class="grid grid-cols-[1fr_auto_1fr] items-center px-7 pt-4 pb-2">
@@ -49,10 +56,17 @@
 			<Button
 				variant="pill"
 				onClick={() => navigate('/account')}
-				ariaLabel="Account settings"
-				class="max-w-48 sm:pr-3"
+				ariaLabel={attention ? 'Account settings: something to do' : 'Account settings'}
+				class="relative max-w-48 sm:pr-3"
 			>
 				<Avatar mxc={matrix.avatarUrl} {name} />
+				{#if attention}
+					<!-- A dot on the avatar's corner. The border keeps it apart from the avatar. -->
+					<span
+						aria-hidden="true"
+						class="absolute -top-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-surface bg-accent-glow"
+					></span>
+				{/if}
 				<!-- Phones only have room for the avatar next to the title. -->
 				<span class="hidden truncate text-body-sm sm:inline">{name}</span>
 			</Button>

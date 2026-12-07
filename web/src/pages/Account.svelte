@@ -33,6 +33,32 @@
 	import { matrix, signOut } from '../lib/matrix.svelte.ts';
 	import { goBack, navigate } from '../lib/router.svelte.ts';
 	import { session } from '../lib/session.svelte.ts';
+	import RecoveryKey from '../components/recoveryKey.svelte';
+	import VerifyDevice from '../components/verifyDevice.svelte';
+	import {
+		closeRecovery,
+		createRecoveryKey,
+		enterRecoveryKey,
+		recovery,
+		restoreWithRecoveryKey,
+		saveRecoveryKey
+	} from '../lib/recovery.svelte.ts';
+	import {
+		cancelVerification,
+		close as closeVerification,
+		confirmEmoji,
+		rejectEmoji,
+		requestVerification,
+		verification
+	} from '../lib/verification.svelte.ts';
+
+	// This device's own verification, started here with "Verify". (Approving
+	// another device floats over every page instead, see App.svelte.)
+	const verifying = $derived(verification.initiatedByMe && verification.step !== 'idle');
+	// Entering the recovery key on a new device.
+	const restoring = $derived(['enter', 'restoring', 'restored'].includes(recovery.step));
+	// Making a recovery key.
+	const creating = $derived(['show', 'saving', 'saved'].includes(recovery.step));
 
 	let error = $state('');
 	let busy = $state(false);
@@ -323,6 +349,64 @@
 				onchange={toggleEventChangeEmails}
 				disabled={busy}
 			/>
+		</section>
+	{/if}
+
+	<!-- Encryption: verifying this device and the recovery key. Guests are never in encrypted events. -->
+	{#if session.matrix?.hasPassword}
+		<section class="flex flex-col gap-3">
+			<Title title="Encryption" />
+
+			<!-- This device -->
+			{#if restoring}
+				<RecoveryKey
+					step={recovery.step as 'enter' | 'restoring' | 'restored'}
+					error={recovery.error}
+					onRestore={restoreWithRecoveryKey}
+					onClose={closeRecovery}
+				/>
+			{:else if verifying}
+				<VerifyDevice
+					step={verification.step as 'waiting' | 'emoji' | 'done' | 'cancelled'}
+					emoji={verification.emoji}
+					onConfirm={confirmEmoji}
+					onReject={rejectEmoji}
+					onCancel={cancelVerification}
+					onClose={closeVerification}
+				/>
+			{:else if verification.verified}
+				<p class="text-body-sm text-secondary">
+					This device is verified: it can read your encrypted messages, also earlier ones.
+				</p>
+			{:else if verification.hasOtherDevice || verification.canRecover}
+				<VerifyDevice
+					step="needed"
+					onStart={verification.hasOtherDevice ? requestVerification : undefined}
+					onRecover={verification.canRecover ? enterRecoveryKey : undefined}
+				/>
+			{:else}
+				<p class="text-body-sm text-secondary">
+					This device isn't verified, and there's no other device or recovery key to verify it with.
+				</p>
+			{/if}
+
+			<!-- Recovery key -->
+			{#if creating}
+				<RecoveryKey
+					step={recovery.step as 'show' | 'saving' | 'saved'}
+					recoveryKey={recovery.key}
+					error={recovery.error}
+					onSaved={saveRecoveryKey}
+					onClose={closeRecovery}
+				/>
+			{:else if recovery.saved}
+				<p class="text-body-sm text-secondary">
+					A recovery key is saved. On a new device without another one to approve it, choose "Use
+					recovery key" here.
+				</p>
+			{:else if recovery.canCreate}
+				<RecoveryKey step="offer" onCreate={createRecoveryKey} />
+			{/if}
 		</section>
 	{/if}
 
