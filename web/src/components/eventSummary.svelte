@@ -18,7 +18,6 @@
 	import EditEvent from './editEvent.svelte';
 	import EventPicture from './eventPicture.svelte';
 	import EventRsvps from './eventRsvps.svelte';
-	import ParticipantName from './participantName.svelte';
 	import Title from './title.svelte';
 
 	/**
@@ -60,12 +59,9 @@
 		<div class="flex min-w-0 flex-col gap-1 wrap-break-word">
 			<Title title={details.title} size="ExtraLarge" />
 			{#if room.organizer}
-				<span class="flex flex-wrap items-center gap-x-1.5 text-body text-secondary">
-					Event by
-					<span class="font-bold text-primary">
-						<ParticipantName name={room.organizer.name} organiser />
-					</span>
-				</span>
+				<span class="text-body text-secondary"
+					>Event by <span class="font-bold text-primary">{room.organizer.name}</span></span
+				>
 			{/if}
 		</div>
 		{#if room.canEdit}

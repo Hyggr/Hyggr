@@ -2,23 +2,28 @@
 	import Crown from '@iconify-svelte/akar-icons/crown';
 
 	/**
-	 * A person's name, with a crown before it for the organiser and a "You"
-	 * badge after it for yourself. Drawn rather than written after the name, so
-	 * nobody can look like the organiser by putting "(organiser)" in their name.
+	 * A person's name, with badges after it for the organiser and for yourself.
+	 * Badges rather than text after the name, so nobody can look like the
+	 * organiser by putting "(organiser)" in their name.
 	 */
 	let {
 		name,
 		organiser = false,
 		you = false
 	}: { name: string; organiser?: boolean; you?: boolean } = $props();
+
+	const badge =
+		'inline-flex shrink-0 items-center gap-1 rounded-full bg-subtle px-2 text-label-sm text-primary';
 </script>
 
-<span class="inline-flex max-w-full items-center gap-1.5">
-	{#if organiser}
-		<Crown class="h-4 w-4 shrink-0 text-organiser" role="img" aria-label="Organiser" />
-	{/if}
+<span class="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-1">
 	<span class="min-w-0 wrap-break-word">{name}</span>
+	{#if organiser}
+		<span class={badge}>
+			<Crown class="h-3.5 w-3.5 text-organiser" aria-hidden="true" />Organiser
+		</span>
+	{/if}
 	{#if you}
-		<span class="shrink-0 rounded-full bg-subtle px-2 text-label-sm text-primary">You</span>
+		<span class={badge}>You</span>
 	{/if}
 </span>

@@ -29,7 +29,7 @@ test('an invited person can accept the invite and get into the event', async ({
 	await openDetails(guest, title);
 	await expect(guestListEntry(guest, 'Gus Guest').getByText('You', { exact: true })).toBeVisible();
 	await expect(
-		guestListEntry(guest, 'Olivia Organiser').getByRole('img', { name: 'Organiser' })
+		guestListEntry(guest, 'Olivia Organiser').getByText('Organiser', { exact: true })
 	).toBeVisible();
 	// The organiser's open page shows him without reloading.
 	await expect(page.getByText('Gus Guest', { exact: false })).toBeVisible();
