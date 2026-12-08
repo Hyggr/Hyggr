@@ -10,7 +10,7 @@ import {
 	unique
 } from './helpers.ts';
 
-test('a participant can RSVP and change their answer', async ({ page, newPage }) => {
+test('a participant can RSVP, change their answer and take it back', async ({ page, newPage }) => {
 	await register(page, 'Olivia Organiser');
 	const title = unique('Dinner ');
 	await createEvent(page, { title });
@@ -39,4 +39,11 @@ test('a participant can RSVP and change their answer', async ({ page, newPage })
 	await guest.reload();
 	await openDetails(guest, title);
 	await expect(maybeList(guest).getByText('Gus Guest (You)')).toBeVisible();
+
+	// Tapping the answer again takes it back.
+	await maybe.click();
+	await expect(maybe).toHaveAttribute('aria-pressed', 'false');
+	await expect(
+		page.getByRole('region', { name: /^No answer yet/ }).getByText('Gus Guest')
+	).toBeVisible();
 });
