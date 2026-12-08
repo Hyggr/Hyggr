@@ -561,6 +561,7 @@
 		{@render component('verifyDevice', '', verifyDevices)}
 		{#snippet recoveryKeys()}
 			<RecoveryKey step="offer" />
+			<RecoveryKey step="replace" />
 			<RecoveryKey
 				step="show"
 				recoveryKey="EsTc 8Ywn gYNg 6Xvf WPDj 1Pxz dmFu 8Xbn 2YwB z1xD QHLz 3zLq"

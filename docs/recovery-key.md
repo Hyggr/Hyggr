@@ -95,13 +95,20 @@ match*, "Device verified". *Use recovery key* opens a field. A typo gives
 
 | State | Shown |
 |---|---|
-| Saved | "A recovery key is saved…" |
-| Not saved, this device has the secrets (`isCrossSigningReady()`) | **Save a recovery key** with *Create recovery key* |
+| Saved, this device has the secrets | "A recovery key is saved…" with *Make a new recovery key* |
+| Saved, this device doesn't have them | "A recovery key is saved…" |
+| Not saved, this device has the secrets | **Save a recovery key** with *Create recovery key* |
 | Not saved, this device doesn't have them | Nothing (verify this device first) |
 
-*Create recovery key* shows the key with a *Copy recovery key* link, *I've
-saved it* and *Cancel*. Nothing is uploaded until *I've saved it*, so a key
-nobody wrote down is never put to use.
+"Has the secrets" (`recovery.canCreate`) means `isCrossSigningReady()`, and
+the backup key too when the account has a key backup. Without the backup key
+the SDK silently leaves it out of Secret Storage, and the new recovery key
+couldn't decrypt earlier messages.
+
+*Create recovery key* and *Make a new recovery key* show the key with a *Copy
+recovery key* link, *I've saved it* and *Cancel*. Nothing is uploaded until
+*I've saved it*, so a key nobody wrote down is never put to use, and on
+*Cancel* the old key keeps working.
 
 Guests don't get the Encryption section at all. They aren't in encrypted
 events (`session.matrix.hasPassword` is checked).
@@ -123,9 +130,9 @@ events (`session.matrix.hasPassword` is checked).
 ## Things to know
 
 - **Creating a key always makes a new one** (`setupNewSecretStorage: true`).
-  *Create recovery key* only shows when Secret Storage isn't complete, and
-  `createRecoveryKey` checks again just before. An older recovery key stops
-  working once a new one is saved.
+  The old recovery key stops working once the new one is saved. A device that
+  has the secrets can do this at any time, e.g. when the old key is lost or
+  someone else might have it.
 - **Account data arrives late.** After a reload, the account data that says a
   recovery key exists often comes a few syncs after the first one. Checked too
   early, `isSecretStorageReady()` is false, and we'd offer a new key that would
@@ -152,10 +159,8 @@ events (`session.matrix.hasPassword` is checked).
   key is unset first (`secretStorage.setDefaultKeyId(null)`) and a new one is
   offered afterwards. In practice guests never have one, so this is a safety
   net.
-- **A lost recovery key** can't be recovered, and there's no "reset" yet. If
-  you still have a verified device, it can create a new one only once Secret
-  Storage is incomplete. A "Reset recovery key" in the account settings is the
-  obvious next step.
+- **A lost recovery key** can't be recovered. With a verified device left,
+  *Make a new recovery key* replaces it. With none, there's no way back yet.
 
 ## Testing it
 

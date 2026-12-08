@@ -399,6 +399,8 @@
 					onSaved={saveRecoveryKey}
 					onClose={closeRecovery}
 				/>
+			{:else if recovery.saved && recovery.canCreate}
+				<RecoveryKey step="replace" onCreate={createRecoveryKey} />
 			{:else if recovery.saved}
 				<p class="text-body-sm text-secondary">
 					A recovery key is saved. On a new device without another one to approve it, choose "Use

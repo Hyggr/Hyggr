@@ -34,7 +34,7 @@ export const recovery = $state<{
 	error: string;
 	/** Secret Storage holds the account's secrets: a recovery key is saved. */
 	saved: boolean;
-	/** This device has the account's secrets, so it can save a recovery key. */
+	/** This device has the account's secrets, so it can save a (new) recovery key. */
 	canCreate: boolean;
 }>({ step: 'idle', key: '', error: '', saved: false, canCreate: false });
 
@@ -88,7 +88,11 @@ export async function checkRecovery(c: MatrixClient) {
 	const check = ++checkCount;
 	const saved = await crypto.isSecretStorageReady();
 	// Only a device with the cross-signing keys can put them in Secret Storage.
-	const canCreate = await crypto.isCrossSigningReady();
+	// The SDK leaves the backup key out if this device doesn't have it, and a
+	// recovery key without it can't decrypt earlier messages.
+	const canCreate =
+		(await crypto.isCrossSigningReady()) &&
+		(!(await crypto.getKeyBackupInfo()) || (await crypto.getSessionBackupPrivateKey()) !== null);
 	// An older check that finishes late doesn't overwrite a newer one.
 	if (client !== c || check !== checkCount) return;
 	recovery.saved = saved;
@@ -99,16 +103,14 @@ export async function checkRecovery(c: MatrixClient) {
 const SECRET_STORAGE_DATA = /^m\.(secret_storage|cross_signing|megolm_backup)\./;
 let checkCount = 0;
 
-/** "Create recovery key": makes a random key and shows it. Nothing is saved yet. */
+/**
+ * "Create recovery key" or "Make a new recovery key": makes a random key and
+ * shows it. Nothing is saved yet, so until then the old key keeps working.
+ */
 export async function createRecoveryKey() {
 	const crypto = client?.getCrypto();
 	if (!crypto) return;
 	recovery.error = '';
-	// A new key replaces the saved one: make sure there isn't one after all.
-	if (await crypto.isSecretStorageReady()) {
-		recovery.saved = true;
-		return;
-	}
 	// No passphrase: a random key can't be guessed by whoever runs the server.
 	generated = await crypto.createRecoveryKeyFromPassphrase();
 	recovery.key = generated.encodedPrivateKey ?? '';
@@ -124,7 +126,7 @@ export async function saveRecoveryKey() {
 	recovery.step = 'saving';
 	recovery.error = '';
 	try {
-		// Always a new Secret Storage key: an older recovery key stops working.
+		// Always a new Secret Storage key: the old recovery key stops working.
 		await crypto.bootstrapSecretStorage({
 			createSecretStorageKey: async () => key,
 			setupNewSecretStorage: true

@@ -5,7 +5,8 @@
 	import ErrorMessage from './errorMessage.svelte';
 	import InputField from './inputField.svelte';
 
-	type Step = 'offer' | 'show' | 'saving' | 'saved' | 'enter' | 'restoring' | 'restored';
+	type Step =
+		'offer' | 'replace' | 'show' | 'saving' | 'saved' | 'enter' | 'restoring' | 'restored';
 
 	let {
 		step,
@@ -18,15 +19,16 @@
 	}: {
 		/**
 		 * "offer", "show", "saving", "saved": making a recovery key on a device
-		 * that has the account's keys. "enter", "restoring", "restored": using it
-		 * on a new device.
+		 * that has the account's keys. "replace": one is saved, and this device
+		 * can make a new one. "enter", "restoring", "restored": using it on a new
+		 * device.
 		 */
 		step: Step;
 		/** The new key, while step is "show". */
 		recoveryKey?: string;
 		/** What went wrong, shown under "show" and "enter". */
 		error?: string;
-		/** "Create recovery key" on "offer". */
+		/** "Create recovery key" on "offer", "Make a new recovery key" on "replace". */
 		onCreate?: () => void;
 		/** "I've saved it" on "show". */
 		onSaved?: () => void;
@@ -65,6 +67,22 @@
 			encrypted messages on a new one.
 		</p>
 		<Button name="Create recovery key" class="self-start" onClick={onCreate} />
+	{:else if step === 'replace'}
+		<h2 class="text-h3">Recovery key</h2>
+		<p class="text-body-sm text-secondary">
+			A recovery key is saved. On a new device without another one to approve it, choose "Use
+			recovery key" there.
+		</p>
+		<p class="text-body-sm text-secondary">
+			Lost it, or someone else might have it? Make a new one. Once you've saved it, the old one
+			stops working.
+		</p>
+		<Button
+			name="Make a new recovery key"
+			variant="secondary"
+			class="self-start"
+			onClick={onCreate}
+		/>
 	{:else if step === 'show' || step === 'saving'}
 		<h2 class="text-h3">Your recovery key</h2>
 		<p class="text-body-sm text-secondary">
