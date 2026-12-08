@@ -168,7 +168,20 @@
 	function showSender(i: number) {
 		const m = messages[i];
 		const before = messages[i - 1];
-		return !m.own && (!before || before.notice !== undefined || before.senderId !== m.senderId);
+		return (
+			!m.own &&
+			(!before ||
+				before.notice !== undefined ||
+				before.undecryptable ||
+				before.senderId !== m.senderId)
+		);
+	}
+
+	/** How many messages this device can't decrypt follow in a row from index i. */
+	function undecryptableRun(i: number) {
+		let n = 0;
+		while (messages[i + n]?.undecryptable) n++;
+		return n;
 	}
 </script>
 
@@ -189,7 +202,15 @@
 			<li class="text-center text-secondary">No messages yet. Say hi!</li>
 		{/if}
 		{#each messages as message, i (message.id)}
-			{#if message.notice}
+			{#if message.undecryptable}
+				<!-- Messages in a row that can't be decrypted share one line -->
+				{#if !messages[i - 1]?.undecryptable}
+					{@const count = undecryptableRun(i)}
+					<li data-message-id={message.id} class="text-center text-body-sm text-secondary">
+						🔒 {count === 1 ? "1 message you can't read" : `${count} messages you can't read`}
+					</li>
+				{/if}
+			{:else if message.notice}
 				{@const parentId = message.notice.parentId}
 				<li data-message-id={message.id} class="flex justify-center">
 					<button
