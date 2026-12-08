@@ -526,7 +526,7 @@
 		{@render component('selectField', '', selects)}
 
 		{#snippet checkboxes()}
-			<Checkbox label="Private event" bind:checked />
+			<Checkbox label="Encrypted event" bind:checked />
 			<Checkbox label="Unchecked" />
 			<Checkbox
 				label="With a hint"

@@ -152,7 +152,7 @@
 			hint="Everyone counts, also those who can't go"
 		/>
 		<Checkbox
-			label="Private event"
+			label="Encrypted event"
 			hint="If enabled, only people in the event can read the chat. This can't be turned off later."
 			bind:checked={encrypted}
 			disabled={creating}
