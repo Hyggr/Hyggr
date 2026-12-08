@@ -61,9 +61,13 @@
 		return organiser + (userId === room.myUserId ? ' (You)' : '');
 	}
 
+	// An answer given before the plan changed isn't shown as chosen, so tapping
+	// it gives it again for the new plan instead of taking it back.
+	const current = $derived(room.myRsvp && !room.myRsvp.outdated ? room.myRsvp.status : null);
+
 	let busy = $state(false);
-	async function choose(status: Answer) {
-		if (!room.details || busy || room.myRsvp?.status === status) return;
+	async function choose(status: Answer | null) {
+		if (!room.details || busy || current === status) return;
 		const version = room.details.version ?? 0;
 		busy = true;
 		await reportErrors(() => answer(roomId, status, version));
@@ -142,5 +146,5 @@
 	{:else}
 		<p class="text-secondary">Nobody has answered yet.</p>
 	{/if}
-	<RsvpPicker selected={room.myRsvp?.status ?? null} onChoose={choose} disabled={busy} {counts} />
+	<RsvpPicker selected={current} onChoose={choose} disabled={busy} {counts} />
 </div>

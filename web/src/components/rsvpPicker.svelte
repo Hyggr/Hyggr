@@ -10,7 +10,8 @@
 	}: {
 		/** Your current answer, or null if you haven't answered. */
 		selected: Answer | null;
-		onChoose: (answer: Answer) => void;
+		/** Called with the tapped answer, or with null when you tap your answer to take it back. */
+		onChoose: (answer: Answer | null) => void;
 		disabled?: boolean;
 		/** How many have given each answer, shown in its button, e.g. "Going (2)". */
 		counts?: Record<Answer, number>;
@@ -27,18 +28,23 @@
 	};
 </script>
 
-<div class="grid grid-cols-3 gap-2" role="group" aria-label="Your answer">
-	{#each ANSWERS as a (a)}
-		{@const chosen = selected === a}
-		<button
-			type="button"
-			onclick={() => !chosen && onChoose(a)}
-			{disabled}
-			aria-pressed={chosen}
-			class={'rounded-md border-2 px-1 py-2 text-label disabled:opacity-60 ' +
-				(chosen ? styles[a].chosen : styles[a].idle)}
-		>
-			{RSVP_LABELS[a]}{#if counts}&nbsp;({counts[a]}){/if}
-		</button>
-	{/each}
+<div class="flex flex-col gap-1">
+	<div class="grid grid-cols-3 gap-2" role="group" aria-label="Your answer">
+		{#each ANSWERS as a (a)}
+			{@const chosen = selected === a}
+			<button
+				type="button"
+				onclick={() => onChoose(chosen ? null : a)}
+				{disabled}
+				aria-pressed={chosen}
+				class={'rounded-md border-2 px-1 py-2 text-label disabled:opacity-60 ' +
+					(chosen ? styles[a].chosen : styles[a].idle)}
+			>
+				{RSVP_LABELS[a]}{#if counts}&nbsp;({counts[a]}){/if}
+			</button>
+		{/each}
+	</div>
+	{#if selected}
+		<span class="text-caption text-secondary">Tap your answer again to take it back.</span>
+	{/if}
 </div>

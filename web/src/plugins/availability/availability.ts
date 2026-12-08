@@ -22,7 +22,7 @@
 // means none work for them, which is still an answer.
 
 import type { RelatedEvent } from '../../lib/relations.ts';
-import { formatClock, formatDay, pad, toDateField } from '../../lib/format.ts';
+import { formatClock, formatDates, formatDay, pad, toDateField } from '../../lib/format.ts';
 import { getClient } from '../../lib/matrix.svelte.ts';
 
 export const AVAILABILITY_MSGTYPE = 'hyggr.availability';
@@ -93,7 +93,8 @@ export function toAvailability(content: Record<string, unknown> | undefined): Av
 		const dates = content.dates;
 		if (!Array.isArray(dates) || !dates.length || dates.length > MAX_DAYS) return null;
 		if (!dates.every(isDate)) return null;
-		return { kind: 'days', title, dates };
+		// Another client may send the days out of order.
+		return { kind: 'days', title, dates: [...new Set(dates)].sort() };
 	}
 	if (content.kind === 'times') {
 		const { starts, slotsPerDay } = content;
@@ -106,7 +107,8 @@ export function toAvailability(content: Record<string, unknown> | undefined): Av
 			slotsPerDay > MAX_SLOTS_PER_DAY
 		)
 			return null;
-		return { kind: 'times', title, starts, slotsPerDay };
+		const sorted = [...new Set(starts)].sort((a, b) => Date.parse(a) - Date.parse(b));
+		return { kind: 'times', title, starts: sorted, slotsPerDay };
 	}
 	return null;
 }
@@ -333,11 +335,12 @@ export function answerContent(av: Availability, slots: Iterable<string>) {
 	return { slots: keys.sort() };
 }
 
+/** The days it asks about, with the year, e.g. "5–12 Dec 2026". */
+export const formatSpan = (av: Availability) =>
+	formatDates(slotStart(av, 0, 0), slotStart(av, dayCount(av) - 1, 0));
+
 export async function postAvailability(roomId: string, av: Availability): Promise<void> {
-	const days = dayCount(av);
-	const first = formatDay(slotStart(av, 0, 0));
-	const last = formatDay(slotStart(av, days - 1, 0));
-	const span = days > 1 ? `${first} – ${last}` : first;
+	const span = formatSpan(av);
 	const hours =
 		av.kind === 'times'
 			? `, ${formatClock(slotStart(av, 0, 0))}–${formatClock(slotStart(av, 0, av.slotsPerDay))}`

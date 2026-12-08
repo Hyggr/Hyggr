@@ -15,6 +15,7 @@
 		answerContent,
 		EDIT_TYPE,
 		formatSlots,
+		formatSpan,
 		formInput,
 		parseSlotId,
 		rangeAround,
@@ -225,6 +226,7 @@
 	<section class="overflow-hidden rounded-md border border-default bg-surface">
 		<div class="bg-accent-primary px-4 py-3 text-center text-on-accent">
 			<Title title={av.title} />
+			<p class="text-body-sm">{formatSpan(av)}</p>
 		</div>
 
 		<div class="flex flex-col gap-3 px-4 py-3">
@@ -305,6 +307,7 @@
 		<Sheet bind:this={sheet} title="Mark when you're free" subtitle={av.title} busy={saving}>
 			<div bind:this={sheetTop} class="flex flex-col gap-3 p-4">
 				<p class="text-body-sm text-secondary">
+					<span class="text-label-sm text-primary">{formatSpan(draftAv ?? av)}.</span>
 					{av.kind === 'days'
 						? 'Tap the days you can make.'
 						: 'Tap or drag over the times you can make.'}

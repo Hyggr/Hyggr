@@ -26,6 +26,15 @@ export const formatClock = (d: Date) => clockFormat.format(d);
 /** "Sat 5 Dec". */
 export const formatDay = (d: Date) => dayFormat.format(d);
 
+const dateFormat = new Intl.DateTimeFormat(undefined, {
+	day: 'numeric',
+	month: 'short',
+	year: 'numeric'
+});
+
+/** "5 Dec 2026", or a span such as "5–12 Dec 2026" or "28 Dec 2026 – 3 Jan 2027". */
+export const formatDates = (from: Date, to: Date) => dateFormat.formatRange(from, to);
+
 /** "14:05" today, otherwise "6 Nov, 14:05". */
 export function formatTime(ts: number): string {
 	const d = new Date(ts);

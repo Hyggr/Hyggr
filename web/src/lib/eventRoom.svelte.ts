@@ -40,11 +40,11 @@ const CREATOR_LEVEL = 100;
 export type Answer = Extract<RSVPStatus, 'going' | 'maybe' | 'cant-go'>;
 export const ANSWERS: Answer[] = ['going', 'maybe', 'cant-go'];
 
-/** The content of a "hyggr.rsvp" state event. */
+/** The content of a "hyggr.rsvp" state event. Empty once the answer is taken back. */
 export interface RsvpContent {
-	status: Answer;
+	status?: Answer;
 	/** The event details' version this answer was given for. */
-	version: number;
+	version?: number;
 }
 
 declare module 'matrix-js-sdk' {
@@ -613,7 +613,7 @@ function rsvps(room: Room, details: EventDetails): Rsvp[] {
 	const out: Rsvp[] = [];
 	for (const ev of room.currentState.getStateEvents(HYGGR_RSVP)) {
 		const userId = ev.getStateKey();
-		const content = ev.getContent() as Partial<RsvpContent>;
+		const content = ev.getContent() as RsvpContent;
 		// Only count answers from people still in the event.
 		if (!userId || room.getMember(userId)?.membership !== 'join') continue;
 		if (!content.status || !ANSWERS.includes(content.status)) continue;
@@ -646,10 +646,15 @@ export async function resendMessage(roomId: string, id: string): Promise<void> {
 	if (ev && room) await client.resendEvent(ev, room);
 }
 
-/** Sets your answer for the event's current version. */
-export async function answer(roomId: string, status: Answer, version: number): Promise<void> {
+/** Sets your answer for the event's current version, or with null takes it back. */
+export async function answer(
+	roomId: string,
+	status: Answer | null,
+	version: number
+): Promise<void> {
 	const client = getClient();
-	await client.sendStateEvent(roomId, HYGGR_RSVP, { status, version }, client.getSafeUserId());
+	const content: RsvpContent = status ? { status, version } : {};
+	await client.sendStateEvent(roomId, HYGGR_RSVP, content, client.getSafeUserId());
 }
 
 /**
