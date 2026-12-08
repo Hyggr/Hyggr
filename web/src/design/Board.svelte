@@ -212,6 +212,12 @@
 			poll: samplePoll
 		}),
 		message({ body: 'Meet at the station at 18:00.', ts: now - 3_600_000, pinned: true }),
+		message({
+			body: "🔒 A message you can't read",
+			ts: now - 7_200_000,
+			pinned: true,
+			undecryptable: true
+		}),
 		message({ body: 'Vestergade 12, 3rd floor.', ts: now - 86_400_000, pinned: true })
 	]);
 	let selectedTab = $state('chat');
@@ -751,7 +757,7 @@
 		{/snippet}
 		{@render component(
 			'pinnedList',
-			'The pinned messages: a poll (working as in the chat) and text pins, with Unpin as an organiser; and empty, as a guest.',
+			"The pinned messages: a poll (working as in the chat), text pins and one this device can't decrypt, with Unpin as an organiser; and empty, as a guest.",
 			pinned
 		)}
 

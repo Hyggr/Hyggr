@@ -93,6 +93,8 @@ export interface ChatMessage {
 		/** The message it follows up. */
 		parentId: string;
 	};
+	/** Set when this device can't decrypt it, e.g. it's older than the device. */
+	undecryptable?: true;
 }
 
 export interface Rsvp {
@@ -477,7 +479,16 @@ function toMessage(
 	let poll: PollInfo | undefined;
 	let custom: ChatMessage['custom'];
 	let notice: ChatMessage['notice'];
-	if (Object.hasOwn(notices, type)) {
+	let undecryptable: true | undefined;
+	if (ev.isDecryptionFailure()) {
+		// Usually this device never got the key, e.g. the message was sent before
+		// it joined. The SDK then makes it a text message with its error as body.
+		// Its relation isn't encrypted: one on another event, e.g. a vote, isn't a message.
+		const relType = ev.getRelation()?.rel_type;
+		if (relType === RelationType.Reference || relType === RelationType.Annotation) return null;
+		body = "🔒 A message you can't read";
+		undecryptable = true;
+	} else if (Object.hasOwn(notices, type)) {
 		const relation = ev.getRelation();
 		if (relation?.rel_type !== RelationType.Reference || !relation.event_id) return null;
 		body = notices[type];
@@ -493,10 +504,8 @@ function toMessage(
 		if (typeof content.msgtype === 'string' && content.msgtype.startsWith('hyggr.')) {
 			custom = { msgtype: content.msgtype, content, related: [] };
 		}
-	} else if (type === EventType.RoomMessageEncrypted || ev.isDecryptionFailure()) {
-		// Not decrypted (yet). A failure usually means this device never got the
-		// key, e.g. the message is older than this device.
-		body = ev.isDecryptionFailure() ? '🔒 Unable to decrypt this message' : '🔒 Decrypting...';
+	} else if (type === EventType.RoomMessageEncrypted) {
+		body = '🔒 Decrypting...';
 	} else {
 		return null;
 	}
@@ -513,6 +522,7 @@ function toMessage(
 		poll,
 		custom,
 		notice,
+		undecryptable,
 		state:
 			ev.status === EventStatus.NOT_SENT
 				? 'failed'

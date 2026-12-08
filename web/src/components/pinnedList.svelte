@@ -43,7 +43,9 @@
 					<span class="font-bold text-primary">{message.senderName}</span>
 					{#if message.ts}· {formatTime(message.ts)}{/if}
 				</p>
-				{#if widget && (message.poll || message.custom)}
+				{#if message.undecryptable}
+					<p class="text-body-sm text-secondary">{message.body}</p>
+				{:else if widget && (message.poll || message.custom)}
 					{@render widget(message)}
 				{:else}
 					<p
