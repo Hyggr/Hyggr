@@ -44,7 +44,7 @@
 					{#if message.ts}· {formatTime(message.ts)}{/if}
 				</p>
 				{#if message.undecryptable}
-					<p class="text-body-sm text-secondary">🔒 You can't read this message</p>
+					<p class="text-body-sm text-secondary">{message.body}</p>
 				{:else if widget && (message.poll || message.custom)}
 					{@render widget(message)}
 				{:else}
@@ -55,12 +55,7 @@
 					</p>
 				{/if}
 				<div class="flex items-center justify-between gap-4">
-					{#if !message.undecryptable}
-						<Button variant="link" name="Jump to message" onClick={() => onJump(message.id)} />
-					{:else}
-						<!-- Nothing to show in the chat; keeps Unpin on the right -->
-						<span></span>
-					{/if}
+					<Button variant="link" name="Jump to message" onClick={() => onJump(message.id)} />
 					{#if onUnpin}
 						<Button variant="mutedLink" name="Unpin" onClick={() => onUnpin(message.id)} />
 					{/if}

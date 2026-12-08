@@ -483,6 +483,9 @@ function toMessage(
 	if (ev.isDecryptionFailure()) {
 		// Usually this device never got the key, e.g. the message was sent before
 		// it joined. The SDK then makes it a text message with its error as body.
+		// Its relation isn't encrypted: one on another event, e.g. a vote, isn't a message.
+		const relType = ev.getRelation()?.rel_type;
+		if (relType === RelationType.Reference || relType === RelationType.Annotation) return null;
 		body = "🔒 A message you can't read";
 		undecryptable = true;
 	} else if (Object.hasOwn(notices, type)) {
