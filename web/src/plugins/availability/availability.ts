@@ -19,14 +19,19 @@
 // Answers name slots by when they are instead (a date, or a slot's start in
 // ISO), so they keep meaning the same slots after an edit. Each answer lists
 // all the slots someone can make, and their latest one counts. An empty list
-// means none work for them, which is still an answer.
+// means none work for them, which is still an answer. An answer with
+// `withdrawn: true` takes your answer back, as if you never answered; its
+// empty list is what clients from before it see instead.
 
 import type { RelatedEvent } from '../../lib/relations.ts';
 import { formatClock, formatDay, pad, toDateField } from '../../lib/format.ts';
 import { getClient } from '../../lib/matrix.svelte.ts';
 
 export const AVAILABILITY_MSGTYPE = 'hyggr.availability';
-/** Content: { slots: the slot keys you can make }. Replaces your earlier answer. */
+/**
+ * Content: { slots: the slot keys you can make }, or { slots: [], withdrawn: true }
+ * to take your answer back. Replaces your earlier answer.
+ */
 export const ANSWER_TYPE = 'hyggr.availability.answer';
 /** Content: the whole new Availability. Only counts from who posted it or an organiser. */
 export const EDIT_TYPE = 'hyggr.availability.edit';
@@ -242,7 +247,7 @@ export function resolve(
 			}
 			// Deleted and re-added, so the latest answer is last.
 			byUser.delete(ev.senderId);
-			byUser.set(ev.senderId, { ev, keys });
+			if (ev.content.withdrawn !== true) byUser.set(ev.senderId, { ev, keys });
 		}
 	}
 
@@ -332,6 +337,9 @@ export function answerContent(av: Availability, slots: Iterable<string>) {
 	});
 	return { slots: keys.sort() };
 }
+
+/** An answer's content that takes your answer back. */
+export const withdrawnContent = () => ({ slots: [], withdrawn: true });
 
 export async function postAvailability(roomId: string, av: Availability): Promise<void> {
 	const days = dayCount(av);

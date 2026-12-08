@@ -22,7 +22,9 @@
 	 * - edit: tap or drag over slots to mark them in `selected`; tap a day's
 	 *   name to mark or clear the whole day.
 	 * - heat: the darker a slot, the more people are free then. Tapping one
-	 *   sets `focused`, so the message can say who.
+	 *   sets `focused`, so the message can say who. With `onToggle`, tapping a
+	 *   whole day marks or clears it in your answer, like voting in a poll
+	 *   (your days get a ring), and its count beside it only sets `focused`.
 	 * The grid shows a week at a time, so it fits on a phone.
 	 */
 	let {
@@ -32,6 +34,8 @@
 		free,
 		answered = 0,
 		focused = $bindable(null),
+		mine,
+		onToggle,
 		page = $bindable(0),
 		lastPage = $bindable(true)
 	}: {
@@ -45,6 +49,10 @@
 		answered?: number;
 		/** The slot tapped in the heat view. */
 		focused?: string | null;
+		/** Your slots, ringed in the heat view when it takes `onToggle`. */
+		mine?: ReadonlySet<string>;
+		/** Marks or clears a whole day in your answer, from the heat view. Days only. */
+		onToggle?: (id: string) => void;
 		/** The week shown in the times grid, from 0. */
 		page?: number;
 		/** Set by the grid: whether the last week is shown (always, for whole days). */
@@ -219,7 +227,43 @@
 	<span class="text-label-sm text-primary">{dayOfMonth.format(date)}</span>
 {/snippet}
 
-{#if av.kind === 'days'}
+{#if av.kind === 'days' && mode === 'heat' && onToggle}
+	<!-- Room between the rows for the ring around your days. -->
+	<ul class="flex flex-col gap-2">
+		{#each allDays as d (d)}
+			{@const id = slotId(d, 0)}
+			{@const on = !!mine?.has(id)}
+			{@const day = formatDay(slotStart(av, d, 0))}
+			<li
+				class={'flex items-stretch rounded-md ' +
+					cellClass(id) +
+					(dark(id) ? ' text-on-accent' : '') +
+					(on ? ' ring-2 ring-accent-primary ring-offset-2 ring-offset-surface' : '')}
+			>
+				<button
+					type="button"
+					data-slot={id}
+					aria-pressed={on}
+					aria-label={label(d, 0)}
+					onclick={() => onToggle(id)}
+					class="flex flex-1 items-center rounded-md py-2 pl-3 text-left"
+				>
+					<span class="text-label-sm">{day}</span>
+				</button>
+				<button
+					type="button"
+					aria-label="Who can make {day}"
+					aria-expanded={focused === id}
+					onclick={() => (focused = focused === id ? null : id)}
+					class="flex items-center gap-1 rounded-md py-2 pr-2 pl-3 text-body-sm"
+				>
+					{count(id)} of {answered}
+					<ChevronRight class="size-4" aria-hidden="true" />
+				</button>
+			</li>
+		{/each}
+	</ul>
+{:else if av.kind === 'days'}
 	<ul class="flex flex-col gap-1">
 		{#each allDays as d (d)}
 			{@const id = slotId(d, 0)}
