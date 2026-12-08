@@ -44,6 +44,7 @@
 	import AlignLeft from '@iconify-svelte/akar-icons/align-left';
 	import RSVPBadge, { type RSVPStatus } from '../components/RSVPBadge.svelte';
 	import RsvpPicker from '../components/rsvpPicker.svelte';
+	import ParticipantName from '../components/participantName.svelte';
 	import clock from '../../static/clock-1.svg';
 	import rushHour from '../../static/rush_hour_2.jpg';
 	import SearchField from '../components/searchField.svelte';
@@ -91,6 +92,7 @@
 		'pluginMessage',
 		'poll',
 		'recoveryKey',
+		'participantName',
 		'RSVPBadge',
 		'rsvpPicker',
 		'searchField',
@@ -615,6 +617,20 @@
 			</div>
 		{/snippet}
 		{@render component('RSVPBadge', '', badges)}
+
+		{#snippet names()}
+			<div class="flex flex-col gap-2 text-secondary">
+				<ParticipantName name="Olivia" organiser />
+				<ParticipantName name="Olivia" organiser you />
+				<ParticipantName name="Gus" you />
+				<ParticipantName name="Anna" />
+			</div>
+		{/snippet}
+		{@render component(
+			'participantName',
+			'The organiser, the organiser as you, you, and someone else.',
+			names
+		)}
 
 		{#snippet picker()}
 			<RsvpPicker
