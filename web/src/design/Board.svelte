@@ -17,6 +17,7 @@
 	import Checkbox from '../components/checkbox.svelte';
 	import DateTimeField from '../components/dateTimeField.svelte';
 	import VerifyDevice from '../components/verifyDevice.svelte';
+	import RecoveryKey from '../components/recoveryKey.svelte';
 	import EditEvent from '../components/editEvent.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import EventCard from '../components/eventCard.svelte';
@@ -89,6 +90,7 @@
 		'pinnedList',
 		'pluginMessage',
 		'poll',
+		'recoveryKey',
 		'RSVPBadge',
 		'rsvpPicker',
 		'searchField',
@@ -534,7 +536,10 @@
 		{/snippet}
 		{@render component('checkbox', '', checkboxes)}
 		{#snippet verifyDevices()}
-			<VerifyDevice step="needed" />
+			<!-- "needed": with another device, with both, with only a recovery key. -->
+			<VerifyDevice step="needed" onStart={() => {}} />
+			<VerifyDevice step="needed" onStart={() => {}} onRecover={() => {}} />
+			<VerifyDevice step="needed" onRecover={() => {}} />
 			<VerifyDevice step="incoming" />
 			<VerifyDevice step="waiting" />
 			<VerifyDevice
@@ -544,7 +549,8 @@
 					['🔑', 'Key'],
 					['🌲', 'Tree'],
 					['🎸', 'Guitar'],
-					['🚀', 'Rocket'],
+					// The same emoji can come up twice.
+					['🔑', 'Key'],
 					['☂️', 'Umbrella'],
 					['🍕', 'Pizza']
 				]}
@@ -553,6 +559,25 @@
 			<VerifyDevice step="cancelled" />
 		{/snippet}
 		{@render component('verifyDevice', '', verifyDevices)}
+		{#snippet recoveryKeys()}
+			<RecoveryKey step="offer" />
+			<RecoveryKey step="replace" />
+			<RecoveryKey
+				step="show"
+				recoveryKey="EsTc 8Ywn gYNg 6Xvf WPDj 1Pxz dmFu 8Xbn 2YwB z1xD QHLz 3zLq"
+			/>
+			<RecoveryKey
+				step="show"
+				recoveryKey="EsTc 8Ywn gYNg 6Xvf WPDj 1Pxz dmFu 8Xbn 2YwB z1xD QHLz 3zLq"
+				error="Could not save the recovery key. Try again."
+			/>
+			<RecoveryKey step="saved" />
+			<RecoveryKey step="enter" />
+			<RecoveryKey step="enter" error="That recovery key isn't right." />
+			<RecoveryKey step="restoring" />
+			<RecoveryKey step="restored" />
+		{/snippet}
+		{@render component('recoveryKey', '', recoveryKeys)}
 		{#snippet search()}
 			<SearchField
 				showSearchIcon

@@ -7,24 +7,25 @@
 		step,
 		emoji = [],
 		onStart,
+		onRecover,
 		onAccept,
 		onConfirm,
 		onReject,
 		onCancel,
-		onLater,
 		onClose
 	}: {
 		/** "needed": this device isn't verified yet. The rest follow the verification. */
 		step: Step;
 		/** The 7 emojis to compare, as [emoji, name]. */
 		emoji?: [string, string][];
+		/** "Verify" on "needed". Without it (no other device), the button isn't shown. */
 		onStart?: () => void;
+		/** "Use recovery key" on "needed". Without it (no recovery key), the button isn't shown. */
+		onRecover?: () => void;
 		onAccept?: () => void;
 		onConfirm?: () => void;
 		onReject?: () => void;
 		onCancel?: () => void;
-		/** "Later" on "needed". */
-		onLater?: () => void;
 		onClose?: () => void;
 	} = $props();
 </script>
@@ -36,12 +37,27 @@
 	{#if step === 'needed'}
 		<h2 class="text-h3">Verify this device</h2>
 		<p class="text-body-sm text-secondary">
-			To read encrypted messages from before you signed in here, approve this device from another
-			phone or computer where you use Hyggr.
+			To read encrypted messages from before you signed in here,
+			{#if onStart && onRecover}
+				approve this device from another phone or computer where you use Hyggr, or enter your
+				recovery key.
+			{:else if onStart}
+				approve this device from another phone or computer where you use Hyggr.
+			{:else}
+				enter your recovery key.
+			{/if}
 		</p>
-		<div class="flex gap-2">
-			<Button name="Verify" onClick={onStart} />
-			<Button name="Later" variant="secondary" onClick={onLater} />
+		<div class="flex flex-wrap items-center gap-2">
+			{#if onStart}
+				<Button name="Verify" onClick={onStart} />
+			{/if}
+			{#if onRecover}
+				<Button
+					name="Use recovery key"
+					variant={onStart ? 'secondary' : 'primary'}
+					onClick={onRecover}
+				/>
+			{/if}
 		</div>
 	{:else if step === 'incoming'}
 		<h2 class="text-h3">New sign-in</h2>
@@ -61,16 +77,23 @@
 			Check that your other device shows the same emojis, in the same order.
 		</p>
 		<ol class="grid grid-cols-4 gap-2 @lg:grid-cols-7">
-			{#each emoji as [symbol, name] (name)}
+			<!-- Not keyed: the same emoji can come up twice, and the list never reorders. -->
+			{#each emoji as [symbol, name]}
 				<li class="flex flex-col items-center gap-1">
 					<span class="text-h1" aria-hidden="true">{symbol}</span>
 					<span class="text-body-sm text-secondary">{name}</span>
 				</li>
 			{/each}
 		</ol>
-		<div class="flex gap-2">
-			<Button name="They match" onClick={onConfirm} />
-			<Button name="They don't match" variant="secondary" onClick={onReject} />
+		<!-- On a narrow screen the second button goes on its own line instead of its text wrapping. -->
+		<div class="flex flex-wrap gap-2">
+			<Button name="They match" class="whitespace-nowrap" onClick={onConfirm} />
+			<Button
+				name="They don't match"
+				variant="secondary"
+				class="whitespace-nowrap"
+				onClick={onReject}
+			/>
 		</div>
 	{:else if step === 'done'}
 		<h2 class="text-h3">Device verified</h2>
