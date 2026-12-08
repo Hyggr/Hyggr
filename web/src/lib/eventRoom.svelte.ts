@@ -842,16 +842,16 @@ function movedEnd(current: EventDetails, changes: DetailsChanges): string | null
 }
 
 /**
- * Changes the event's details. Moving an already set date or place raises the
- * version, so earlier answers show as given before the plan changed. A new title
- * also becomes the room's name, which other Matrix apps show.
+ * Changes the event's details. Setting, moving or clearing the date or place
+ * raises the version, so earlier answers show as given before the plan changed.
+ * A new title also becomes the room's name, which other Matrix apps show.
  */
 export async function updateDetails(roomId: string, changes: DetailsChanges): Promise<void> {
 	const client = getClient();
 	// Read from the server: right after joining, the room's state may not have synced yet.
 	const current = (await client.getStateEvent(roomId, HYGGR_EVENT, '')) as EventDetails;
 	const moved = (['date', 'location'] as const).some(
-		(k) => k in changes && current[k] != null && changes[k] !== current[k]
+		(k) => k in changes && (changes[k] ?? null) !== (current[k] ?? null)
 	);
 	await client.sendStateEvent(roomId, HYGGR_EVENT, {
 		...current,
