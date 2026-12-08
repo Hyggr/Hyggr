@@ -10,8 +10,8 @@
 	import { navigate } from '../lib/router.svelte.ts';
 	import type { EventDetails } from '../lib/matrix.svelte';
 	import { eventIcon } from '../lib/eventIcons.ts';
-	import clock from '../../static/clock-1.svg';
-	import pin from '../../static/Map-pin-icon.svg';
+	import Clock from '@iconify-svelte/akar-icons/clock';
+	import Location from '@iconify-svelte/akar-icons/location';
 
 	/** The invite link's token, from /invitation?token=… */
 	let { token }: { token: string } = $props();
@@ -96,9 +96,9 @@
 					<Icon class="h-24 w-24" aria-hidden="true" />
 				</div>
 			{/if}
-			<TextField text={formatDate(event.date)} symbol={clock} />
+			<TextField text={formatDate(event.date)} icon={Clock} />
 			{#if event.location}
-				<TextField text={event.location} symbol={pin} />
+				<TextField text={event.location} icon={Location} />
 			{/if}
 			{#if event.description}
 				<TextField text={event.description} />

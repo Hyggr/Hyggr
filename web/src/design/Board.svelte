@@ -45,7 +45,8 @@
 	import RSVPBadge, { type RSVPStatus } from '../components/RSVPBadge.svelte';
 	import RsvpPicker from '../components/rsvpPicker.svelte';
 	import ParticipantName from '../components/participantName.svelte';
-	import clock from '../../static/clock-1.svg';
+	import CirclePlus from '@iconify-svelte/akar-icons/circle-plus';
+	import Clock from '@iconify-svelte/akar-icons/clock';
 	import rushHour from '../../static/rush_hour_2.jpg';
 	import SearchField from '../components/searchField.svelte';
 	import SpinWheel from '../components/spinWheel.svelte';
@@ -496,13 +497,14 @@
 				<Button name="Danger link" variant="dangerLink" />
 				<Button name="Small" size="small" />
 				<Button name="Large" size="large" />
+				<Button name="With icon" icon={CirclePlus} />
 				<Button variant="icon" ariaLabel="Back"><ChevronLeft class="h-6 w-6" /></Button>
 				<Button variant="pill" ariaLabel="Account"><Avatar mxc="" name="Anna" /></Button>
 			</div>
 		{/snippet}
 		{@render component(
 			'button',
-			'Variants: primary, secondary, danger, link, mutedLink, dangerLink, icon, pill. Sizes small and large (primary, secondary, danger).',
+			'Variants: primary, secondary, danger, link, mutedLink, dangerLink, icon, pill. Sizes small and large (primary, secondary, danger). An optional icon after the name.',
 			buttons
 		)}
 
@@ -599,7 +601,7 @@
 		{#snippet textFields()}
 			<div class="flex gap-3">
 				<TextField text="Plain" /><TextField text="3" border />
-				<TextField text="Sat 6 Dec, 19:00" symbol={clock} />
+				<TextField text="Sat 6 Dec, 19:00" icon={Clock} />
 			</div>
 		{/snippet}
 		{@render component('textField', '', textFields)}
