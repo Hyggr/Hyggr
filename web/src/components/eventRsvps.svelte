@@ -12,6 +12,7 @@
 	import type { Participant } from '../lib/api.ts';
 	import Button from './button.svelte';
 	import InviteLink from './inviteLink.svelte';
+	import ParticipantName from './participantName.svelte';
 	import { RSVP_LABELS } from './RSVPBadge.svelte';
 	import RsvpPicker from './rsvpPicker.svelte';
 
@@ -55,12 +56,6 @@
 		'cant-go': 'text-cant-go'
 	};
 
-	/** " (organiser)", " (You)", both or nothing, after a participant's name. */
-	function tags(userId: string): string {
-		const organiser = userId === room.organizer?.userId ? ' (organiser)' : '';
-		return organiser + (userId === room.myUserId ? ' (You)' : '');
-	}
-
 	// An answer given before the plan changed isn't shown as chosen, so tapping
 	// it gives it again for the new plan instead of taking it back.
 	const current = $derived(room.myRsvp && !room.myRsvp.outdated ? room.myRsvp.status : null);
@@ -88,9 +83,13 @@
 
 {#snippet person(p: Participant, outdated = false)}
 	<li class="flex items-center gap-2">
-		<span class="min-w-0 flex-1 wrap-break-word">
-			{p.name}{tags(p.userId)}
-			{#if outdated}<span class="text-body-sm italic">(before the plan changed)</span>{/if}
+		<span class="flex min-w-0 flex-1 flex-col">
+			<ParticipantName
+				name={p.name}
+				organiser={p.userId === room.organizer?.userId}
+				you={p.userId === room.myUserId}
+			/>
+			{#if outdated}<span class="text-body-sm italic">Answered before the plan changed</span>{/if}
 		</span>
 		{#if canRemove(p.userId)}
 			<Button
