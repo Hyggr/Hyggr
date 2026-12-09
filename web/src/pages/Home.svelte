@@ -7,7 +7,7 @@
 	import { matrix, type EventSummary } from '../lib/matrix.svelte.ts';
 	import { eventPath } from '../lib/format.ts';
 	import { session } from '../lib/session.svelte.ts';
-	import plus from '../../static/Vector.svg';
+	import CirclePlus from '@iconify-svelte/akar-icons/circle-plus';
 
 	let search = $state('');
 	const query = $derived(search.trim().toLowerCase());
@@ -42,7 +42,7 @@
 		{#if session.matrix?.hasPassword}
 			<Button
 				name="Create event"
-				symbol={plus}
+				icon={CirclePlus}
 				ariaLabel="Create event"
 				onClick={() => navigate('/create-event')}
 				size="large"
