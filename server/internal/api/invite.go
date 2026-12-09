@@ -15,6 +15,7 @@ func (s *Server) registerInviteRoutes() {
 	s.mux.HandleFunc("GET /api/invites/{token}", s.lookupInvite)
 	s.mux.HandleFunc("GET /api/invites/{token}/picture", s.invitePicture)
 	s.mux.HandleFunc("POST /api/invites/{token}/join", s.joinInvite)
+	s.mux.HandleFunc("POST /api/invites/{token}/join/openid", s.joinWithOpenID)
 	s.mux.HandleFunc("GET /api/events/{roomId}/invite", s.roomInvite)
 }
 
@@ -132,6 +133,55 @@ func (s *Server) joinInvite(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if s.admitAccount(w, r, roomID, userID) {
+		writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
+	}
+}
+
+// joinWithOpenID lets someone with an account on any homeserver join the event
+// an invite link leads to. Instead of an access token, which would give us
+// their whole account, they send an OpenID token from their homeserver, which
+// only says who they are: the bot invites that account, and their homeserver
+// joins the room over federation.
+func (s *Server) joinWithOpenID(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		OpenIDToken string `json:"openIdToken"`
+		ServerName  string `json:"serverName"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	if in.OpenIDToken == "" || in.ServerName == "" {
+		writeError(w, http.StatusBadRequest, "openIdToken and serverName are required.")
+		return
+	}
+	// Before asking their homeserver, so a dead link doesn't reach out to it.
+	roomID, ok := s.inviteRoom(w, r)
+	if !ok || !s.requireEvent(w, r, roomID) {
+		return
+	}
+	userID, err := s.bot.Federation.OpenIDUserinfo(r.Context(), in.ServerName, in.OpenIDToken)
+	var mxErr *matrix.Error
+	switch {
+	case errors.Is(err, matrix.ErrBadServerName):
+		writeError(w, http.StatusBadRequest, "That isn't a Matrix server name.")
+		return
+	case errors.As(err, &mxErr) && mxErr.Status == http.StatusUnauthorized:
+		writeError(w, http.StatusUnauthorized, "Your Matrix server didn't confirm who you are. Try again.")
+		return
+	case err != nil:
+		slog.Warn("checking an OpenID token", "server_name", in.ServerName, "err", err)
+		writeError(w, http.StatusBadGateway, "Couldn't reach your Matrix server to confirm who you are.")
+		return
+	}
+	if s.admitAccount(w, r, roomID, userID) {
+		writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
+	}
+}
+
+// admitAccount has the bot invite userID's own account to an event, if it may
+// join it and there's room. If not, it writes the error and returns false.
+func (s *Server) admitAccount(w http.ResponseWriter, r *http.Request, roomID, userID string) bool {
 	// A guest's account belongs to a name on one event's participant list, and
 	// anyone with that event's link can sign in as it, so it mustn't be let
 	// into other events.
@@ -139,20 +189,18 @@ func (s *Server) joinInvite(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Error("checking whether someone joining is a guest", "room_id", roomID, "err", err)
 		writeError(w, http.StatusInternalServerError, "Couldn't check your account. Try again in a moment.")
-		return
+		return false
 	}
 	if !allowed {
 		writeError(w, http.StatusForbidden, "Pick your name from the participant list instead.")
-		return
+		return false
 	}
 	unlock, ok := s.admit(w, r, roomID, userID)
 	if !ok {
-		return
+		return false
 	}
 	defer unlock()
-	if s.inviteCaller(w, r, roomID, userID) {
-		writeJSON(w, http.StatusOK, map[string]string{"roomId": roomID})
-	}
+	return s.inviteCaller(w, r, roomID, userID)
 }
 
 // linkCaller returns who is calling (from their Matrix access token) and the

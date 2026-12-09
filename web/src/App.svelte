@@ -6,6 +6,7 @@
 	import Header from './components/header.svelte';
 	import Invitation from './pages/Invitation.svelte';
 	import JoinEvent from './pages/JoinEvent.svelte';
+	import JoinWithMatrix from './pages/JoinWithMatrix.svelte';
 	import ForgotPassword from './pages/ForgotPassword.svelte';
 	import Login from './pages/Login.svelte';
 	import Register from './pages/Register.svelte';
@@ -75,6 +76,10 @@
 			<!-- Picking who you are from the event's participant list, or adding your name: /join?token=… -->
 			{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
 			<JoinEvent {token} />
+		{:else if route.path === '/join/matrix'}
+			<!-- Joining with an account on another Matrix server: /join/matrix?token=… -->
+			{@const token = new URLSearchParams(window.location.search).get('token') ?? ''}
+			<JoinWithMatrix {token} />
 		{:else if route.path === '/register'}
 			<Register />
 		{:else if route.path === '/login'}

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -86,8 +87,14 @@ func (c *Client) send(ctx context.Context, method, path, token, forwardedFor str
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
 
+	// Errors leave out the query, which can carry a token.
+	path, _, _ = strings.Cut(path, "?")
 	res, err := c.http.Do(req)
 	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
 		return fmt.Errorf("matrix: %s %s: %w", method, path, err)
 	}
 	defer res.Body.Close()

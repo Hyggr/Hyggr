@@ -132,6 +132,16 @@ export const api = {
 	 */
 	joinInvite: (token: string, accessToken: string) =>
 		post<{ roomId: string }>(`/invites/${encodeURIComponent(token)}/join`, undefined, accessToken),
+	/**
+	 * Has the bot invite an account on another homeserver into the event an
+	 * invite link leads to. The account proves who it is with an OpenID token
+	 * from its homeserver, which our server checks with that homeserver.
+	 */
+	joinWithOpenId: (token: string, openIdToken: string, serverName: string) =>
+		post<{ roomId: string }>(`/invites/${encodeURIComponent(token)}/join/openid`, {
+			openIdToken,
+			serverName
+		}),
 	/** Gets an event's invite link from the server. Only people in the event's room may. */
 	roomInvite: (roomId: string, accessToken: string) =>
 		get<RoomInvite>(`/events/${encodeURIComponent(roomId)}/invite`, accessToken),

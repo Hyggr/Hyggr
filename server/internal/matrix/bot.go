@@ -19,6 +19,8 @@ const botDeviceID = "HYGGR_SERVER"
 type Bot struct {
 	*Client
 	Session
+	// Federation reaches other homeservers, to check OpenID tokens they issued.
+	Federation *Federation
 }
 
 // NewBot logs the bot in, creating its account on the first start.
@@ -55,7 +57,11 @@ func NewBot(ctx context.Context, c *Client, username string) (*Bot, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &Bot{Client: c, Session: Session{UserID: res.UserID, AccessToken: res.AccessToken, DeviceID: res.DeviceID}}
+	b := &Bot{
+		Client:     c,
+		Session:    Session{UserID: res.UserID, AccessToken: res.AccessToken, DeviceID: res.DeviceID},
+		Federation: &Federation{OwnServerName: UserServer(res.UserID), OwnURL: c.baseURL},
+	}
 
 	// The bot sends every invite on the instance, so Synapse's per-user rate
 	// limits would throttle it on busy days. People keep their limits.
@@ -64,6 +70,12 @@ func NewBot(ctx context.Context, c *Client, username string) (*Bot, error) {
 		slog.Warn("couldn't lift the bot's rate limits", "err", err)
 	}
 	return b, nil
+}
+
+// IsLocal reports whether userID is an account on our homeserver, which
+// Synapse's admin API knows about, rather than on another one.
+func (b *Bot) IsLocal(userID string) bool {
+	return UserServer(userID) == UserServer(b.UserID)
 }
 
 func botPassword(secret, username string) string {
