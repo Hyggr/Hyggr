@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type CirclePlus from '@iconify-svelte/akar-icons/circle-plus';
 	import type { Snippet } from 'svelte';
 
 	type Variant =
@@ -36,7 +37,7 @@
 		children,
 		onClick,
 		ariaLabel,
-		symbol,
+		icon: Icon,
 		disabled = false,
 		type = 'button',
 		variant = 'primary',
@@ -53,8 +54,8 @@
 		/** Not needed for a form's submit button: the form's onsubmit handles it. */
 		onClick?: () => void;
 		ariaLabel?: string;
-		/** URL of an icon, e.g. from `import plus from '../../static/Vector.svg'` */
-		symbol?: string;
+		/** An icon after the name, drawn in the button's text colour, e.g. akar-icons' circle-plus. */
+		icon?: typeof CirclePlus;
 		disabled?: boolean;
 		/** "submit" makes it the button that sends its form (also on Enter). */
 		type?: 'button' | 'submit';
@@ -83,7 +84,7 @@
 	{:else}
 		{name}
 	{/if}
-	{#if symbol}
-		<img src={symbol} alt="" class="h-5 w-5" />
+	{#if Icon}
+		<Icon class="h-5 w-5 shrink-0" aria-hidden="true" />
 	{/if}
 </button>

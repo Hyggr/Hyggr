@@ -132,10 +132,13 @@
 		// A load still going would move the chat in the middle of the scroll.
 		await loadingOlder;
 		if (!chat) return;
-		const find = () =>
-			[...chat!.querySelectorAll<HTMLElement>('[data-message-id]')].find(
-				(el) => el.dataset.messageId === id
+		const find = () => {
+			// A message that can't be decrypted shows as part of its run's line.
+			const shown = undecryptableRuns.get(id)?.start ?? id;
+			return [...chat!.querySelectorAll<HTMLElement>('[data-message-id]')].find(
+				(el) => el.dataset.messageId === shown
 			);
+		};
 		let el = find();
 		for (let i = 0; !el && room.hasOlder && i < JUMP_PAGES; i++) {
 			if (!(await older())) return;
@@ -168,8 +171,33 @@
 	function showSender(i: number) {
 		const m = messages[i];
 		const before = messages[i - 1];
-		return !m.own && (!before || before.notice !== undefined || before.senderId !== m.senderId);
+		return (
+			!m.own &&
+			(!before ||
+				before.notice !== undefined ||
+				before.undecryptable ||
+				before.senderId !== m.senderId)
+		);
 	}
+
+	/**
+	 * Messages in a row that this device can't decrypt share one line. Maps each
+	 * of them to its run: the first message's id and how many there are.
+	 */
+	const undecryptableRuns = $derived.by(() => {
+		const runs = new Map<string, { start: string; count: number }>();
+		let run: { start: string; count: number } | null = null;
+		for (const m of messages) {
+			if (!m.undecryptable) {
+				run = null;
+				continue;
+			}
+			run ??= { start: m.id, count: 0 };
+			run.count++;
+			runs.set(m.id, run);
+		}
+		return runs;
+	});
 </script>
 
 <section
@@ -189,7 +217,14 @@
 			<li class="text-center text-secondary">No messages yet. Say hi!</li>
 		{/if}
 		{#each messages as message, i (message.id)}
-			{#if message.notice}
+			{#if message.undecryptable}
+				{@const { start, count } = undecryptableRuns.get(message.id)!}
+				{#if start === message.id}
+					<li data-message-id={message.id} class="text-center text-body-sm text-secondary">
+						🔒 {count === 1 ? "1 message you can't read" : `${count} messages you can't read`}
+					</li>
+				{/if}
+			{:else if message.notice}
 				{@const parentId = message.notice.parentId}
 				<li data-message-id={message.id} class="flex justify-center">
 					<button

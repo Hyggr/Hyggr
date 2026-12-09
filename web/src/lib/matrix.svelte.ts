@@ -31,6 +31,7 @@ import {
 	resetVerification
 } from './verification.svelte.ts';
 import { SIGNED_OUT, UserError } from './errors.ts';
+import { checkRecovery, resetRecovery, secretStorageCallbacks } from './recovery.svelte.ts';
 /** The state event that makes a room a Hyggr event. Matches server/internal/matrix/rooms.go. */
 export const HYGGR_EVENT = 'hyggr.event';
 
@@ -174,7 +175,9 @@ export async function start(s: MatrixSession): Promise<void> {
 		userId: s.userId,
 		accessToken: s.accessToken,
 		deviceId: s.deviceId,
-		timelineSupport: true
+		timelineSupport: true,
+		// Hands the SDK the recovery key while one is being saved or entered.
+		cryptoCallbacks: secretStorageCallbacks
 	});
 	client = c;
 	dropFailedSendsWithoutRetry(c);
@@ -233,6 +236,7 @@ export async function start(s: MatrixSession): Promise<void> {
 	setUpCrossSigning(c)
 		.then(() => setUpKeyBackup(c))
 		.then(() => checkThisDevice(c))
+		.then(() => checkRecovery(c))
 		.catch((e) => console.warn('Could not set up encryption keys', e));
 }
 
@@ -291,6 +295,9 @@ export async function takeOverEncryptionKeys(password: string): Promise<void> {
 	const c = getClient();
 	const crypto = c.getCrypto();
 	if (!crypto || (await crypto.isCrossSigningReady())) return;
+	// New keys would be written into an existing recovery key's Secret Storage,
+	// which needs that key. Unset it instead: it would only hold the old keys.
+	if (await c.secretStorage.hasKey()) await c.secretStorage.setDefaultKeyId(null);
 	await crypto.bootstrapCrossSigning({
 		setupNewCrossSigning: true,
 		authUploadDeviceSigningKeys: async (makeRequest) => {
@@ -298,6 +305,8 @@ export async function takeOverEncryptionKeys(password: string): Promise<void> {
 		}
 	});
 	await crypto.resetKeyBackup();
+	// A recovery key saved earlier holds the old keys now: offer a new one.
+	await checkRecovery(c);
 }
 
 /**
@@ -339,6 +348,7 @@ export function stop() {
 	matrix.events = [];
 	matrix.invites = [];
 	resetVerification();
+	resetRecovery();
 }
 
 /**

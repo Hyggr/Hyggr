@@ -17,19 +17,17 @@
 	import VerifyDevice from './components/verifyDevice.svelte';
 	import {
 		verification,
-		requestVerification,
 		acceptVerification,
 		confirmEmoji,
 		rejectEmoji,
 		cancelVerification,
-		later,
 		close
 	} from './lib/verification.svelte.ts';
 
-	// "Verify this device" when nothing else is going on.
-	const verifyStep = $derived(
-		verification.step === 'idle' && verification.needed ? 'needed' : verification.step
-	);
+	// Another of your devices asks to be approved: that can come at any time, so
+	// it floats over every page. Verifying this device, and the recovery key,
+	// are on the Account page.
+	const approving = $derived(verification.step !== 'idle' && !verification.initiatedByMe);
 	// /home and /account are only for logged-in users: send everyone else to the
 	// login page. Also runs when someone logs out while on one of them.
 	const signedInOnly = ['/', '/account', '/create-event', '/create-account'];
@@ -52,20 +50,18 @@
 >
 	<Header />
 	<main class="min-h-0 w-full flex-1 overflow-y-auto bg-canvas">
-		{#if verifyStep !== 'idle'}
+		{#if approving && verification.step !== 'idle'}
 			<!-- Floats over the bottom of the page instead of pushing it down. -->
 			<div
 				class="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 mx-auto max-w-md rounded-md shadow-lg"
 			>
 				<VerifyDevice
-					step={verifyStep}
+					step={verification.step}
 					emoji={verification.emoji}
-					onStart={requestVerification}
 					onAccept={acceptVerification}
 					onConfirm={confirmEmoji}
 					onReject={rejectEmoji}
 					onCancel={cancelVerification}
-					onLater={later}
 					onClose={close}
 				/>
 			</div>

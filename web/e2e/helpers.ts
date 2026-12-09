@@ -150,3 +150,8 @@ export async function postBringList(page: Page, items: string[], title?: string)
 	await sheet.getByRole('button', { name: 'Post list' }).click();
 	await expect(sheet).toBeHidden();
 }
+
+/** A person in the event's guest list. */
+export function guestListEntry(page: Page, name: string) {
+	return page.getByRole('listitem').filter({ hasText: name });
+}

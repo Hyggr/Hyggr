@@ -17,6 +17,7 @@
 	import Checkbox from '../components/checkbox.svelte';
 	import DateTimeField from '../components/dateTimeField.svelte';
 	import VerifyDevice from '../components/verifyDevice.svelte';
+	import RecoveryKey from '../components/recoveryKey.svelte';
 	import EditEvent from '../components/editEvent.svelte';
 	import ErrorMessage from '../components/errorMessage.svelte';
 	import EventCard from '../components/eventCard.svelte';
@@ -43,7 +44,9 @@
 	import AlignLeft from '@iconify-svelte/akar-icons/align-left';
 	import RSVPBadge, { type RSVPStatus } from '../components/RSVPBadge.svelte';
 	import RsvpPicker from '../components/rsvpPicker.svelte';
-	import clock from '../../static/clock-1.svg';
+	import ParticipantName from '../components/participantName.svelte';
+	import CirclePlus from '@iconify-svelte/akar-icons/circle-plus';
+	import Clock from '@iconify-svelte/akar-icons/clock';
 	import rushHour from '../../static/rush_hour_2.jpg';
 	import SearchField from '../components/searchField.svelte';
 	import SpinWheel from '../components/spinWheel.svelte';
@@ -89,6 +92,8 @@
 		'pinnedList',
 		'pluginMessage',
 		'poll',
+		'recoveryKey',
+		'participantName',
 		'RSVPBadge',
 		'rsvpPicker',
 		'searchField',
@@ -210,6 +215,12 @@
 			poll: samplePoll
 		}),
 		message({ body: 'Meet at the station at 18:00.', ts: now - 3_600_000, pinned: true }),
+		message({
+			body: "🔒 A message you can't read",
+			ts: now - 7_200_000,
+			pinned: true,
+			undecryptable: true
+		}),
 		message({ body: 'Vestergade 12, 3rd floor.', ts: now - 86_400_000, pinned: true })
 	]);
 	let selectedTab = $state('chat');
@@ -486,13 +497,14 @@
 				<Button name="Danger link" variant="dangerLink" />
 				<Button name="Small" size="small" />
 				<Button name="Large" size="large" />
+				<Button name="With icon" icon={CirclePlus} />
 				<Button variant="icon" ariaLabel="Back"><ChevronLeft class="h-6 w-6" /></Button>
 				<Button variant="pill" ariaLabel="Account"><Avatar mxc="" name="Anna" /></Button>
 			</div>
 		{/snippet}
 		{@render component(
 			'button',
-			'Variants: primary, secondary, danger, link, mutedLink, dangerLink, icon, pill. Sizes small and large (primary, secondary, danger).',
+			'Variants: primary, secondary, danger, link, mutedLink, dangerLink, icon, pill. Sizes small and large (primary, secondary, danger). An optional icon after the name.',
 			buttons
 		)}
 
@@ -524,7 +536,7 @@
 		{@render component('selectField', '', selects)}
 
 		{#snippet checkboxes()}
-			<Checkbox label="Private event" bind:checked />
+			<Checkbox label="Encrypted event" bind:checked />
 			<Checkbox label="Unchecked" />
 			<Checkbox
 				label="With a hint"
@@ -534,7 +546,10 @@
 		{/snippet}
 		{@render component('checkbox', '', checkboxes)}
 		{#snippet verifyDevices()}
-			<VerifyDevice step="needed" />
+			<!-- "needed": with another device, with both, with only a recovery key. -->
+			<VerifyDevice step="needed" onStart={() => {}} />
+			<VerifyDevice step="needed" onStart={() => {}} onRecover={() => {}} />
+			<VerifyDevice step="needed" onRecover={() => {}} />
 			<VerifyDevice step="incoming" />
 			<VerifyDevice step="waiting" />
 			<VerifyDevice
@@ -544,7 +559,8 @@
 					['🔑', 'Key'],
 					['🌲', 'Tree'],
 					['🎸', 'Guitar'],
-					['🚀', 'Rocket'],
+					// The same emoji can come up twice.
+					['🔑', 'Key'],
 					['☂️', 'Umbrella'],
 					['🍕', 'Pizza']
 				]}
@@ -553,6 +569,25 @@
 			<VerifyDevice step="cancelled" />
 		{/snippet}
 		{@render component('verifyDevice', '', verifyDevices)}
+		{#snippet recoveryKeys()}
+			<RecoveryKey step="offer" />
+			<RecoveryKey step="replace" />
+			<RecoveryKey
+				step="show"
+				recoveryKey="EsTc 8Ywn gYNg 6Xvf WPDj 1Pxz dmFu 8Xbn 2YwB z1xD QHLz 3zLq"
+			/>
+			<RecoveryKey
+				step="show"
+				recoveryKey="EsTc 8Ywn gYNg 6Xvf WPDj 1Pxz dmFu 8Xbn 2YwB z1xD QHLz 3zLq"
+				error="Could not save the recovery key. Try again."
+			/>
+			<RecoveryKey step="saved" />
+			<RecoveryKey step="enter" />
+			<RecoveryKey step="enter" error="That recovery key isn't right." />
+			<RecoveryKey step="restoring" />
+			<RecoveryKey step="restored" />
+		{/snippet}
+		{@render component('recoveryKey', '', recoveryKeys)}
 		{#snippet search()}
 			<SearchField
 				showSearchIcon
@@ -566,7 +601,7 @@
 		{#snippet textFields()}
 			<div class="flex gap-3">
 				<TextField text="Plain" /><TextField text="3" border />
-				<TextField text="Sat 6 Dec, 19:00" symbol={clock} />
+				<TextField text="Sat 6 Dec, 19:00" icon={Clock} />
 			</div>
 		{/snippet}
 		{@render component('textField', '', textFields)}
@@ -584,6 +619,20 @@
 			</div>
 		{/snippet}
 		{@render component('RSVPBadge', '', badges)}
+
+		{#snippet names()}
+			<div class="flex flex-col gap-2 text-secondary">
+				<ParticipantName name="Olivia" organiser />
+				<ParticipantName name="Olivia" organiser you />
+				<ParticipantName name="Gus" you />
+				<ParticipantName name="Anna" />
+			</div>
+		{/snippet}
+		{@render component(
+			'participantName',
+			'The organiser, the organiser as you, you, and someone else.',
+			names
+		)}
 
 		{#snippet picker()}
 			<RsvpPicker
@@ -726,7 +775,7 @@
 		{/snippet}
 		{@render component(
 			'pinnedList',
-			'The pinned messages: a poll (working as in the chat) and text pins, with Unpin as an organiser; and empty, as a guest.',
+			"The pinned messages: a poll (working as in the chat), text pins and one this device can't decrypt, with Unpin as an organiser; and empty, as a guest.",
 			pinned
 		)}
 

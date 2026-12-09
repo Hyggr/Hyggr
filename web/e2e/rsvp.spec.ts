@@ -10,7 +10,10 @@ import {
 	unique
 } from './helpers.ts';
 
-test('a participant can RSVP and change their answer', async ({ page, newPage }) => {
+test('a participant can RSVP, change and take back their answer, which a new plan outdates', async ({
+	page,
+	newPage
+}) => {
 	await register(page, 'Olivia Organiser');
 	const title = unique('Dinner ');
 	await createEvent(page, { title });
@@ -25,7 +28,7 @@ test('a participant can RSVP and change their answer', async ({ page, newPage })
 	await going.click();
 	await expect(going).toHaveAttribute('aria-pressed', 'true');
 	const goingList = (p: typeof page) => p.getByRole('region', { name: /^Going/ });
-	await expect(goingList(guest).getByText('Gus Guest (You)')).toBeVisible();
+	await expect(goingList(guest).getByText('Gus Guest')).toBeVisible();
 	// The organiser's page follows the room.
 	await expect(goingList(page).getByText('Gus Guest')).toBeVisible();
 
@@ -38,5 +41,21 @@ test('a participant can RSVP and change their answer', async ({ page, newPage })
 	// The answer is kept after a reload.
 	await guest.reload();
 	await openDetails(guest, title);
-	await expect(maybeList(guest).getByText('Gus Guest (You)')).toBeVisible();
+	await expect(maybeList(guest).getByText('Gus Guest')).toBeVisible();
+
+	// Tapping the answer again takes it back.
+	await maybe.click();
+	await expect(maybe).toHaveAttribute('aria-pressed', 'false');
+	await expect(
+		page.getByRole('region', { name: /^No answer yet/ }).getByText('Gus Guest')
+	).toBeVisible();
+
+	// Deciding the place, even for the first time, changes the plan.
+	await going.click();
+	await expect(goingList(page).getByText('Gus Guest')).toBeVisible();
+	await page.getByRole('button', { name: 'Edit event' }).click();
+	await page.getByLabel('Where?').fill('The cabin');
+	await page.getByRole('button', { name: 'Save changes' }).click();
+	await expect(goingList(guest).getByText('Answered before the plan changed')).toBeVisible();
+	await expect(going).toHaveAttribute('aria-pressed', 'false');
 });

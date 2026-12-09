@@ -86,6 +86,9 @@
 	--color-cant-go: light-dark(var(--color-berry-500), var(--color-berry-300));
 	--color-past: light-dark(var(--color-ink-300), var(--color-ink-300)); /* went, didn't go */
 
+	/* People */
+	--color-organiser: light-dark(var(--color-amber-500), var(--color-amber-300)); /* the crown */
+
 	/* Overlays */
 	--color-scrim: light-dark(var(--color-ink-900), var(--color-ink-900)); /* backdrop:bg-scrim/40 */
 }
@@ -111,6 +114,7 @@
 	--color-maybe: light-dark(var(--color-amber-700), var(--color-amber-300));
 	--color-cant-go: light-dark(var(--color-berry-500), var(--color-berry-300));
 	--color-past: light-dark(var(--color-ink-300), var(--color-ink-300));
+	--color-organiser: light-dark(var(--color-amber-500), var(--color-amber-300));
 	--color-scrim: light-dark(var(--color-ink-900), var(--color-ink-900));
 }
 

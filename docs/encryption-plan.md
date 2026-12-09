@@ -33,8 +33,8 @@ show as "unable to decrypt".
 |---|---|---|
 | 1 | Turn on key backup for each account | done |
 | 2 | Emoji verification between your own devices | done |
-| 3 | QR verification on top of step 2 | next |
-| 4 | Recovery key | later |
+| 3 | QR verification on top of step 2 | skipped for now |
+| 4 | Recovery key ([recovery-key.md](recovery-key.md)) | done |
 
 Steps 2 and 3 use the same `VerificationRequest`; QR is just another way to
 finish it. Emoji comes first because it's simpler and needs no camera.

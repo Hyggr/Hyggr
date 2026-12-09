@@ -40,11 +40,11 @@ const CREATOR_LEVEL = 100;
 export type Answer = Extract<RSVPStatus, 'going' | 'maybe' | 'cant-go'>;
 export const ANSWERS: Answer[] = ['going', 'maybe', 'cant-go'];
 
-/** The content of a "hyggr.rsvp" state event. */
+/** The content of a "hyggr.rsvp" state event. Empty once the answer is taken back. */
 export interface RsvpContent {
-	status: Answer;
+	status?: Answer;
 	/** The event details' version this answer was given for. */
-	version: number;
+	version?: number;
 }
 
 declare module 'matrix-js-sdk' {
@@ -93,6 +93,8 @@ export interface ChatMessage {
 		/** The message it follows up. */
 		parentId: string;
 	};
+	/** Set when this device can't decrypt it, e.g. it's older than the device. */
+	undecryptable?: true;
 }
 
 export interface Rsvp {
@@ -477,7 +479,16 @@ function toMessage(
 	let poll: PollInfo | undefined;
 	let custom: ChatMessage['custom'];
 	let notice: ChatMessage['notice'];
-	if (Object.hasOwn(notices, type)) {
+	let undecryptable: true | undefined;
+	if (ev.isDecryptionFailure()) {
+		// Usually this device never got the key, e.g. the message was sent before
+		// it joined. The SDK then makes it a text message with its error as body.
+		// Its relation isn't encrypted: one on another event, e.g. a vote, isn't a message.
+		const relType = ev.getRelation()?.rel_type;
+		if (relType === RelationType.Reference || relType === RelationType.Annotation) return null;
+		body = "🔒 A message you can't read";
+		undecryptable = true;
+	} else if (Object.hasOwn(notices, type)) {
 		const relation = ev.getRelation();
 		if (relation?.rel_type !== RelationType.Reference || !relation.event_id) return null;
 		body = notices[type];
@@ -493,10 +504,8 @@ function toMessage(
 		if (typeof content.msgtype === 'string' && content.msgtype.startsWith('hyggr.')) {
 			custom = { msgtype: content.msgtype, content, related: [] };
 		}
-	} else if (type === EventType.RoomMessageEncrypted || ev.isDecryptionFailure()) {
-		// Not decrypted (yet). A failure usually means this device never got the
-		// key, e.g. the message is older than this device.
-		body = ev.isDecryptionFailure() ? '🔒 Unable to decrypt this message' : '🔒 Decrypting...';
+	} else if (type === EventType.RoomMessageEncrypted) {
+		body = '🔒 Decrypting...';
 	} else {
 		return null;
 	}
@@ -513,6 +522,7 @@ function toMessage(
 		poll,
 		custom,
 		notice,
+		undecryptable,
 		state:
 			ev.status === EventStatus.NOT_SENT
 				? 'failed'
@@ -603,7 +613,7 @@ function rsvps(room: Room, details: EventDetails): Rsvp[] {
 	const out: Rsvp[] = [];
 	for (const ev of room.currentState.getStateEvents(HYGGR_RSVP)) {
 		const userId = ev.getStateKey();
-		const content = ev.getContent() as Partial<RsvpContent>;
+		const content = ev.getContent() as RsvpContent;
 		// Only count answers from people still in the event.
 		if (!userId || room.getMember(userId)?.membership !== 'join') continue;
 		if (!content.status || !ANSWERS.includes(content.status)) continue;
@@ -636,10 +646,15 @@ export async function resendMessage(roomId: string, id: string): Promise<void> {
 	if (ev && room) await client.resendEvent(ev, room);
 }
 
-/** Sets your answer for the event's current version. */
-export async function answer(roomId: string, status: Answer, version: number): Promise<void> {
+/** Sets your answer for the event's current version, or with null takes it back. */
+export async function answer(
+	roomId: string,
+	status: Answer | null,
+	version: number
+): Promise<void> {
 	const client = getClient();
-	await client.sendStateEvent(roomId, HYGGR_RSVP, { status, version }, client.getSafeUserId());
+	const content: RsvpContent = status ? { status, version } : {};
+	await client.sendStateEvent(roomId, HYGGR_RSVP, content, client.getSafeUserId());
 }
 
 /**
@@ -827,16 +842,16 @@ function movedEnd(current: EventDetails, changes: DetailsChanges): string | null
 }
 
 /**
- * Changes the event's details. Moving an already set date or place raises the
- * version, so earlier answers show as given before the plan changed. A new title
- * also becomes the room's name, which other Matrix apps show.
+ * Changes the event's details. Setting, moving or clearing the date or place
+ * raises the version, so earlier answers show as given before the plan changed.
+ * A new title also becomes the room's name, which other Matrix apps show.
  */
 export async function updateDetails(roomId: string, changes: DetailsChanges): Promise<void> {
 	const client = getClient();
 	// Read from the server: right after joining, the room's state may not have synced yet.
 	const current = (await client.getStateEvent(roomId, HYGGR_EVENT, '')) as EventDetails;
 	const moved = (['date', 'location'] as const).some(
-		(k) => k in changes && current[k] != null && changes[k] !== current[k]
+		(k) => k in changes && (changes[k] ?? null) !== (current[k] ?? null)
 	);
 	await client.sendStateEvent(roomId, HYGGR_EVENT, {
 		...current,
