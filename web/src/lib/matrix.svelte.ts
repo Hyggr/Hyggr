@@ -434,8 +434,19 @@ export function eventDetails(room: Room): EventDetails | null {
 	return {
 		...(ev.getContent() as EventContent),
 		title: typeof name === 'string' ? name.trim() : '',
-		description: topic ? (ContentHelpers.parseTopicContent(topic).text ?? '').trim() : ''
+		description: topicText(topic)
 	};
+}
+
+/** A topic's plain text, or '' if it has none or another app set one this can't read. */
+function topicText(content: MRoomTopicEventContent | undefined): string {
+	if (!content) return '';
+	try {
+		const text = ContentHelpers.parseTopicContent(content).text;
+		return typeof text === 'string' ? text.trim() : '';
+	} catch {
+		return '';
+	}
 }
 
 function summary(room: Room, d: EventDetails): EventSummary {
