@@ -12,6 +12,8 @@ import {
 } from './helpers.ts';
 
 test('the organiser can edit the event details', async ({ page, newPage }) => {
+	// Saving several times may wait for Synapse's rate limit (see saveTimeout).
+	test.slow();
 	await register(page, 'Olivia Organiser');
 	const title = unique('Picnic ');
 	await createEvent(page, { title, location: 'The park' });
@@ -28,6 +30,10 @@ test('the organiser can edit the event details', async ({ page, newPage }) => {
 	await dialog.getByRole('button', { name: 'Save changes' }).click();
 	await expect(dialog).toBeHidden();
 
+	// By now Synapse's limit on events per user may make a save wait a few
+	// seconds per event (see whenAllowed in updateDetails).
+	const saveTimeout = 30_000;
+
 	// The chat announces it, and fixing it straight after edits that line
 	// instead of adding another (edits aren't pushed).
 	const changeLines = page.getByRole('listitem').filter({ hasText: 'You changed the date' });
@@ -35,7 +41,7 @@ test('the organiser can edit the event details', async ({ page, newPage }) => {
 	await page.getByRole('button', { name: 'Edit event' }).click();
 	await dialog.getByLabel('Where?').fill('The kitchen');
 	await dialog.getByRole('button', { name: 'Save changes' }).click();
-	await expect(dialog).toBeHidden();
+	await expect(dialog).toBeHidden({ timeout: saveTimeout });
 	await expect(changeLines).toContainText('and the place to The kitchen');
 	await expect(changeLines).toHaveCount(1);
 
@@ -46,7 +52,7 @@ test('the organiser can edit the event details', async ({ page, newPage }) => {
 	await page.getByRole('button', { name: 'Edit event' }).click();
 	await dialog.getByLabel('Where?').fill('The kitchen table');
 	await dialog.getByRole('button', { name: 'Save changes' }).click();
-	await expect(dialog).toBeHidden();
+	await expect(dialog).toBeHidden({ timeout: saveTimeout });
 	await expect(page.getByText('You changed the place to The kitchen table')).toBeVisible();
 	await expect(changeLines).toHaveCount(1);
 

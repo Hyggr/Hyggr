@@ -871,8 +871,8 @@ export async function updateDetails(roomId: string, changes: DetailsChanges): Pr
 	const { title, description, ...rest } = changes;
 	// Before the change message, so one that fails to send doesn't stop them
 	// being saved. One at a time: sent together, the room sometimes kept the old name.
-	if (title !== undefined) await client.setRoomName(roomId, title);
-	if (description !== undefined) await client.setRoomTopic(roomId, description);
+	if (title !== undefined) await whenAllowed(() => client.setRoomName(roomId, title));
+	if (description !== undefined) await whenAllowed(() => client.setRoomTopic(roomId, description));
 	if (Object.keys(rest).length > 0) {
 		// Read from the server: right after joining, the room's state may not have synced yet.
 		const current = (await client.getStateEvent(roomId, HYGGR_EVENT, '')) as EventContent;
@@ -882,12 +882,32 @@ export async function updateDetails(roomId: string, changes: DetailsChanges): Pr
 			if (k in rest && (rest[k] ?? null) !== (current[k] ?? null)) change[k] = rest[k] ?? null;
 		}
 		const moved = Object.keys(change).length > 0;
-		await client.sendStateEvent(roomId, HYGGR_EVENT, {
-			...current,
-			endDate: movedEnd(current, rest),
-			...rest,
-			version: (current.version ?? 0) + (moved ? 1 : 0)
-		});
-		if (moved) await announceChange(client, roomId, change);
+		await whenAllowed(() =>
+			client.sendStateEvent(roomId, HYGGR_EVENT, {
+				...current,
+				endDate: movedEnd(current, rest),
+				...rest,
+				version: (current.version ?? 0) + (moved ? 1 : 0)
+			})
+		);
+		if (moved) await whenAllowed(() => announceChange(client, roomId, change));
+	}
+}
+
+/**
+ * Sends, waiting and trying again while Synapse says to slow down: saving the
+ * details a few times in a row runs into its limit on events per user.
+ */
+async function whenAllowed<T>(send: () => Promise<T>): Promise<T> {
+	for (let waited = 0; ;) {
+		try {
+			return await send();
+		} catch (e) {
+			if (!(e instanceof MatrixError && e.isRateLimitError())) throw e;
+			const wait = e.getRetryAfterMs() ?? 1000;
+			if (waited + wait > 30_000) throw e;
+			waited += wait;
+			await new Promise((resolve) => setTimeout(resolve, wait));
+		}
 	}
 }
