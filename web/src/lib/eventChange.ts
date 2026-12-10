@@ -89,7 +89,8 @@ export async function announceChange(
 
 /**
  * Your change message in the room, if it was sent within the edit window and
- * nobody has announced a change since: editing it then would hide theirs.
+ * nothing has been said since: editing it then would move news above what
+ * came after it, and edits aren't pushed.
  */
 function lastOwnChange(
 	client: MatrixClient,
@@ -100,15 +101,16 @@ function lastOwnChange(
 	for (let i = events.length - 1; i >= 0; i--) {
 		const ev = events[i];
 		if (Date.now() - ev.localTimestamp > EDIT_WINDOW_MS) break;
-		if (ev.getType() !== EventType.RoomMessage) continue;
-		if (ev.isRedacted() || ev.isRelation(RelationType.Replace)) continue;
+		// Skip what doesn't add to the chat: state such as the new details
+		// themselves, edits, reactions and deletions.
+		if (ev.isState() || ev.isRedacted() || ev.getType() === EventType.RoomRedaction) continue;
+		if (ev.isRelation(RelationType.Replace) || ev.isRelation(RelationType.Annotation)) continue;
 		// getContent() includes any edit already made to it.
 		const content = ev.getContent();
-		if (content.msgtype !== EVENT_CHANGE) continue;
-		if (ev.getSender() !== me) return null;
+		if (ev.getSender() !== me || content.msgtype !== EVENT_CHANGE) return null;
 		const change = parseChange(content);
 		const id = ev.getId();
-		if (change && id) return { id, change };
+		return change && id ? { id, change } : null;
 	}
 	return null;
 }

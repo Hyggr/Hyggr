@@ -39,10 +39,21 @@ test('the organiser can edit the event details', async ({ page, newPage }) => {
 	await expect(changeLines).toContainText('and the place to The kitchen');
 	await expect(changeLines).toHaveCount(1);
 
+	// Once someone has written since, the next change gets a line of its own.
+	await page.getByRole('textbox', { name: 'Message' }).fill('Bring slippers.');
+	await page.keyboard.press('Enter');
+	await expect(page.getByText('Bring slippers.')).toBeVisible();
+	await page.getByRole('button', { name: 'Edit event' }).click();
+	await dialog.getByLabel('Where?').fill('The kitchen table');
+	await dialog.getByRole('button', { name: 'Save changes' }).click();
+	await expect(dialog).toBeHidden();
+	await expect(page.getByText('You changed the place to The kitchen table')).toBeVisible();
+	await expect(changeLines).toHaveCount(1);
+
 	const expectChanged = async (p: Page) => {
 		await expect(eventTitle(p, newTitle)).toBeVisible();
 		await expect(p.getByText(/^\s*Fri,? 21 June.*12:30\s*$/)).toBeVisible();
-		await expect(p.getByText('The kitchen', { exact: true })).toBeVisible();
+		await expect(p.getByText('The kitchen table', { exact: true })).toBeVisible();
 	};
 	await expectChanged(page);
 	await expect(page.getByText('Rain forecast, so inside.')).toBeVisible();
