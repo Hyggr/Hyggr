@@ -39,7 +39,7 @@ self.addEventListener('push', (event) => {
 				body: data.body || '',
 				tag,
 				icon: '/pwa-192.png',
-				badge: '/pwa-192.png',
+				badge: '/badge-96.png',
 				data: { room_id: data.room_id || null }
 			};
 			if (watching) {
