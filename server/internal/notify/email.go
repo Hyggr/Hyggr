@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
 	"github.com/Hyggr/Hyggr/server/internal/store"
@@ -19,6 +20,17 @@ func deref(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// maxTitleRunes keeps the subject line short: other Matrix apps let people
+// give a room a name of any length.
+const maxTitleRunes = 100
+
+func truncate(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n-1]) + "…"
 }
 
 // email is what an email about a change says.

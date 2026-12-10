@@ -44,7 +44,8 @@ type EventDetails struct {
 }
 
 // UntitledEvent is the title of an event whose room has no name, e.g. one
-// cleared in another Matrix app. The web app has the same (lib/matrix.svelte.ts).
+// cleared in another Matrix app. The web app has the same (shownTitle in
+// lib/matrix.svelte.ts).
 const UntitledEvent = "Untitled event"
 
 // Event is an event room's details with its title and description, which are
@@ -145,7 +146,7 @@ func (b *Bot) Event(ctx context.Context, roomID string) (Event, error) {
 	if err := b.RoomState(ctx, roomID, "m.room.topic", "", &topic); err != nil && !HasCode(err, "M_NOT_FOUND") {
 		return Event{}, err
 	}
-	return Event{Title: cmp.Or(strings.TrimSpace(title), UntitledEvent), Description: topic.Topic, EventDetails: details}, nil
+	return Event{Title: cmp.Or(strings.TrimSpace(title), UntitledEvent), Description: strings.TrimSpace(topic.Topic), EventDetails: details}, nil
 }
 
 // RoomName is a room's m.room.name, or "" if it has none.

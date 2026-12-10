@@ -156,7 +156,7 @@ func (n *Notifier) send(ctx context.Context, c store.EventChange) error {
 		changers = append(changers, cmp.Or(members[id], id))
 	}
 	subject, body := message(email{
-		title:      cmp.Or(strings.TrimSpace(title), matrix.UntitledEvent),
+		title:      truncate(cmp.Or(strings.TrimSpace(title), matrix.UntitledEvent), maxTitleRunes),
 		changers:   changers,
 		before:     before,
 		after:      after,

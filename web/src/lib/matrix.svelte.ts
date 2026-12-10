@@ -55,12 +55,13 @@ export interface EventContent {
 
 /** An event's details: its "hyggr.event" content, and the room's name and topic. */
 export interface EventDetails extends EventContent {
+	/** The room's name, or '' if it has none: show it with shownTitle. */
 	title: string;
 	description: string;
 }
 
-/** The title of an event whose room has no name, e.g. one cleared in another Matrix app. */
-export const UNTITLED = 'Untitled event';
+/** An event's title as shown, with a stand-in for a room without a name, e.g. one cleared in another Matrix app. */
+export const shownTitle = (title: string) => title || 'Untitled event';
 
 /** One event in the lists on the home page. */
 export interface EventSummary {
@@ -430,15 +431,15 @@ export function eventDetails(room: Room): EventDetails | null {
 	const topic = state.getStateEvents(EventType.RoomTopic, '')?.getContent().topic;
 	return {
 		...(ev.getContent() as EventContent),
-		title: (typeof name === 'string' && name.trim()) || UNTITLED,
-		description: typeof topic === 'string' ? topic : ''
+		title: typeof name === 'string' ? name.trim() : '',
+		description: typeof topic === 'string' ? topic.trim() : ''
 	};
 }
 
 function summary(room: Room, d: EventDetails): EventSummary {
 	return {
 		roomId: room.roomId,
-		title: d.title,
+		title: shownTitle(d.title),
 		date: d.date ?? null,
 		location: d.location ?? null,
 		picture: room.getMxcAvatarUrl(),
