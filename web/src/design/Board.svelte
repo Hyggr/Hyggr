@@ -271,6 +271,10 @@
 		membership: 'join',
 		details: sampleDetails,
 		messages: [
+			message({
+				body: "changed the date to Fri, 4 December at 19:00 and the place to Anna's place",
+				change: { date: '2026-12-04T19:00', location: "Anna's place" }
+			}),
 			message({ body: 'Who brings popcorn?' }),
 			message({ body: 'I will!', own: true, senderName: 'You' }),
 			samplePin

@@ -874,6 +874,10 @@ function movedEnd(current: EventContent, changes: DetailsChanges): string | null
 export async function updateDetails(roomId: string, changes: DetailsChanges): Promise<void> {
 	const client = getClient();
 	const { title, description, ...rest } = changes;
+	// Before the change message, so one that fails to send doesn't stop them
+	// being saved. One at a time: sent together, the room sometimes kept the old name.
+	if (title !== undefined) await client.setRoomName(roomId, title);
+	if (description !== undefined) await client.setRoomTopic(roomId, description);
 	if (Object.keys(rest).length > 0) {
 		// Read from the server: right after joining, the room's state may not have synced yet.
 		const current = (await client.getStateEvent(roomId, HYGGR_EVENT, '')) as EventContent;
@@ -891,7 +895,4 @@ export async function updateDetails(roomId: string, changes: DetailsChanges): Pr
 		});
 		if (moved) await announceChange(client, roomId, change);
 	}
-	// One at a time: sent together, the room sometimes kept the old name.
-	if (title !== undefined) await client.setRoomName(roomId, title);
-	if (description !== undefined) await client.setRoomTopic(roomId, description);
 }

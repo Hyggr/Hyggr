@@ -33,11 +33,14 @@ export function parseChange(content: Record<string, unknown>): EventChange | nul
 }
 
 /** "changed the date to Fri, 21 June at 12:30 and the place to Café Europa", or "removed the place". */
-export function describeChange(change: EventChange): string {
+export function describeChange(
+	change: EventChange,
+	format: (date: string) => string = formatDate
+): string {
 	const changed: string[] = [];
 	const removed: string[] = [];
 	if ('date' in change) {
-		if (change.date) changed.push(`the date to ${formatDate(change.date)}`);
+		if (change.date) changed.push(`the date to ${format(change.date)}`);
 		else removed.push('the date');
 	}
 	if ('location' in change) {
@@ -64,7 +67,7 @@ export async function announceChange(
 	const merged = previous ? { ...previous.change, ...change } : change;
 	const content = {
 		msgtype: EVENT_CHANGE,
-		body: capitalize(describeChange(merged)),
+		body: capitalize(describeChange(merged, bodyDate)),
 		[EVENT_CHANGE]: merged
 	};
 	// The SDK only knows its own msgtypes, hence the casts.
@@ -82,7 +85,10 @@ export async function announceChange(
 	);
 }
 
-/** Your newest change message in the room, if it was sent within the edit window. */
+/**
+ * Your change message in the room, if it was sent within the edit window and
+ * nobody has announced a change since: editing it then would hide theirs.
+ */
 function lastOwnChange(
 	client: MatrixClient,
 	roomId: string
@@ -92,16 +98,34 @@ function lastOwnChange(
 	for (let i = events.length - 1; i >= 0; i--) {
 		const ev = events[i];
 		if (Date.now() - ev.localTimestamp > EDIT_WINDOW_MS) break;
-		if (ev.getSender() !== me || ev.getType() !== EventType.RoomMessage) continue;
+		if (ev.getType() !== EventType.RoomMessage) continue;
 		if (ev.isRedacted() || ev.isRelation(RelationType.Replace)) continue;
 		// getContent() includes any edit already made to it.
 		const content = ev.getContent();
 		if (content.msgtype !== EVENT_CHANGE) continue;
+		if (ev.getSender() !== me) return null;
 		const change = parseChange(content);
 		const id = ev.getId();
 		if (change && id) return { id, change };
 	}
 	return null;
+}
+
+/**
+ * A date in the body other apps and push notifications show: in English, like
+ * the rest of the body, and with the time zone, as readers may be in another.
+ */
+function bodyDate(date: string): string {
+	const d = new Date(date);
+	if (Number.isNaN(d.getTime())) return date;
+	return d.toLocaleString('en-GB', {
+		weekday: 'short',
+		day: 'numeric',
+		month: 'long',
+		hour: '2-digit',
+		minute: '2-digit',
+		timeZoneName: 'short'
+	});
 }
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

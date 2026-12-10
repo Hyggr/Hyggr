@@ -226,11 +226,13 @@
 					</li>
 				{/if}
 			{:else if message.change}
+				<!-- The place may be a long link, so it wraps rather than widening the chat. -->
 				<li
 					data-message-id={message.id}
 					class={[
-						'text-center text-body-sm text-secondary',
-						message.state === 'sending' && 'opacity-60'
+						'text-center text-body-sm wrap-break-word text-secondary',
+						message.state === 'sending' && 'opacity-60',
+						highlighted === message.id && 'rounded-md outline-2 outline-accent-primary'
 					]}
 				>
 					{message.own ? 'You' : message.senderName}

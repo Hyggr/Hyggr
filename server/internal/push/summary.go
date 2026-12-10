@@ -46,16 +46,15 @@ func summarize(n notification) (title, body string, ok bool) {
 			body = who + sent
 			break
 		}
-		text := strings.TrimSpace(c.Body)
-		if text == "" {
+		said := strings.TrimSpace(c.Body)
+		if said == "" {
 			return "", "", false
 		}
-		// A change to the date or place (web/src/lib/eventChange.ts): "Ann changed the date to …".
-		if rest, ok := strings.CutPrefix(text, "Changed "); ok && c.MsgType == "hyggr.event_change" {
-			body = who + " changed " + rest
+		if change, ok := changeSummary(c.MsgType, said); ok {
+			body = who + " " + change
 			break
 		}
-		body = who + ": " + text
+		body = who + ": " + said
 	case "m.poll.start", "org.matrix.msc3381.poll.start":
 		body = who + " started a poll"
 	case "m.room.encrypted":
@@ -74,4 +73,18 @@ func summarize(n notification) (title, body string, ok bool) {
 		return "", "", false
 	}
 	return text.Truncate(title, maxTitleRunes), text.Truncate(body, maxBodyRunes), true
+}
+
+// changeSummary turns a change message's body, e.g. "Changed the date to …" or
+// "Removed the place", into what its sender did: "changed the date to …".
+func changeSummary(msgtype, body string) (string, bool) {
+	if msgtype != "hyggr.event_change" {
+		return "", false
+	}
+	for _, verb := range []string{"Changed ", "Removed "} {
+		if rest, ok := strings.CutPrefix(body, verb); ok {
+			return strings.ToLower(verb) + rest, true
+		}
+	}
+	return "", false
 }
