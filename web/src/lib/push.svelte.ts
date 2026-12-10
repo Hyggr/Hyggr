@@ -5,11 +5,13 @@
 // worker shows it (public/push-sw.js).
 
 import type { IPusherRequest } from 'matrix-js-sdk';
-import { api, type InstanceConfig } from './api.ts';
+import { decodeBase64 } from 'matrix-js-sdk/lib/base64';
+import { api } from './api.ts';
 import { UserError } from './errors.ts';
 import { getClient } from './matrix.svelte.ts';
 
-type PushConfig = NonNullable<InstanceConfig['push']>;
+/** The app_id of our pushers. Matches server/internal/push. */
+const APP_ID = 'hyggr.web';
 
 const supported =
 	'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -30,21 +32,27 @@ export const push = $state({
 
 /** Finds out whether push notifications are on here, for push.on. */
 export async function checkPush(): Promise<void> {
-	push.on = supported && Notification.permission === 'granted' && (await registeredKey()) !== null;
+	push.on = supported && Notification.permission === 'granted' && (await hasPusher());
 }
 
-/** The pushkey of this device's pusher, if this account has one. */
-async function registeredKey(): Promise<string | null> {
-	const reg = await navigator.serviceWorker.getRegistration();
-	const key = (await reg?.pushManager.getSubscription())?.toJSON().keys?.p256dh;
-	if (!key) return null;
+/** Whether this account has a pusher for this device's subscription. */
+async function hasPusher(): Promise<boolean> {
+	const key = (await currentSubscription())?.toJSON().keys?.p256dh;
+	if (!key) return false;
 	const { pushers } = await getClient().getPushers();
-	return pushers.some((p) => p.pushkey === key) ? key : null;
+	return pushers.some((p) => p.app_id === APP_ID && p.pushkey === key);
+}
+
+async function currentSubscription(): Promise<PushSubscription | null> {
+	const reg = await navigator.serviceWorker.getRegistration();
+	return (await reg?.pushManager.getSubscription()) ?? null;
 }
 
 /** Turns push notifications on for this account on this device. */
 export async function enablePush(): Promise<void> {
-	// Asked first: Safari and Firefox only ask right after the tap, not after a request.
+	const loading = api.config();
+	loading.catch(() => {});
+	// Asked before waiting on anything: Safari and Firefox only ask right after the tap.
 	const permission = await Notification.requestPermission();
 	if (permission === 'denied') {
 		throw new UserError(
@@ -52,17 +60,16 @@ export async function enablePush(): Promise<void> {
 		);
 	}
 	if (permission !== 'granted') throw new UserError("Notifications weren't allowed.");
-	const config = (await api.config()).push;
-	if (!config) throw new UserError("This Hyggr server doesn't send push notifications.");
+	const config = (await loading).push;
 
-	const subscription = await subscribe(config);
+	const subscription = await subscribe(config.publicKey);
 	const { endpoint, keys } = subscription.toJSON();
 	if (!endpoint || !keys?.p256dh || !keys.auth) {
 		throw new Error('The browser gave an incomplete push subscription.');
 	}
 	await getClient().setPusher({
 		kind: 'http',
-		app_id: config.appId,
+		app_id: APP_ID,
 		pushkey: keys.p256dh,
 		app_display_name: 'Hyggr',
 		device_display_name: 'Web browser',
@@ -77,20 +84,16 @@ export async function enablePush(): Promise<void> {
 
 /** Turns push notifications off on this device. */
 export async function disablePush(): Promise<void> {
-	const reg = await navigator.serviceWorker.getRegistration();
-	const subscription = await reg?.pushManager.getSubscription();
-	const config = (await api.config()).push;
-	const key = subscription?.toJSON().keys?.p256dh;
-	if (key && config) {
+	const key = (await currentSubscription())?.toJSON().keys?.p256dh;
+	if (key) {
 		// A null kind removes the pusher.
 		await getClient().setPusher({
 			kind: null,
-			app_id: config.appId,
+			app_id: APP_ID,
 			pushkey: key
 		} as unknown as IPusherRequest);
 	}
-	await subscription?.unsubscribe();
-	push.on = false;
+	await forgetPushSubscription();
 }
 
 /**
@@ -99,8 +102,7 @@ export async function disablePush(): Promise<void> {
  */
 export async function forgetPushSubscription(): Promise<void> {
 	if (!supported) return;
-	const reg = await navigator.serviceWorker.getRegistration();
-	await (await reg?.pushManager.getSubscription())?.unsubscribe();
+	await (await currentSubscription())?.unsubscribe();
 	push.on = false;
 }
 
@@ -116,10 +118,10 @@ export async function closeNotifications(roomId: string): Promise<void> {
 	}
 }
 
-/** This browser's push subscription for config's key, made if needed. */
-async function subscribe(config: PushConfig): Promise<PushSubscription> {
+/** This browser's push subscription for the server's public key, made if needed. */
+async function subscribe(publicKey: string): Promise<PushSubscription> {
 	const reg = await serviceWorker();
-	const key = base64UrlToBytes(config.publicKey);
+	const key = decodeBase64(publicKey);
 	const existing = await reg.pushManager.getSubscription();
 	if (existing) {
 		// Made for another key (the server's changed): browsers allow one per site.
@@ -148,11 +150,6 @@ async function serviceWorker(): Promise<ServiceWorkerRegistration> {
 		);
 	}
 	return navigator.serviceWorker.ready;
-}
-
-function base64UrlToBytes(s: string): Uint8Array<ArrayBuffer> {
-	const raw = atob(s.replaceAll('-', '+').replaceAll('_', '/'));
-	return Uint8Array.from(raw, (c) => c.charCodeAt(0));
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {

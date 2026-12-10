@@ -42,7 +42,7 @@ type Server struct {
 }
 
 // New returns the API with all routes registered. bot is the logged-in bot
-// that creates event rooms, and gateway the push gateway, or nil for none.
+// that creates event rooms, and gateway the push gateway.
 func New(cfg config.Config, db Store, bot *matrix.Bot, gateway *push.Gateway) *Server {
 	s := &Server{
 		cfg:   cfg,
@@ -51,9 +51,7 @@ func New(cfg config.Config, db Store, bot *matrix.Bot, gateway *push.Gateway) *S
 		bot:   bot,
 		push:  gateway,
 	}
-	if gateway != nil {
-		s.mux.Handle("POST "+push.Path, gateway)
-	}
+	s.mux.Handle("POST "+push.Path, gateway)
 	s.mux.HandleFunc("GET /api/health", s.health)
 	s.mux.HandleFunc("GET /api/config", s.config)
 	s.mux.HandleFunc("GET /api/{$}", s.root)
@@ -75,26 +73,25 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 
 // instanceConfig is what the web app learns about the instance it's on.
 type instanceConfig struct {
-	ServerName string      `json:"serverName"`
-	PublicURL  string      `json:"publicUrl"`
-	Push       *pushConfig `json:"push,omitempty"`
+	ServerName string     `json:"serverName"`
+	PublicURL  string     `json:"publicUrl"`
+	Push       pushConfig `json:"push"`
 }
 
 // pushConfig is what the web app needs to subscribe to push notifications and
 // register the subscription as a pusher.
 type pushConfig struct {
-	AppID      string `json:"appId"`
 	PublicKey  string `json:"publicKey"`
 	GatewayURL string `json:"gatewayUrl"`
 }
 
 // config tells the web app which instance it is talking to.
 func (s *Server) config(w http.ResponseWriter, r *http.Request) {
-	c := instanceConfig{ServerName: s.cfg.ServerName, PublicURL: s.cfg.PublicURL}
-	if s.push != nil {
-		c.Push = &pushConfig{AppID: push.AppID, PublicKey: s.push.PublicKey, GatewayURL: s.cfg.PushGatewayURL}
-	}
-	writeJSON(w, http.StatusOK, c)
+	writeJSON(w, http.StatusOK, instanceConfig{
+		ServerName: s.cfg.ServerName,
+		PublicURL:  s.cfg.PublicURL,
+		Push:       pushConfig{PublicKey: s.push.PublicKey, GatewayURL: s.cfg.PushGatewayURL},
+	})
 }
 
 func (s *Server) root(w http.ResponseWriter, r *http.Request) {

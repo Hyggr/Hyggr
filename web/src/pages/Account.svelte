@@ -163,21 +163,18 @@
 	});
 
 	// Push notifications are per device, so this asks the browser and Synapse.
-	let pushOn = $state(false);
 	$effect(() => {
-		if (matrix.status !== 'ready') return;
-		checkPush()
-			.then(() => (pushOn = push.on))
-			.catch(() => {});
+		if (matrix.status === 'ready') checkPush().catch(() => {});
 	});
 
 	async function togglePush() {
-		const on = pushOn;
+		const on = push.on;
 		await run(
 			() => (on ? enablePush() : disablePush()),
 			on ? 'Push notifications turned on.' : 'Push notifications turned off.'
 		);
-		pushOn = push.on;
+		// Not changed: back to what it was.
+		if (error) push.on = !on;
 	}
 
 	async function toggleEventChangeEmails() {
@@ -361,7 +358,7 @@
 				<Checkbox
 					label="Push notifications on this device"
 					hint="New messages in your events, also when Hyggr is closed."
-					bind:checked={pushOn}
+					bind:checked={push.on}
 					onchange={togglePush}
 					disabled={busy}
 				/>

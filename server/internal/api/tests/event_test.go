@@ -14,6 +14,7 @@ import (
 	"github.com/Hyggr/Hyggr/server/internal/config"
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
 	"github.com/Hyggr/Hyggr/server/internal/matrix/matrixtest"
+	"github.com/Hyggr/Hyggr/server/internal/push"
 )
 
 func newTestServer(t *testing.T) (*api.Server, *matrixtest.Synapse) {
@@ -39,7 +40,7 @@ func newTestServerWith(t *testing.T, configure func(*matrix.Bot)) (*api.Server, 
 	}
 	configure(bot)
 	cfg := config.Config{ServerName: matrixtest.ServerName, PublicURL: "https://hyggr.example"}
-	return api.New(cfg, db, bot, nil), syn, db
+	return api.New(cfg, db, bot, &push.Gateway{}), syn, db
 }
 
 func post(s *api.Server, path, body string) *httptest.ResponseRecorder {

@@ -2,15 +2,11 @@
 // Each push comes from Hyggr's push gateway (server/internal/push) as
 // { title, body, room_id, event_id, unread }.
 
+// The same as eventPath in src/lib/format.ts, which this file can't import.
 const eventPath = (roomId) => `/event/${encodeURIComponent(roomId)}`;
 
 self.addEventListener('push', (event) => {
-	let data = {};
-	try {
-		data = event.data ? event.data.json() : {};
-	} catch {
-		data = { body: event.data ? event.data.text() : '' };
-	}
+	const data = event.data?.json() ?? {};
 	event.waitUntil(
 		(async () => {
 			// Someone looking at that event already sees the message. (Browsers

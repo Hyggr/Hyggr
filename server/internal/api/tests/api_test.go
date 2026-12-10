@@ -32,7 +32,7 @@ func TestConfig(t *testing.T) {
 	var body struct {
 		ServerName string `json:"serverName"`
 		Push       struct {
-			AppID, PublicKey, GatewayURL string
+			PublicKey, GatewayURL string
 		} `json:"push"`
 	}
 	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
@@ -41,7 +41,7 @@ func TestConfig(t *testing.T) {
 	if body.ServerName != "example.org" {
 		t.Errorf("serverName = %q, want example.org", body.ServerName)
 	}
-	if body.Push.AppID != push.AppID || body.Push.PublicKey != "BPublic" || body.Push.GatewayURL != "https://example.org/_matrix/push/v1/notify" {
+	if body.Push.PublicKey != "BPublic" || body.Push.GatewayURL != "https://example.org/_matrix/push/v1/notify" {
 		t.Errorf("push = %+v", body.Push)
 	}
 }
@@ -58,7 +58,7 @@ func TestPushGatewayRoute(t *testing.T) {
 }
 
 func TestUnknownRoute(t *testing.T) {
-	s := api.New(config.Config{ServerName: "example.org"}, nil, nil, nil)
+	s := api.New(config.Config{ServerName: "example.org"}, nil, nil, &push.Gateway{})
 	rec := httptest.NewRecorder()
 	s.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/nope", nil))
 	if rec.Code != http.StatusNotFound {
