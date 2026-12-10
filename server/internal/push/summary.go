@@ -3,6 +3,8 @@ package push
 import (
 	"cmp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Hyggr/Hyggr/server/internal/text"
 )
@@ -46,11 +48,17 @@ func summarize(n notification) (title, body string, ok bool) {
 			body = who + sent
 			break
 		}
-		text := strings.TrimSpace(c.Body)
-		if text == "" {
+		said := strings.TrimSpace(c.Body)
+		if said == "" {
 			return "", "", false
 		}
-		body = who + ": " + text
+		// A change message's body is what its sender did, e.g. "Changed the date to …".
+		if c.MsgType == "hyggr.event_change" {
+			first, size := utf8.DecodeRuneInString(said)
+			body = who + " " + string(unicode.ToLower(first)) + said[size:]
+			break
+		}
+		body = who + ": " + said
 	case "m.poll.start", "org.matrix.msc3381.poll.start":
 		body = who + " started a poll"
 	case "m.room.encrypted":

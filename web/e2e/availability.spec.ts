@@ -53,7 +53,7 @@ test('people mark the days they can make, and the organiser picks one', async ({
 	await mine.getByRole('button', { name: 'Use this time' }).click();
 	await mine.getByLabel('What time does it start?').fill('19:00');
 	await mine.getByRole('button', { name: 'Set the date' }).click();
-	await expect(guest.getByText(/Fri,? 21 June.*19:00/)).toBeVisible();
+	await expect(guest.getByText(/^\s*Fri,? 21 June.*19:00\s*$/)).toBeVisible();
 });
 
 test('people paint the times they can make, and the organiser changes the times', async ({

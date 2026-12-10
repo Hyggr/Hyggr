@@ -30,6 +30,13 @@ import {
 	type EventDetails
 } from './matrix.svelte.ts';
 import { UserError } from './errors.ts';
+import {
+	announceChange,
+	describeChange,
+	EVENT_CHANGE,
+	parseChange,
+	type EventChange
+} from './eventChange.ts';
 
 /** The state event holding one person's answer. Its state key is their user ID. */
 export const HYGGR_RSVP = 'hyggr.rsvp';
@@ -87,12 +94,13 @@ export interface ChatMessage {
 		related: RelatedEvent[];
 	};
 	/**
-	 * Set when it's a plugin follow-up shown as its own row (Plugin.notices),
-	 * e.g. a wheel spun again. body is then what the sender did.
+	 * Set when it's shown as a row of its own rather than a bubble: a plugin
+	 * follow-up (Plugin.notices), e.g. a wheel spun again, or a change to the
+	 * date or place. body is then what the sender did.
 	 */
 	notice?: {
-		/** The message it follows up. */
-		parentId: string;
+		/** The message it follows up, if any. */
+		parentId?: string;
 	};
 	/** Set when this device can't decrypt it, e.g. it's older than the device. */
 	undecryptable?: true;
@@ -356,7 +364,7 @@ export function openEventRoom(
 			}
 		});
 		const messages = events
-			.map((ev) => toMessage(client, ev, notices))
+			.map((ev) => toMessage(client, room, ev, notices))
 			.filter((m) => m !== null)
 			.map(withRoom);
 		state.messages = messages;
@@ -380,7 +388,7 @@ export function openEventRoom(
 				continue;
 			}
 			const ev = room.findEventById(id) ?? fetchedPins.get(id);
-			const msg = ev && toMessage(client, ev, notices);
+			const msg = ev && toMessage(client, room, ev, notices);
 			if (msg) {
 				// A fetched event has no member attached, so look up the sender's name.
 				const senderName = room.getMember(msg.senderId)?.name ?? msg.senderName;
@@ -470,6 +478,7 @@ export function openEventRoom(
 
 function toMessage(
 	client: MatrixClient,
+	room: Room,
 	ev: MatrixEvent,
 	notices: Record<string, string>
 ): ChatMessage | null {
@@ -502,7 +511,16 @@ function toMessage(
 		const content = ev.getContent();
 		if (typeof content.body !== 'string') return null;
 		body = content.msgtype === MsgType.Emote ? `* ${content.body}` : content.body;
-		if (typeof content.msgtype === 'string' && content.msgtype.startsWith('hyggr.')) {
+		if (content.msgtype === EVENT_CHANGE) {
+			// Anyone can send one; only those who may change the details are believed.
+			const sender = ev.getSender();
+			const change = parseChange(content);
+			if (!change || !sender || !room.currentState.maySendStateEvent(HYGGR_EVENT, sender)) {
+				return null;
+			}
+			body = describeChange(change);
+			notice = {};
+		} else if (typeof content.msgtype === 'string' && content.msgtype.startsWith('hyggr.')) {
 			custom = { msgtype: content.msgtype, content, related: [] };
 		}
 	} else if (type === EventType.RoomMessageEncrypted) {
@@ -851,20 +869,45 @@ function movedEnd(current: EventContent, changes: DetailsChanges): string | null
 export async function updateDetails(roomId: string, changes: DetailsChanges): Promise<void> {
 	const client = getClient();
 	const { title, description, ...rest } = changes;
+	// Before the change message, so one that fails to send doesn't stop them
+	// being saved. One at a time: sent together, the room sometimes kept the old name.
+	if (title !== undefined) await whenAllowed(() => client.setRoomName(roomId, title));
+	if (description !== undefined) await whenAllowed(() => client.setRoomTopic(roomId, description));
 	if (Object.keys(rest).length > 0) {
 		// Read from the server: right after joining, the room's state may not have synced yet.
 		const current = (await client.getStateEvent(roomId, HYGGR_EVENT, '')) as EventContent;
-		const moved = (['date', 'location'] as const).some(
-			(k) => k in rest && (rest[k] ?? null) !== (current[k] ?? null)
+		// The new date and place, if they changed.
+		const change: EventChange = {};
+		for (const k of ['date', 'location'] as const) {
+			if (k in rest && (rest[k] ?? null) !== (current[k] ?? null)) change[k] = rest[k] ?? null;
+		}
+		const moved = Object.keys(change).length > 0;
+		await whenAllowed(() =>
+			client.sendStateEvent(roomId, HYGGR_EVENT, {
+				...current,
+				endDate: movedEnd(current, rest),
+				...rest,
+				version: (current.version ?? 0) + (moved ? 1 : 0)
+			})
 		);
-		await client.sendStateEvent(roomId, HYGGR_EVENT, {
-			...current,
-			endDate: movedEnd(current, rest),
-			...rest,
-			version: (current.version ?? 0) + (moved ? 1 : 0)
-		});
+		if (moved) await whenAllowed(() => announceChange(client, roomId, change));
 	}
-	// One at a time: sent together, the room sometimes kept the old name.
-	if (title !== undefined) await client.setRoomName(roomId, title);
-	if (description !== undefined) await client.setRoomTopic(roomId, description);
+}
+
+/**
+ * Sends, waiting and trying again while Synapse says to slow down: saving the
+ * details a few times in a row runs into its limit on events per user.
+ */
+async function whenAllowed<T>(send: () => Promise<T>): Promise<T> {
+	for (let waited = 0; ;) {
+		try {
+			return await send();
+		} catch (e) {
+			if (!(e instanceof MatrixError && e.isRateLimitError())) throw e;
+			const wait = e.getRetryAfterMs() ?? 1000;
+			if (waited + wait > 30_000) throw e;
+			waited += wait;
+			await new Promise((resolve) => setTimeout(resolve, wait));
+		}
+	}
 }
