@@ -3,7 +3,8 @@ package push
 import (
 	"cmp"
 	"strings"
-	"unicode/utf8"
+
+	"github.com/Hyggr/Hyggr/server/internal/text"
 )
 
 // maxTitleRunes and maxBodyRunes keep a notification short: push services
@@ -67,12 +68,5 @@ func summarize(n notification) (title, body string, ok bool) {
 	default:
 		return "", "", false
 	}
-	return truncate(title, maxTitleRunes), truncate(body, maxBodyRunes), true
-}
-
-func truncate(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n-1]) + "…"
+	return text.Truncate(title, maxTitleRunes), text.Truncate(body, maxBodyRunes), true
 }

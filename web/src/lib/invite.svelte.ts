@@ -3,7 +3,14 @@
 // before you've joined or signed in: call it again to get fresh details.
 
 import { api, ApiError, type GuestLogin, type Participant } from './api.ts';
-import { joinedRooms, joinEvent, joinEventAs, start, type EventDetails } from './matrix.svelte.ts';
+import {
+	joinedRooms,
+	joinEvent,
+	joinEventAs,
+	shownTitle,
+	start,
+	type EventDetails
+} from './matrix.svelte.ts';
 import { session } from './session.svelte.ts';
 import { UserError } from './errors.ts';
 
@@ -23,7 +30,8 @@ export async function loadInvite(token: string): Promise<EventInvitation> {
 	const invite = await api.lookupInvite(token);
 	return {
 		roomId: invite.roomId,
-		details: invite.details,
+		// Only shown, never edited, so the stand-in title can go in here.
+		details: { ...invite.details, title: shownTitle(invite.details.title) },
 		organizerName: invite.organizerName,
 		full: invite.full,
 		// Served by our server, so it needs no sign-in. The time stops the browser

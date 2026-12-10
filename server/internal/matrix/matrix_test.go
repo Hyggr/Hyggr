@@ -176,7 +176,7 @@ func TestCreateEventRoom(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	roomID, err := bot.CreateEventRoom(context.Background(), config.Event{Title: "Movie night"}, "@alex:test.local", true)
+	roomID, err := bot.CreateEventRoom(context.Background(), config.Event{Title: "Movie night", Description: "Bring snacks"}, "@alex:test.local", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,8 +184,8 @@ func TestCreateEventRoom(t *testing.T) {
 		t.Fatalf("rooms = %+v", syn.Rooms)
 	}
 	body := syn.Rooms[0].Body
-	if body["room_version"] != "12" || body["name"] != "Movie night" {
-		t.Errorf("room_version = %v, name = %v", body["room_version"], body["name"])
+	if body["room_version"] != "12" || body["name"] != "Movie night" || body["topic"] != "Bring snacks" {
+		t.Errorf("room_version = %v, name = %v, topic = %v", body["room_version"], body["name"], body["topic"])
 	}
 	if invite := body["invite"].([]any); len(invite) != 1 || invite[0] != "@alex:test.local" {
 		t.Errorf("invite = %v", invite)
@@ -196,7 +196,7 @@ func TestCreateEventRoom(t *testing.T) {
 		e := e.(map[string]any)
 		state[e["type"].(string)] = e["content"].(map[string]any)
 	}
-	if ev := state["hyggr.event"]; ev["title"] != "Movie night" || ev["organizer"] != "@alex:test.local" || ev["date"] != nil {
+	if ev := state["hyggr.event"]; ev["title"] != nil || ev["organizer"] != "@alex:test.local" || ev["date"] != nil {
 		t.Errorf("hyggr.event = %v", ev)
 	}
 	// The invite link is kept in the server's database, not in the room.

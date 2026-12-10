@@ -132,7 +132,7 @@ func (n *Notifier) send(ctx context.Context, c store.EventChange) error {
 	if err != nil {
 		return err
 	}
-	before, after := c.Before, whenOf(details)
+	before, after := c.Before, whenOf(details.EventContent)
 	if before == after {
 		return nil
 	}
@@ -148,7 +148,7 @@ func (n *Notifier) send(ctx context.Context, c store.EventChange) error {
 		changers = append(changers, cmp.Or(members[id], id))
 	}
 	subject, body := message(email{
-		title:      details.Title,
+		title:      matrix.ShownTitle(details.Title),
 		changers:   changers,
 		before:     before,
 		after:      after,

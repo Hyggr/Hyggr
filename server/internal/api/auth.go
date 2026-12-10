@@ -53,7 +53,7 @@ func (s *Server) eventLevel(w http.ResponseWriter, r *http.Request, roomID, user
 func (s *Server) requireEvent(w http.ResponseWriter, r *http.Request, roomID string) bool {
 	// The bot is in every event room, but it can also read rooms that aren't
 	// events (world-readable ones), so only a room with event details counts.
-	_, err := s.bot.EventDetails(r.Context(), roomID)
+	_, err := s.bot.EventContent(r.Context(), roomID)
 	return s.eventError(w, roomID, "reading an event's details", err)
 }
 

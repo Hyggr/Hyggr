@@ -10,4 +10,5 @@
 	let { title, size = 'Large' }: { title: string; size?: Size } = $props();
 </script>
 
-<h1 class={sizeClass[size]}>{title}</h1>
+<!-- Wraps anywhere, so a long word (e.g. a link) can't widen the page. -->
+<h1 class="{sizeClass[size]} max-w-full wrap-anywhere">{title}</h1>

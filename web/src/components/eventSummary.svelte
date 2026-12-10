@@ -2,7 +2,7 @@
 	import Clock from '@iconify-svelte/akar-icons/clock';
 	import Location from '@iconify-svelte/akar-icons/location';
 	import Pencil from '@iconify-svelte/akar-icons/pencil';
-	import type { EventDetails } from '../lib/matrix.svelte.ts';
+	import { shownTitle, type EventDetails } from '../lib/matrix.svelte.ts';
 	import {
 		deleteEvent,
 		removePicture,
@@ -57,7 +57,7 @@
 			{reportErrors}
 		/>
 		<div class="flex min-w-0 flex-col gap-1 wrap-break-word">
-			<Title title={details.title} size="ExtraLarge" />
+			<Title title={shownTitle(details.title)} size="ExtraLarge" />
 			{#if room.organizer}
 				<span class="text-body text-secondary"
 					>Event by <span class="font-bold text-primary">{room.organizer.name}</span></span

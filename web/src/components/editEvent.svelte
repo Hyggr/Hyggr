@@ -60,8 +60,8 @@
 	}
 
 	const initial = untrack(() => ({
-		title: details.title ?? '',
-		description: details.description ?? '',
+		title: details.title,
+		description: details.description,
 		location: details.location ?? '',
 		icon: details.icon || DEFAULT_ICON,
 		limit: details.maxParticipants ? String(details.maxParticipants) : '',

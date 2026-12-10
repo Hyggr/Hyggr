@@ -139,8 +139,8 @@ func (w *world) step() {
 // as it does all the time.
 func (w *world) set(by string, date, location string) {
 	w.t.Helper()
-	w.syn.SetStateAs(by, w.roomID, "hyggr.event", "", matrix.EventDetails{
-		Title: "Movie night", Date: ref(date), Location: ref(location), Organizer: olivia,
+	w.syn.SetStateAs(by, w.roomID, "hyggr.event", "", matrix.EventContent{
+		Date: ref(date), Location: ref(location), Organizer: olivia,
 	})
 	w.step()
 }
