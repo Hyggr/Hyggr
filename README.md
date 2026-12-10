@@ -40,10 +40,10 @@ Look at the database at http://localhost:8081 (pgweb).
 The service worker only exists in a build, so `mise run dev` can't show them. To try them:
 
 1. `mise run dev:server` (with `mise run up`). Synapse, in its container, reaches the push gateway on port 3001.
-2. `cd web && pnpm build && pnpm preview`, and open http://localhost:4173 in Chrome or Firefox. `localhost` counts as secure, so push works without HTTPS.
+2. `cd web && pnpm build && pnpm preview --port 5173` (instead of `mise run dev:web`, so invite links, which point at :5173, still work), and open http://localhost:5173 in Chrome or Firefox. `localhost` counts as secure, so push works without HTTPS.
 3. Turn on "Push notifications on this device" on the account page, and send yourself a message from another account in a private window.
 
-Push needs the browser's own push service, so private windows and headless browsers can't subscribe. To test what the service worker shows without one, DevTools → Application → Service Workers has a "Push" button (send `{"title":"Test","body":"Hello","room_id":"!x:localhost"}`). On a phone, push needs HTTPS: use a tunnel (`cloudflared tunnel --url http://localhost:4173`) or a hosted instance. iPhones only get push in Hyggr added to the Home Screen.
+Push needs the browser's own push service, so private windows and headless browsers can't subscribe. To test what the service worker shows without one, DevTools → Application → Service Workers has a "Push" button (send `{"title":"Test","body":"Hello","room_id":"!x:localhost"}`). On a phone, push needs HTTPS: use a tunnel (`cloudflared tunnel --url http://localhost:5173`) or a hosted instance. iPhones only get push in Hyggr added to the Home Screen.
 
 ## Commands
 
