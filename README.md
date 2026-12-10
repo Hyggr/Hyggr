@@ -7,7 +7,7 @@ Hyggr has three parts:
 | Part | Folder | What it is |
 |---|---|---|
 | Web app | `web/` | The website people use. Svelte 5 and Vite. |
-| Server | `server/` | Our API under `/api`. Go, using only the standard library so far. |
+| Server | `server/` | Our API under `/api`, and the push gateway for notifications. Go. |
 | Matrix homeserver | `synapse/` (settings only) | Synapse, which stores accounts, rooms and messages. Runs in a container. |
 
 ```
@@ -34,6 +34,16 @@ Open http://localhost:5173. The page says "Connected to the server for localhost
 Emails sent during development show up at http://localhost:8025 (Mailpit).
 
 Look at the database at http://localhost:8081 (pgweb).
+
+### Push notifications
+
+The service worker only exists in a build, so `mise run dev` can't show them. To try them:
+
+1. `mise run dev:server` (with `mise run up`). Synapse, in its container, reaches the push gateway on port 3001.
+2. `cd web && pnpm build && pnpm preview`, and open http://localhost:4173 in Chrome or Firefox. `localhost` counts as secure, so push works without HTTPS.
+3. Turn on "Push notifications on this device" on the account page, and send yourself a message from another account in a private window.
+
+Push needs the browser's own push service, so private windows and headless browsers can't subscribe. To test what the service worker shows without one, DevTools → Application → Service Workers has a "Push" button (send `{"title":"Test","body":"Hello","room_id":"!x:localhost"}`). On a phone, push needs HTTPS: use a tunnel (`cloudflared tunnel --url http://localhost:4173`) or a hosted instance. iPhones only get push in Hyggr added to the Home Screen.
 
 ## Commands
 
@@ -78,6 +88,7 @@ server/
   internal/config/        settings from environment variables
   internal/api/           the /api routes
   internal/matrix/        talking to Synapse: accounts and the bot that creates event rooms
+  internal/push/          the push gateway: Synapse posts notifications, it sends them as Web Push
 
 web/
   vite.config.ts          dev server and forwarding to /api, /_matrix and /_synapse/client
@@ -85,6 +96,7 @@ web/
   src/App.svelte          the top of the app
   src/pages/Home.svelte   the start page
   src/lib/api.ts          calls to the Go server
+  public/push-sw.js       shows push notifications (added to the service worker)
 ```
 
 ## Adding an API route
@@ -110,13 +122,14 @@ To update: `git pull`, then the same `up` command again. Logs: `docker compose -
 - **Back up** the `postgres-data` volume (or `pg_dump` both databases, `hyggr` and `synapse`) and the `synapse-data` volume, which holds Synapse's signing key and uploaded media.
 - **Federation** with other Matrix servers works over port 443: Synapse serves `/.well-known/matrix/server`.
 - Synapse's admin API (`/_synapse`) isn't reachable from outside; only the Go server uses it.
+- **Push notifications:** Synapse posts them to the Go server's push gateway at `https://<domain>/_matrix/push/v1/notify`, so the server must be able to reach its own domain. Synapse refuses private addresses, so a domain that points at one (a LAN or tailnet address) needs `HYGGR_PUSH_GATEWAY_URL` and Synapse's `ip_range_whitelist`.
 
 | File | What |
 |---|---|
 | `compose.prod.yml` | the production containers |
 | `.env.example` | the settings a host fills in (copy to `.env`) |
 | `Dockerfile` | builds the Go server image and the Caddy image with the web app |
-| `caddy/site.caddy` | routes `/api` to the Go server, `/_matrix` and `/_synapse/client` to Synapse, the rest to the web app (`caddy/Caddyfile` wraps it in the domain) |
+| `caddy/site.caddy` | routes `/api` and the push gateway to the Go server, `/_matrix` and `/_synapse/client` to Synapse, the rest to the web app (`caddy/Caddyfile` wraps it in the domain) |
 | `synapse/prod.yaml` | Synapse's production-only settings, on top of `synapse/homeserver.yaml`; `synapse/start-prod.sh` adds the server name and address from `.env` |
 
 ### On NixOS
@@ -150,3 +163,5 @@ The server reads these environment variables. The defaults work with `compose.ym
 | `HYGGR_DATABASE_URL` | `postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable` |
 | `HYGGR_SHARED_SECRET` | `hyggr-dev-secret` (must match `registration_shared_secret` in `synapse/dev.yaml`) |
 | `HYGGR_BOT_USERNAME` | `hyggrbot` |
+| `HYGGR_PUSH_GATEWAY_URL` | `HYGGR_PUBLIC_URL` + `/_matrix/push/v1/notify`: where Synapse posts push notifications |
+| `HYGGR_PUSH_GATEWAY_ADDR` | none; an extra address serving only the push gateway (`mise run dev:server` uses `0.0.0.0:3001`, for Synapse in its container) |

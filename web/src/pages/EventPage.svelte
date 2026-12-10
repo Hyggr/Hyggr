@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { closeNotifications } from '../lib/push.svelte.ts';
 	import { errorMessage } from '../lib/errors.ts';
 	import ChatBubble from '@iconify-svelte/akar-icons/chat-bubble';
 	import Pin from '@iconify-svelte/akar-icons/pin';
@@ -80,6 +81,10 @@
 		void roomId;
 		page = 'event';
 		strip?.scrollTo({ left: 0 });
+	});
+
+	$effect(() => {
+		closeNotifications(roomId).catch(() => {});
 	});
 
 	// What's in the chat while it's open has been read.

@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/Hyggr/Hyggr/server/internal/config"
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
 	"github.com/Hyggr/Hyggr/server/internal/notify"
+	"github.com/Hyggr/Hyggr/server/internal/push"
 	"github.com/Hyggr/Hyggr/server/internal/store"
 
 	// The time zones, for a server without them installed (e.g. the static
@@ -70,20 +73,37 @@ func run() error {
 		go n.Run(ctx)
 	}
 
-	srv := &http.Server{
+	public, private, err := db.VAPIDKeys(ctx, push.GenerateKeys)
+	if err != nil {
+		return err
+	}
+	gateway := &push.Gateway{PublicKey: public, PrivateKey: private, Contact: pushContact(cfg.PublicURL)}
+
+	servers := []*http.Server{{
 		Addr:              cfg.Addr,
-		Handler:           api.New(cfg, db, bot),
+		Handler:           api.New(cfg, db, bot, gateway),
 		ReadHeaderTimeout: 10 * time.Second,
+	}}
+	if cfg.PushGatewayAddr != "" {
+		gatewayOnly := http.NewServeMux()
+		gatewayOnly.Handle("POST "+push.Path, gateway)
+		servers = append(servers, &http.Server{
+			Addr:              cfg.PushGatewayAddr,
+			Handler:           gatewayOnly,
+			ReadHeaderTimeout: 10 * time.Second,
+		})
 	}
 
-	errc := make(chan error, 1)
-	go func() {
-		slog.Info("hyggr listening", "addr", cfg.Addr, "server_name", cfg.ServerName)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			errc <- err
-		}
-		close(errc)
-	}()
+	errc := make(chan error, len(servers))
+	for _, srv := range servers {
+		go func() {
+			slog.Info("hyggr listening", "addr", srv.Addr, "server_name", cfg.ServerName)
+			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errc <- err
+			}
+		}()
+	}
+	slog.Info("push gateway", "url", cfg.PushGatewayURL)
 
 	select {
 	case err := <-errc:
@@ -94,7 +114,24 @@ func run() error {
 	slog.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	var errs []error
+	for _, srv := range servers {
+		errs = append(errs, srv.Shutdown(shutdownCtx))
+	}
+	return errors.Join(errs...)
+}
+
+// pushContact is how push services can reach whoever runs this instance: its
+// address if that's https, otherwise an email address at its host name.
+func pushContact(publicURL string) string {
+	if strings.HasPrefix(publicURL, "https://") {
+		return publicURL
+	}
+	host := "localhost"
+	if u, err := url.Parse(publicURL); err == nil && u.Hostname() != "" {
+		host = u.Hostname()
+	}
+	return "hyggr@" + host
 }
 
 // startBot logs the bot in. Synapse takes a few seconds to start after

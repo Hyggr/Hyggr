@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -266,5 +267,26 @@ func TestEventChanges(t *testing.T) {
 	}
 	if due, _ := s.DueChanges(ctx, t0.Add(time.Hour)); len(due) != 0 {
 		t.Fatalf("still due after DeleteChange: %+v", due)
+	}
+}
+
+func TestVAPIDKeys(t *testing.T) {
+	ctx, dsn := testDatabase(t)
+	s := openTestStore(t, ctx, dsn)
+	calls := 0
+	generate := func() (string, string, error) {
+		calls++
+		return "public" + strconv.Itoa(calls), "private" + strconv.Itoa(calls), nil
+	}
+	pub, priv, err := s.VAPIDKeys(ctx, generate)
+	if err != nil || pub != "public1" || priv != "private1" {
+		t.Fatalf("first call = %q, %q, %v; want the generated pair", pub, priv, err)
+	}
+	pub, priv, err = s.VAPIDKeys(ctx, generate)
+	if err != nil || pub != "public1" || priv != "private1" || calls != 1 {
+		t.Fatalf("second call = %q, %q, %v after %d generations; want the stored pair", pub, priv, err, calls)
+	}
+	if _, _, err := s.VAPIDKeys(ctx, func() (string, string, error) { return "", "", errors.New("no") }); err != nil {
+		t.Fatalf("a stored pair needs no generating, got %v", err)
 	}
 }

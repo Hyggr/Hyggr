@@ -29,3 +29,13 @@ email:
   enable_tls: false
   notif_from: "%(app)s <noreply@localhost>"
   app_name: Hyggr
+
+# Synapse refuses to send push notifications to private addresses, but in
+# development the push gateway is the Go server on this computer, which the
+# container reaches at a private address (host.docker.internal; which one
+# depends on Podman or Docker).
+ip_range_whitelist:
+  - "10.0.0.0/8"
+  - "169.254.0.0/16"
+  - "172.16.0.0/12"
+  - "192.168.0.0/16"

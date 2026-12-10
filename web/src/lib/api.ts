@@ -45,6 +45,8 @@ const del = (path: string, accessToken: string) => request<void>('DELETE', path,
 export interface InstanceConfig {
 	serverName: string;
 	publicUrl: string;
+	/** For push notifications; missing if the server doesn't send them. */
+	push?: { appId: string; publicKey: string; gatewayUrl: string };
 }
 
 export interface Root {

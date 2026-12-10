@@ -39,7 +39,7 @@ func newTestServerWith(t *testing.T, configure func(*matrix.Bot)) (*api.Server, 
 	}
 	configure(bot)
 	cfg := config.Config{ServerName: matrixtest.ServerName, PublicURL: "https://hyggr.example"}
-	return api.New(cfg, db, bot), syn, db
+	return api.New(cfg, db, bot, nil), syn, db
 }
 
 func post(s *api.Server, path, body string) *httptest.ResponseRecorder {

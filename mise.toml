@@ -99,7 +99,9 @@ depends = ["dev:server", "dev:web"]
 description = "Run the Go server on :3000"
 dir = "server"
 # Emails about changes to events go to Mailpit (http://localhost:8025).
-env = { HYGGR_SMTP_HOST = "127.0.0.1", HYGGR_SMTP_PORT = "1025", HYGGR_SMTP_FROM = "hyggr@localhost" }
+# Synapse runs in a container, so it can't reach the server on 127.0.0.1: the
+# push gateway also listens on :3001 for it (only the gateway).
+env = { HYGGR_SMTP_HOST = "127.0.0.1", HYGGR_SMTP_PORT = "1025", HYGGR_SMTP_FROM = "hyggr@localhost", HYGGR_PUSH_GATEWAY_ADDR = "0.0.0.0:3001", HYGGR_PUSH_GATEWAY_URL = "http://host.docker.internal:3001/_matrix/push/v1/notify" }
 run = "go run ./cmd/hyggr"
 
 [tasks."dev:web"]

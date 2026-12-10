@@ -32,6 +32,7 @@ import {
 } from './verification.svelte.ts';
 import { SIGNED_OUT, UserError } from './errors.ts';
 import { checkRecovery, resetRecovery, secretStorageCallbacks } from './recovery.svelte.ts';
+import { forgetPushSubscription } from './push.svelte.ts';
 /** The state event that makes a room a Hyggr event. Matches server/internal/matrix/rooms.go. */
 export const HYGGR_EVENT = 'hyggr.event';
 
@@ -369,6 +370,7 @@ export async function signOut(): Promise<void> {
 	}
 	stop();
 	if (c && s) await c.clearStores({ cryptoDatabasePrefix: cryptoPrefix(s) }).catch(() => {});
+	await forgetPushSubscription().catch(() => {});
 	clearSession();
 }
 

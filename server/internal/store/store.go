@@ -392,3 +392,30 @@ func (s *Store) DeleteChange(ctx context.Context, roomID string) error {
 	}
 	return nil
 }
+
+// VAPIDKeys returns the key pair this server signs push notifications with.
+// The first call stores the pair generate makes; later calls, and servers
+// starting at the same time, get that one.
+func (s *Store) VAPIDKeys(ctx context.Context, generate func() (public, private string, err error)) (public, private string, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT public_key, private_key FROM vapid_keys`).Scan(&public, &private)
+	if err == nil {
+		return public, private, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return "", "", fmt.Errorf("read VAPID keys: %w", err)
+	}
+	newPublic, newPrivate, err := generate()
+	if err != nil {
+		return "", "", fmt.Errorf("generate VAPID keys: %w", err)
+	}
+	// Another server may have stored its pair since: keep that one.
+	err = s.db.QueryRowContext(ctx,
+		`INSERT INTO vapid_keys (public_key, private_key) VALUES ($1, $2)
+		 ON CONFLICT (id) DO UPDATE SET id = vapid_keys.id
+		 RETURNING public_key, private_key`,
+		newPublic, newPrivate).Scan(&public, &private)
+	if err != nil {
+		return "", "", fmt.Errorf("save VAPID keys: %w", err)
+	}
+	return public, private, nil
+}

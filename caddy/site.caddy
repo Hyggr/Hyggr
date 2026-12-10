@@ -4,8 +4,12 @@
 encode
 root * {args[2]}
 
-# Our Go server.
+# Our Go server: the API, and the push gateway that homeservers post
+# notifications to (under /_matrix, but not Synapse's).
 handle /api/* {
+	reverse_proxy {args[0]}
+}
+handle /_matrix/push/v1/notify {
 	reverse_proxy {args[0]}
 }
 

@@ -55,6 +55,8 @@ export default defineConfig(() => {
 					]
 				},
 				workbox: {
+					// Shows push notifications (public/push-sw.js).
+					importScripts: ['push-sw.js'],
 					globPatterns: ['**/*.{js,css,html,svg,woff2}'],
 					// Font subsets for scripts we don't expect; the browser only fetches them
 					// for text that needs them.

@@ -13,6 +13,7 @@ import (
 
 	"github.com/Hyggr/Hyggr/server/internal/config"
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
+	"github.com/Hyggr/Hyggr/server/internal/push"
 	"github.com/Hyggr/Hyggr/server/internal/store"
 )
 
@@ -35,18 +36,23 @@ type Server struct {
 	mux   *http.ServeMux
 	store Store
 	bot   *matrix.Bot
+	push  *push.Gateway
 	// joinLocks holds a *sync.Mutex per event room, for admit.
 	joinLocks sync.Map
 }
 
 // New returns the API with all routes registered. bot is the logged-in bot
-// that creates event rooms.
-func New(cfg config.Config, db Store, bot *matrix.Bot) *Server {
+// that creates event rooms, and gateway the push gateway, or nil for none.
+func New(cfg config.Config, db Store, bot *matrix.Bot, gateway *push.Gateway) *Server {
 	s := &Server{
 		cfg:   cfg,
 		mux:   http.NewServeMux(),
 		store: db,
 		bot:   bot,
+		push:  gateway,
+	}
+	if gateway != nil {
+		s.mux.Handle("POST "+push.Path, gateway)
 	}
 	s.mux.HandleFunc("GET /api/health", s.health)
 	s.mux.HandleFunc("GET /api/config", s.config)
@@ -67,12 +73,28 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+// instanceConfig is what the web app learns about the instance it's on.
+type instanceConfig struct {
+	ServerName string      `json:"serverName"`
+	PublicURL  string      `json:"publicUrl"`
+	Push       *pushConfig `json:"push,omitempty"`
+}
+
+// pushConfig is what the web app needs to subscribe to push notifications and
+// register the subscription as a pusher.
+type pushConfig struct {
+	AppID      string `json:"appId"`
+	PublicKey  string `json:"publicKey"`
+	GatewayURL string `json:"gatewayUrl"`
+}
+
 // config tells the web app which instance it is talking to.
 func (s *Server) config(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{
-		"serverName": s.cfg.ServerName,
-		"publicUrl":  s.cfg.PublicURL,
-	})
+	c := instanceConfig{ServerName: s.cfg.ServerName, PublicURL: s.cfg.PublicURL}
+	if s.push != nil {
+		c.Push = &pushConfig{AppID: push.AppID, PublicKey: s.push.PublicKey, GatewayURL: s.cfg.PushGatewayURL}
+	}
+	writeJSON(w, http.StatusOK, c)
 }
 
 func (s *Server) root(w http.ResponseWriter, r *http.Request) {
