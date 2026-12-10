@@ -2,11 +2,14 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Hyggr/Hyggr/server/internal/push"
 )
 
 type Event struct {
@@ -40,6 +43,13 @@ type Config struct {
 	SMTP SMTP
 	// TimeZone is the time zone dates are written in in emails.
 	TimeZone *time.Location
+	// PushGatewayURL is where the homeserver posts push notifications for
+	// pushers the web app registers: this server's push gateway.
+	PushGatewayURL string
+	// PushGatewayAddr is an extra address that serves only the push gateway,
+	// or "" for none. For a homeserver that can't reach Addr, like Synapse in
+	// a container in development.
+	PushGatewayAddr string
 }
 
 // SMTP is a mail server, reached with STARTTLS when it offers it.
@@ -82,6 +92,9 @@ func FromEnv() (Config, error) {
 	}
 	// Links are made by appending a path.
 	c.PublicURL = strings.TrimRight(c.PublicURL, "/")
+	// Empty counts as unset: compose passes an unset variable on as empty.
+	c.PushGatewayURL = cmp.Or(os.Getenv("HYGGR_PUSH_GATEWAY_URL"), c.PublicURL+push.Path)
+	c.PushGatewayAddr = env("HYGGR_PUSH_GATEWAY_ADDR", "")
 	if c.ServerName == "" {
 		return c, fmt.Errorf("HYGGR_SERVER_NAME must not be empty")
 	}

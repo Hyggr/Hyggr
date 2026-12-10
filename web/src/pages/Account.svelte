@@ -22,6 +22,7 @@
 		type PendingEmail
 	} from '../lib/account.ts';
 	import { setMyName } from '../lib/eventRoom.svelte.ts';
+	import { checkPush, disablePush, enablePush, push } from '../lib/push.svelte.ts';
 	import {
 		experiments,
 		PALETTES,
@@ -160,6 +161,21 @@
 		if (matrix.status === 'ready')
 			return watchEmailsOnEventChanges((on) => (eventChangeEmails = on));
 	});
+
+	// Push notifications are per device, so this asks the browser and Synapse.
+	$effect(() => {
+		if (matrix.status === 'ready') checkPush().catch(() => {});
+	});
+
+	async function togglePush() {
+		const on = push.on;
+		await run(
+			() => (on ? enablePush() : disablePush()),
+			on ? 'Push notifications turned on.' : 'Push notifications turned off.'
+		);
+		// Not changed: back to what it was.
+		if (error) push.on = !on;
+	}
 
 	async function toggleEventChangeEmails() {
 		const on = eventChangeEmails;
@@ -334,21 +350,37 @@
 		{/if}
 	</section>
 
-	{#if session.matrix?.hasPassword}
+	{#if push.supported || push.needsInstall || session.matrix?.hasPassword}
 		<!-- Notifications -->
 		<section class="flex flex-col gap-3">
 			<Title title="Notifications" />
-			<Checkbox
-				label="Email me when an event's date or place changes"
-				hint={emails === null
-					? undefined
-					: emails.length
-						? 'Sent to your email a few minutes after an organiser changes it.'
-						: 'Add an email above to get these.'}
-				bind:checked={eventChangeEmails}
-				onchange={toggleEventChangeEmails}
-				disabled={busy}
-			/>
+			{#if push.supported}
+				<Checkbox
+					label="Push notifications on this device"
+					hint="New messages in your events, also when Hyggr is closed."
+					bind:checked={push.on}
+					onchange={togglePush}
+					disabled={busy}
+				/>
+			{:else if push.needsInstall}
+				<p class="text-body-sm text-secondary">
+					To get push notifications on an iPhone or iPad, add Hyggr to your Home Screen (Share, then
+					"Add to Home Screen") and open it from there.
+				</p>
+			{/if}
+			{#if session.matrix?.hasPassword}
+				<Checkbox
+					label="Email me when an event's date or place changes"
+					hint={emails === null
+						? undefined
+						: emails.length
+							? 'Sent to your email a few minutes after an organiser changes it.'
+							: 'Add an email above to get these.'}
+					bind:checked={eventChangeEmails}
+					onchange={toggleEventChangeEmails}
+					disabled={busy}
+				/>
+			{/if}
 		</section>
 	{/if}
 

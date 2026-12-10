@@ -29,6 +29,10 @@ services:
     environment:
       PGPASSWORD: hyggr
     entrypoint: ["sh", "/config/start.sh", "/config/homeserver.yaml", "/config/dev.yaml"]
+    # Push notifications go to the Go server's push gateway on this computer
+    # (`mise run dev:server`). Podman has this name already; Docker needs it.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./synapse:/config:ro,z
       - synapse-data:/data

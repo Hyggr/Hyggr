@@ -32,6 +32,7 @@ import {
 } from './verification.svelte.ts';
 import { SIGNED_OUT, UserError } from './errors.ts';
 import { checkRecovery, resetRecovery, secretStorageCallbacks } from './recovery.svelte.ts';
+import { forgetPushSubscription } from './push.svelte.ts';
 /** The state event that makes a room a Hyggr event. Matches server/internal/matrix/rooms.go. */
 export const HYGGR_EVENT = 'hyggr.event';
 
@@ -167,6 +168,11 @@ export async function resume(): Promise<void> {
  */
 export async function start(s: MatrixSession): Promise<void> {
 	stop();
+	// The previous account isn't signed out, so its pusher would keep sending
+	// its notifications to this browser.
+	if (session.matrix && session.matrix.userId !== s.userId) {
+		await forgetPushSubscription().catch(() => {});
+	}
 	saveSession(s);
 	matrix.status = 'starting';
 
@@ -369,6 +375,7 @@ export async function signOut(): Promise<void> {
 	}
 	stop();
 	if (c && s) await c.clearStores({ cryptoDatabasePrefix: cryptoPrefix(s) }).catch(() => {});
+	await forgetPushSubscription().catch(() => {});
 	clearSession();
 }
 

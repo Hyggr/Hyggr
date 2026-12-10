@@ -45,6 +45,8 @@ const del = (path: string, accessToken: string) => request<void>('DELETE', path,
 export interface InstanceConfig {
 	serverName: string;
 	publicUrl: string;
+	/** What the web app registers its push subscriptions with. */
+	push: { publicKey: string; gatewayUrl: string };
 }
 
 export interface Root {
