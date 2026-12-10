@@ -10,5 +10,5 @@
 	let { title, size = 'Large' }: { title: string; size?: Size } = $props();
 </script>
 
-<!-- Wraps anywhere: names set in other Matrix apps can be long words, like links. -->
+<!-- Wraps anywhere, so a long word (e.g. a link) can't widen the page. -->
 <h1 class="{sizeClass[size]} max-w-full wrap-anywhere">{title}</h1>

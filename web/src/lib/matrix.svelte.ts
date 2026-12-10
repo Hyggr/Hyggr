@@ -8,6 +8,7 @@
 
 import {
 	ClientEvent,
+	ContentHelpers,
 	EventType,
 	createClient,
 	EventStatus,
@@ -23,6 +24,7 @@ import {
 	type MatrixClient,
 	type Room
 } from 'matrix-js-sdk';
+import type { MRoomTopicEventContent } from 'matrix-js-sdk/lib/@types/topic';
 import { api } from './api.ts';
 import { clearSession, saveSession, session, type MatrixSession } from './session.svelte.ts';
 import {
@@ -428,11 +430,11 @@ export function eventDetails(room: Room): EventDetails | null {
 	if (!ev) return null;
 	// Not room.name: without a name, the SDK makes one up from the members.
 	const name = state.getStateEvents(EventType.RoomName, '')?.getContent().name;
-	const topic = state.getStateEvents(EventType.RoomTopic, '')?.getContent().topic;
+	const topic = state.getStateEvents(EventType.RoomTopic, '')?.getContent<MRoomTopicEventContent>();
 	return {
 		...(ev.getContent() as EventContent),
 		title: typeof name === 'string' ? name.trim() : '',
-		description: typeof topic === 'string' ? topic.trim() : ''
+		description: topic ? (ContentHelpers.parseTopicContent(topic).text ?? '').trim() : ''
 	};
 }
 

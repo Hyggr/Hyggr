@@ -42,8 +42,8 @@ type DetailsChange struct {
 	RoomID string
 	Sender string
 	// Before is nil when the room got its details for the first time.
-	Before *EventDetails
-	After  EventDetails
+	Before *EventContent
+	After  EventContent
 }
 
 // SyncResult is what changed since the last sync.
@@ -96,14 +96,14 @@ func (b *Bot) Sync(ctx context.Context, since string, timeoutMS int) (SyncResult
 			if e.Type != "hyggr.event" || e.StateKey == nil || *e.StateKey != "" {
 				continue
 			}
-			var after EventDetails
+			var after EventContent
 			if err := json.Unmarshal(e.Content, &after); err != nil {
 				slog.Warn("skipping event details that don't decode", "room_id", roomID, "err", err)
 				continue
 			}
-			var before *EventDetails
+			var before *EventContent
 			if len(e.Unsigned.PrevContent) > 0 && string(e.Unsigned.PrevContent) != "null" {
-				before = new(EventDetails)
+				before = new(EventContent)
 				if err := json.Unmarshal(e.Unsigned.PrevContent, before); err != nil {
 					slog.Warn("skipping event details that don't decode", "room_id", roomID, "err", err)
 					continue

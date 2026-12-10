@@ -100,7 +100,7 @@ func (s *Server) isFull(ctx context.Context, roomID, newcomer string) (bool, err
 	if err != nil {
 		return false, err
 	}
-	var details matrix.EventDetails
+	var details matrix.EventContent
 	if !slices.ContainsFunc(state, func(ev matrix.StateEvent) bool {
 		return ev.Type == "hyggr.event" && ev.StateKey == "" && json.Unmarshal(ev.Content, &details) == nil
 	}) {

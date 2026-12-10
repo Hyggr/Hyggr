@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
 	"github.com/Hyggr/Hyggr/server/internal/store"
+	"github.com/Hyggr/Hyggr/server/internal/text"
 )
 
 // whenOf is an event's date and place.
-func whenOf(d matrix.EventDetails) store.When {
+func whenOf(d matrix.EventContent) store.When {
 	return store.When{Date: deref(d.Date), EndDate: deref(d.EndDate), Location: deref(d.Location)}
 }
 
@@ -22,16 +22,9 @@ func deref(s *string) string {
 	return *s
 }
 
-// maxTitleRunes keeps the subject line short: other Matrix apps let people
+// maxSubjectTitle keeps the subject line short: other Matrix apps let people
 // give a room a name of any length.
-const maxTitleRunes = 100
-
-func truncate(s string, n int) string {
-	if utf8.RuneCountInString(s) <= n {
-		return s
-	}
-	return string([]rune(s)[:n-1]) + "…"
-}
+const maxSubjectTitle = 100
 
 // email is what an email about a change says.
 type email struct {
@@ -66,7 +59,7 @@ func message(e email) (subject, body string) {
 	}
 	fmt.Fprintf(&b, "\nSee the event: %s\n\n", e.eventURL)
 	fmt.Fprintf(&b, "You get this email because you're in %s on Hyggr. You can turn these emails off on your account page: %s\n", e.title, e.accountURL)
-	return fmt.Sprintf("%s: the %s changed", e.title, what), b.String()
+	return fmt.Sprintf("%s: the %s changed", text.Truncate(e.title, maxSubjectTitle), what), b.String()
 }
 
 // names is "Anna", "Anna and Sam" or "Anna, Sam and Ole".

@@ -864,6 +864,7 @@ export async function updateDetails(roomId: string, changes: DetailsChanges): Pr
 			version: (current.version ?? 0) + (moved ? 1 : 0)
 		});
 	}
+	// One at a time: sent together, the room sometimes kept the old name.
 	if (title !== undefined) await client.setRoomName(roomId, title);
 	if (description !== undefined) await client.setRoomTopic(roomId, description);
 }

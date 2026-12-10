@@ -22,11 +22,11 @@ const OrganizerLevel = 50
 // they may delete it.
 const CreatorLevel = 100
 
-// EventDetails is the content of an event room's "hyggr.event" state event:
+// EventContent is the content of an event room's "hyggr.event" state event:
 // when and where the event happens, and what Matrix has no standard event for.
 // The title and description are the room's name and topic (see Event). Room
 // state is not end-to-end encrypted, so the homeserver can read it (report §7).
-type EventDetails struct {
+type EventContent struct {
 	Date      *string `json:"date"`
 	EndDate   *string `json:"endDate"`
 	Location  *string `json:"location"`
@@ -43,17 +43,18 @@ type EventDetails struct {
 	MaxParticipants *int `json:"maxParticipants,omitempty"`
 }
 
-// UntitledEvent is the title of an event whose room has no name, e.g. one
-// cleared in another Matrix app. The web app has the same (shownTitle in
-// lib/matrix.svelte.ts).
-const UntitledEvent = "Untitled event"
-
-// Event is an event room's details with its title and description, which are
-// the room's m.room.name and m.room.topic.
-type Event struct {
+// EventDetails is an event room's "hyggr.event" content, with the room's name
+// and topic as its title and description.
+type EventDetails struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
-	EventDetails
+	EventContent
+}
+
+// ShownTitle is an event's title as shown: a room without a name, e.g. one
+// cleared in another Matrix app, gets a stand-in. The web app does the same.
+func ShownTitle(title string) string {
+	return cmp.Or(title, "Untitled event")
 }
 
 // CreateEventRoom creates the Matrix room for a new event and invites the
@@ -62,7 +63,7 @@ type Event struct {
 func (b *Bot) CreateEventRoom(ctx context.Context, event config.Event, organizer string, encrypted bool) (roomID string, err error) {
 	initialState := []map[string]any{
 		{"type": "m.room.guest_access", "state_key": "", "content": map[string]string{"guest_access": "forbidden"}},
-		{"type": "hyggr.event", "state_key": "", "content": EventDetails{
+		{"type": "hyggr.event", "state_key": "", "content": EventContent{
 			Date: event.Date, Location: event.Location, Organizer: organizer,
 		}},
 	}
@@ -123,42 +124,48 @@ func (b *Bot) RoomState(ctx context.Context, roomID, eventType, stateKey string,
 	return b.do(ctx, "GET", path, b.AccessToken, nil, out)
 }
 
-// EventDetails reads an event room's "hyggr.event" state.
-func (b *Bot) EventDetails(ctx context.Context, roomID string) (EventDetails, error) {
-	var d EventDetails
+// EventContent reads an event room's "hyggr.event" state.
+func (b *Bot) EventContent(ctx context.Context, roomID string) (EventContent, error) {
+	var d EventContent
 	err := b.RoomState(ctx, roomID, "hyggr.event", "", &d)
 	return d, err
 }
 
-// Event reads an event room's details, title and description.
-func (b *Bot) Event(ctx context.Context, roomID string) (Event, error) {
-	details, err := b.EventDetails(ctx, roomID)
+// EventDetails reads an event room's details, title and description, in one
+// request. A room without "hyggr.event" gives an *Error with the code
+// "M_NOT_FOUND", as for one the bot can't read.
+func (b *Bot) EventDetails(ctx context.Context, roomID string) (EventDetails, error) {
+	state, err := b.AllState(ctx, roomID)
 	if err != nil {
-		return Event{}, err
+		return EventDetails{}, err
 	}
-	title, err := b.RoomName(ctx, roomID)
-	if err != nil {
-		return Event{}, err
+	var d EventDetails
+	isEvent := false
+	for _, ev := range state {
+		if ev.StateKey != "" {
+			continue
+		}
+		switch ev.Type {
+		case "hyggr.event":
+			isEvent = json.Unmarshal(ev.Content, &d.EventContent) == nil
+		case "m.room.name":
+			var n struct {
+				Name string `json:"name"`
+			}
+			_ = json.Unmarshal(ev.Content, &n)
+			d.Title = strings.TrimSpace(n.Name)
+		case "m.room.topic":
+			var t struct {
+				Topic string `json:"topic"`
+			}
+			_ = json.Unmarshal(ev.Content, &t)
+			d.Description = strings.TrimSpace(t.Topic)
+		}
 	}
-	var topic struct {
-		Topic string `json:"topic"`
+	if !isEvent {
+		return EventDetails{}, &Error{Status: http.StatusNotFound, Code: "M_NOT_FOUND"}
 	}
-	if err := b.RoomState(ctx, roomID, "m.room.topic", "", &topic); err != nil && !HasCode(err, "M_NOT_FOUND") {
-		return Event{}, err
-	}
-	return Event{Title: cmp.Or(strings.TrimSpace(title), UntitledEvent), Description: strings.TrimSpace(topic.Topic), EventDetails: details}, nil
-}
-
-// RoomName is a room's m.room.name, or "" if it has none.
-func (b *Bot) RoomName(ctx context.Context, roomID string) (string, error) {
-	var n struct {
-		Name string `json:"name"`
-	}
-	err := b.RoomState(ctx, roomID, "m.room.name", "", &n)
-	if HasCode(err, "M_NOT_FOUND") {
-		return "", nil
-	}
-	return n.Name, err
+	return d, nil
 }
 
 // MemberName is the name userID goes by in a room, or "" if they have none.

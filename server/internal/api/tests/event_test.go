@@ -118,7 +118,7 @@ func TestCreateEvent(t *testing.T) {
 	}
 	// It starts with its date and place, so they're no change to anyone.
 	details, _ := json.Marshal(syn.State(res.RoomID, "hyggr.event", ""))
-	var d matrix.EventDetails
+	var d matrix.EventContent
 	if err := json.Unmarshal(details, &d); err != nil || d.Date == nil || *d.Date != "2026-12-12T18:00:00.000Z" ||
 		d.Location == nil || *d.Location != "Kino" {
 		t.Errorf("details = %s", details)
