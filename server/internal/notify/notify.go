@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Hyggr/Hyggr/server/internal/matrix"
@@ -136,6 +137,13 @@ func (n *Notifier) send(ctx context.Context, c store.EventChange) error {
 	if before == after {
 		return nil
 	}
+	title, err := n.Bot.RoomName(ctx, c.RoomID)
+	if gone(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	members, err := n.Bot.JoinedMembers(ctx, c.RoomID)
 	if gone(err) {
 		return nil
@@ -148,7 +156,7 @@ func (n *Notifier) send(ctx context.Context, c store.EventChange) error {
 		changers = append(changers, cmp.Or(members[id], id))
 	}
 	subject, body := message(email{
-		title:      details.Title,
+		title:      cmp.Or(strings.TrimSpace(title), matrix.UntitledEvent),
 		changers:   changers,
 		before:     before,
 		after:      after,

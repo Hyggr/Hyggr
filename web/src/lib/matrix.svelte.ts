@@ -36,10 +36,11 @@ import { forgetPushSubscription } from './push.svelte.ts';
 /** The state event that makes a room a Hyggr event. Matches server/internal/matrix/rooms.go. */
 export const HYGGR_EVENT = 'hyggr.event';
 
-/** The content of a room's "hyggr.event" state event. */
-export interface EventDetails {
-	title: string;
-	description: string;
+/**
+ * The content of a room's "hyggr.event" state event: what Matrix has no standard
+ * event for. The title and description are the room's name and topic.
+ */
+export interface EventContent {
 	date: string | null;
 	endDate: string | null;
 	location: string | null;
@@ -51,6 +52,15 @@ export interface EventDetails {
 	/** How many may take part, apart from those who can't go. No limit when missing or null. */
 	maxParticipants?: number | null;
 }
+
+/** An event's details: its "hyggr.event" content, and the room's name and topic. */
+export interface EventDetails extends EventContent {
+	title: string;
+	description: string;
+}
+
+/** The title of an event whose room has no name, e.g. one cleared in another Matrix app. */
+export const UNTITLED = 'Untitled event';
 
 /** One event in the lists on the home page. */
 export interface EventSummary {
@@ -412,14 +422,23 @@ export async function joinEvent(roomId: string): Promise<void> {
 
 /** The room's event details, or null if the room isn't a Hyggr event. */
 export function eventDetails(room: Room): EventDetails | null {
-	const ev = room.currentState.getStateEvents(HYGGR_EVENT, '');
-	return ev ? (ev.getContent() as EventDetails) : null;
+	const state = room.currentState;
+	const ev = state.getStateEvents(HYGGR_EVENT, '');
+	if (!ev) return null;
+	// Not room.name: without a name, the SDK makes one up from the members.
+	const name = state.getStateEvents(EventType.RoomName, '')?.getContent().name;
+	const topic = state.getStateEvents(EventType.RoomTopic, '')?.getContent().topic;
+	return {
+		...(ev.getContent() as EventContent),
+		title: (typeof name === 'string' && name.trim()) || UNTITLED,
+		description: typeof topic === 'string' ? topic : ''
+	};
 }
 
 function summary(room: Room, d: EventDetails): EventSummary {
 	return {
 		roomId: room.roomId,
-		title: d.title || room.name,
+		title: d.title,
 		date: d.date ?? null,
 		location: d.location ?? null,
 		picture: room.getMxcAvatarUrl(),

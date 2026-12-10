@@ -26,6 +26,7 @@ import {
 	getClient,
 	HYGGR_EVENT,
 	matrix,
+	type EventContent,
 	type EventDetails
 } from './matrix.svelte.ts';
 import { UserError } from './errors.ts';
@@ -50,7 +51,7 @@ export interface RsvpContent {
 declare module 'matrix-js-sdk' {
 	interface StateEvents {
 		[HYGGR_RSVP]: RsvpContent;
-		[HYGGR_EVENT]: EventDetails;
+		[HYGGR_EVENT]: EventContent;
 	}
 }
 
@@ -832,7 +833,7 @@ export function parseLimit(text: string): number | null | undefined {
  * so the event lasts as long as before. Null when the start is cleared or
  * there was no start to measure from.
  */
-function movedEnd(current: EventDetails, changes: DetailsChanges): string | null {
+function movedEnd(current: EventContent, changes: DetailsChanges): string | null {
 	if (!('date' in changes) || 'endDate' in changes) return current.endDate ?? null;
 	const start = Date.parse(current.date ?? '');
 	const end = Date.parse(current.endDate ?? '');
@@ -844,23 +845,25 @@ function movedEnd(current: EventDetails, changes: DetailsChanges): string | null
 /**
  * Changes the event's details. Setting, moving or clearing the date or place
  * raises the version, so earlier answers show as given before the plan changed.
- * A new title also becomes the room's name, which other Matrix apps show.
+ * The title and description are the room's name and topic, which other Matrix
+ * apps show too.
  */
 export async function updateDetails(roomId: string, changes: DetailsChanges): Promise<void> {
 	const client = getClient();
-	// Read from the server: right after joining, the room's state may not have synced yet.
-	const current = (await client.getStateEvent(roomId, HYGGR_EVENT, '')) as EventDetails;
-	const moved = (['date', 'location'] as const).some(
-		(k) => k in changes && (changes[k] ?? null) !== (current[k] ?? null)
-	);
-	await client.sendStateEvent(roomId, HYGGR_EVENT, {
-		...current,
-		endDate: movedEnd(current, changes),
-		...changes,
-		version: (current.version ?? 0) + (moved ? 1 : 0)
-	});
-	// Sent even if the title is already saved, so trying again after this failed works.
-	if (changes.title !== undefined) {
-		await client.sendStateEvent(roomId, EventType.RoomName, { name: changes.title }, '');
+	const { title, description, ...rest } = changes;
+	if (Object.keys(rest).length > 0) {
+		// Read from the server: right after joining, the room's state may not have synced yet.
+		const current = (await client.getStateEvent(roomId, HYGGR_EVENT, '')) as EventContent;
+		const moved = (['date', 'location'] as const).some(
+			(k) => k in rest && (rest[k] ?? null) !== (current[k] ?? null)
+		);
+		await client.sendStateEvent(roomId, HYGGR_EVENT, {
+			...current,
+			endDate: movedEnd(current, rest),
+			...rest,
+			version: (current.version ?? 0) + (moved ? 1 : 0)
+		});
 	}
+	if (title !== undefined) await client.setRoomName(roomId, title);
+	if (description !== undefined) await client.setRoomTopic(roomId, description);
 }

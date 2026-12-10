@@ -23,8 +23,8 @@ func (s *Server) registerInviteRoutes() {
 // what the invitation page shows. The bot reads it from the room, because the
 // person with the link usually isn't in it (or signed in) yet.
 type InviteResponse struct {
-	RoomID  string              `json:"roomId"`
-	Details matrix.EventDetails `json:"details"`
+	RoomID  string       `json:"roomId"`
+	Details matrix.Event `json:"details"`
 	// OrganizerName is the organiser's name in the event, or "" if unknown.
 	OrganizerName string `json:"organizerName"`
 	// HasPicture says whether GET /api/invites/{token}/picture has a picture.
@@ -58,7 +58,7 @@ func (s *Server) lookupInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	details, err := s.bot.EventDetails(ctx, roomID)
+	details, err := s.bot.Event(ctx, roomID)
 	if err != nil {
 		slog.Error("reading an invited event's details", "room_id", roomID, "err", err)
 		writeError(w, http.StatusBadGateway, "Couldn't load the event. Try again in a moment.")

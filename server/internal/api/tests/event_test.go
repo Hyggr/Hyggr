@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -112,7 +113,7 @@ func TestCreateEvent(t *testing.T) {
 	if len(syn.Rooms) != 1 || syn.Rooms[0].ID != res.RoomID || syn.Rooms[0].Creator != "@hyggrbot:"+matrixtest.ServerName {
 		t.Fatalf("rooms = %+v", syn.Rooms)
 	}
-	if name := syn.Rooms[0].Body["name"]; name != "Movie night" {
+	if name := syn.State(res.RoomID, "m.room.name", ""); !reflect.DeepEqual(name, map[string]any{"name": "Movie night"}) {
 		t.Errorf("room name = %v", name)
 	}
 	// It starts with its date and place, so they're no change to anyone.

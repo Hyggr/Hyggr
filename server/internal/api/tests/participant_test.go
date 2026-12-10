@@ -52,7 +52,7 @@ func TestParticipantLimit(t *testing.T) {
 	syn.Join(movie.UserID, movie.RoomID)
 	anna := addGuest(t, s, movie, "Anna")
 	two := 2
-	syn.SetState(movie.RoomID, "hyggr.event", "", map[string]any{"title": "Movie night", "organizer": movie.UserID, "maxParticipants": two})
+	syn.SetState(movie.RoomID, "hyggr.event", "", map[string]any{"organizer": movie.UserID, "maxParticipants": two})
 
 	lookupFull := func() bool {
 		t.Helper()
