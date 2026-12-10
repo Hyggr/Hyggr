@@ -166,7 +166,7 @@
 
 	/**
 	 * Show the sender's name only above the first of consecutive messages from
-	 * them. A notice row in between starts a new run.
+	 * them. A notice or change line in between starts a new run.
 	 */
 	function showSender(i: number) {
 		const m = messages[i];
@@ -175,6 +175,7 @@
 			!m.own &&
 			(!before ||
 				before.notice !== undefined ||
+				before.change !== undefined ||
 				before.undecryptable ||
 				before.senderId !== m.senderId)
 		);
@@ -224,6 +225,17 @@
 						🔒 {count === 1 ? "1 message you can't read" : `${count} messages you can't read`}
 					</li>
 				{/if}
+			{:else if message.change}
+				<li
+					data-message-id={message.id}
+					class={[
+						'text-center text-body-sm text-secondary',
+						message.state === 'sending' && 'opacity-60'
+					]}
+				>
+					{message.own ? 'You' : message.senderName}
+					{message.body}
+				</li>
 			{:else if message.notice}
 				{@const parentId = message.notice.parentId}
 				<li data-message-id={message.id} class="flex justify-center">

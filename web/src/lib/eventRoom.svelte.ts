@@ -30,6 +30,13 @@ import {
 	type EventDetails
 } from './matrix.svelte.ts';
 import { UserError } from './errors.ts';
+import {
+	announceChange,
+	describeChange,
+	EVENT_CHANGE,
+	parseChange,
+	type EventChange
+} from './eventChange.ts';
 
 /** The state event holding one person's answer. Its state key is their user ID. */
 export const HYGGR_RSVP = 'hyggr.rsvp';
@@ -96,6 +103,11 @@ export interface ChatMessage {
 	};
 	/** Set when this device can't decrypt it, e.g. it's older than the device. */
 	undecryptable?: true;
+	/**
+	 * Set when it announces a change to the date or place (lib/eventChange.ts),
+	 * shown as a line of its own. body is then what the sender did.
+	 */
+	change?: EventChange;
 }
 
 export interface Rsvp {
@@ -356,7 +368,7 @@ export function openEventRoom(
 			}
 		});
 		const messages = events
-			.map((ev) => toMessage(client, ev, notices))
+			.map((ev) => toMessage(client, room, ev, notices))
 			.filter((m) => m !== null)
 			.map(withRoom);
 		state.messages = messages;
@@ -380,7 +392,7 @@ export function openEventRoom(
 				continue;
 			}
 			const ev = room.findEventById(id) ?? fetchedPins.get(id);
-			const msg = ev && toMessage(client, ev, notices);
+			const msg = ev && toMessage(client, room, ev, notices);
 			if (msg) {
 				// A fetched event has no member attached, so look up the sender's name.
 				const senderName = room.getMember(msg.senderId)?.name ?? msg.senderName;
@@ -470,6 +482,7 @@ export function openEventRoom(
 
 function toMessage(
 	client: MatrixClient,
+	room: Room,
 	ev: MatrixEvent,
 	notices: Record<string, string>
 ): ChatMessage | null {
@@ -481,6 +494,7 @@ function toMessage(
 	let custom: ChatMessage['custom'];
 	let notice: ChatMessage['notice'];
 	let undecryptable: true | undefined;
+	let change: EventChange | undefined;
 	if (ev.isDecryptionFailure()) {
 		// Usually this device never got the key, e.g. the message was sent before
 		// it joined. The SDK then makes it a text message with its error as body.
@@ -502,7 +516,15 @@ function toMessage(
 		const content = ev.getContent();
 		if (typeof content.body !== 'string') return null;
 		body = content.msgtype === MsgType.Emote ? `* ${content.body}` : content.body;
-		if (typeof content.msgtype === 'string' && content.msgtype.startsWith('hyggr.')) {
+		if (content.msgtype === EVENT_CHANGE) {
+			// Anyone can send one; only those who may change the details are believed.
+			const sender = ev.getSender();
+			change = parseChange(content) ?? undefined;
+			if (!change || !sender || !room.currentState.maySendStateEvent(HYGGR_EVENT, sender)) {
+				return null;
+			}
+			body = describeChange(change);
+		} else if (typeof content.msgtype === 'string' && content.msgtype.startsWith('hyggr.')) {
 			custom = { msgtype: content.msgtype, content, related: [] };
 		}
 	} else if (type === EventType.RoomMessageEncrypted) {
@@ -524,6 +546,7 @@ function toMessage(
 		custom,
 		notice,
 		undecryptable,
+		change,
 		state:
 			ev.status === EventStatus.NOT_SENT
 				? 'failed'
@@ -854,15 +877,19 @@ export async function updateDetails(roomId: string, changes: DetailsChanges): Pr
 	if (Object.keys(rest).length > 0) {
 		// Read from the server: right after joining, the room's state may not have synced yet.
 		const current = (await client.getStateEvent(roomId, HYGGR_EVENT, '')) as EventContent;
-		const moved = (['date', 'location'] as const).some(
-			(k) => k in rest && (rest[k] ?? null) !== (current[k] ?? null)
-		);
+		// The new date and place, if they changed.
+		const change: EventChange = {};
+		for (const k of ['date', 'location'] as const) {
+			if (k in rest && (rest[k] ?? null) !== (current[k] ?? null)) change[k] = rest[k] ?? null;
+		}
+		const moved = Object.keys(change).length > 0;
 		await client.sendStateEvent(roomId, HYGGR_EVENT, {
 			...current,
 			endDate: movedEnd(current, rest),
 			...rest,
 			version: (current.version ?? 0) + (moved ? 1 : 0)
 		});
+		if (moved) await announceChange(client, roomId, change);
 	}
 	// One at a time: sent together, the room sometimes kept the old name.
 	if (title !== undefined) await client.setRoomName(roomId, title);

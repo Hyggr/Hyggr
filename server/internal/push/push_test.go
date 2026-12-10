@@ -28,6 +28,7 @@ func TestSummarize(t *testing.T) {
 	}{
 		{"text", "m.room.message", `{"msgtype": "m.text", "body": "See you there"}`, "Ann: See you there"},
 		{"plugin with fallback", "m.room.message", `{"msgtype": "hyggr.wheel", "body": "Spun the wheel"}`, "Ann: Spun the wheel"},
+		{"date changed", "m.room.message", `{"msgtype": "hyggr.event_change", "body": "Changed the date to Sat, 13 December at 18:00"}`, "Ann changed the date to Sat, 13 December at 18:00"},
 		{"picture", "m.room.message", `{"msgtype": "m.image", "body": "IMG_1.jpg"}`, "Ann sent a picture"},
 		{"edit", "m.room.message", `{"body": "* fixed", "m.relates_to": {"rel_type": "m.replace"}}`, ""},
 		{"empty", "m.room.message", `{"msgtype": "m.text", "body": "  "}`, ""},

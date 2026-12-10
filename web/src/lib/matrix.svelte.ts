@@ -35,6 +35,7 @@ import {
 import { SIGNED_OUT, UserError } from './errors.ts';
 import { checkRecovery, resetRecovery, secretStorageCallbacks } from './recovery.svelte.ts';
 import { forgetPushSubscription } from './push.svelte.ts';
+import { EVENT_CHANGE } from './eventChange.ts';
 /** The state event that makes a room a Hyggr event. Matches server/internal/matrix/rooms.go. */
 export const HYGGR_EVENT = 'hyggr.event';
 
@@ -150,15 +151,16 @@ export async function register(
 /**
  * With pending events detached (see startClient below), a failed send holds
  * back every later one in its room until it's resent. Only chat messages and
- * polls have a retry button, so any other failed send, e.g. a vote or an edit,
- * is dropped. Whatever sent it still gets the error.
+ * polls have a retry button, so any other failed send, e.g. a vote, an edit or
+ * a change message, is dropped. Whatever sent it still gets the error.
  */
 function dropFailedSendsWithoutRetry(c: MatrixClient) {
 	c.on(RoomEvent.LocalEchoUpdated, (ev) => {
 		if (ev.status !== EventStatus.NOT_SENT) return;
 		const type = ev.getType();
 		const hasRetry =
-			(type === EventType.RoomMessage || M_POLL_START.matches(type)) &&
+			((type === EventType.RoomMessage && ev.getContent().msgtype !== EVENT_CHANGE) ||
+				M_POLL_START.matches(type)) &&
 			!ev.isRelation(RelationType.Replace);
 		if (hasRetry) return;
 		// Not while the SDK is still announcing the failure.

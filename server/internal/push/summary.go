@@ -50,6 +50,11 @@ func summarize(n notification) (title, body string, ok bool) {
 		if text == "" {
 			return "", "", false
 		}
+		// A change to the date or place (web/src/lib/eventChange.ts): "Ann changed the date to …".
+		if rest, ok := strings.CutPrefix(text, "Changed "); ok && c.MsgType == "hyggr.event_change" {
+			body = who + " changed " + rest
+			break
+		}
 		body = who + ": " + text
 	case "m.poll.start", "org.matrix.msc3381.poll.start":
 		body = who + " started a poll"
