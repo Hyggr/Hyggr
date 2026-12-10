@@ -33,6 +33,7 @@ func TestSummarize(t *testing.T) {
 		{"empty", "m.room.message", map[string]any{"msgtype": "m.text", "body": "  "}, ""},
 		{"poll", "m.poll.start", map[string]any{}, "Ann started a poll"},
 		{"encrypted", "m.room.encrypted", map[string]any{"algorithm": "m.megolm.v1.aes-sha2"}, "Ann sent a message"},
+		{"encrypted edit", "m.room.encrypted", map[string]any{"m.relates_to": map[string]any{"rel_type": "m.replace"}}, ""},
 		{"encrypted vote", "m.room.encrypted", map[string]any{"m.relates_to": map[string]any{"rel_type": "m.reference"}}, ""},
 		{"membership", "m.room.member", map[string]any{"membership": "invite"}, ""},
 	}

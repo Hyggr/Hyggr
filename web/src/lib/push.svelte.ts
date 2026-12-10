@@ -44,8 +44,7 @@ async function registeredKey(): Promise<string | null> {
 
 /** Turns push notifications on for this account on this device. */
 export async function enablePush(): Promise<void> {
-	const config = (await api.config()).push;
-	if (!config) throw new UserError("This Hyggr server doesn't send push notifications.");
+	// Asked first: Safari and Firefox only ask right after the tap, not after a request.
 	const permission = await Notification.requestPermission();
 	if (permission === 'denied') {
 		throw new UserError(
@@ -53,6 +52,8 @@ export async function enablePush(): Promise<void> {
 		);
 	}
 	if (permission !== 'granted') throw new UserError("Notifications weren't allowed.");
+	const config = (await api.config()).push;
+	if (!config) throw new UserError("This Hyggr server doesn't send push notifications.");
 
 	const subscription = await subscribe(config);
 	const { endpoint, keys } = subscription.toJSON();
@@ -107,7 +108,12 @@ export async function forgetPushSubscription(): Promise<void> {
 export async function closeNotifications(roomId: string): Promise<void> {
 	if (!supported) return;
 	const reg = await navigator.serviceWorker.getRegistration();
-	for (const n of (await reg?.getNotifications({ tag: roomId })) ?? []) n.close();
+	if (!reg) return;
+	for (const n of await reg.getNotifications({ tag: roomId })) n.close();
+	// Pushes only ever raise the app's badge, so it's cleared once nothing is left to read.
+	if ('clearAppBadge' in navigator && (await reg.getNotifications()).length === 0) {
+		await navigator.clearAppBadge();
+	}
 }
 
 /** This browser's push subscription for config's key, made if needed. */

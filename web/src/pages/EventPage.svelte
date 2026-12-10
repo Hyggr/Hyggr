@@ -83,8 +83,14 @@
 		strip?.scrollTo({ left: 0 });
 	});
 
+	// Also when coming back to the page, for notifications shown while it was hidden.
 	$effect(() => {
-		closeNotifications(roomId).catch(() => {});
+		const close = () => {
+			if (document.visibilityState === 'visible') closeNotifications(roomId).catch(() => {});
+		};
+		close();
+		document.addEventListener('visibilitychange', close);
+		return () => document.removeEventListener('visibilitychange', close);
 	});
 
 	// What's in the chat while it's open has been read.

@@ -52,8 +52,8 @@ self.addEventListener('notificationclick', (event) => {
 			const win = windows[0];
 			if (win) {
 				await win.focus();
-				await win.navigate(url).catch(() => {});
-				return;
+				// Fails for a window this worker doesn't control yet (open since before it started).
+				if (await win.navigate(url).catch(() => null)) return;
 			}
 			await self.clients.openWindow(url);
 		})()

@@ -168,6 +168,11 @@ export async function resume(): Promise<void> {
  */
 export async function start(s: MatrixSession): Promise<void> {
 	stop();
+	// The previous account isn't signed out, so its pusher would keep sending
+	// its notifications to this browser.
+	if (session.matrix && session.matrix.userId !== s.userId) {
+		await forgetPushSubscription().catch(() => {});
+	}
 	saveSession(s);
 	matrix.status = 'starting';
 

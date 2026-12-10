@@ -45,9 +45,9 @@ func summarize(n notification) (title, body string, ok bool) {
 	case "m.poll.start", "org.matrix.msc3381.poll.start":
 		body = who + " started a poll"
 	case "m.room.encrypted":
-		// The gateway can't read it. Relations stay readable, and references
-		// (such as poll votes) only update something already there.
-		if relType(c) == "m.reference" {
+		// The gateway can't read it. Relations stay readable, and edits and
+		// references (such as poll votes) only update something already there.
+		if rt := relType(c); rt == "m.replace" || rt == "m.reference" {
 			return "", "", false
 		}
 		body = who + " sent a message"
