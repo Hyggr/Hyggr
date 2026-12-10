@@ -23,24 +23,31 @@ func TestSummarize(t *testing.T) {
 	tests := []struct {
 		name    string
 		typ     string
-		content map[string]any
+		content string // JSON; "" when left out
 		want    string // "" for no notification
 	}{
-		{"text", "m.room.message", map[string]any{"msgtype": "m.text", "body": "See you there"}, "Ann: See you there"},
-		{"plugin with fallback", "m.room.message", map[string]any{"msgtype": "hyggr.wheel", "body": "Spun the wheel"}, "Ann: Spun the wheel"},
-		{"picture", "m.room.message", map[string]any{"msgtype": "m.image", "body": "IMG_1.jpg"}, "Ann sent a picture"},
-		{"edit", "m.room.message", map[string]any{"body": "* fixed", "m.relates_to": map[string]any{"rel_type": "m.replace"}}, ""},
-		{"empty", "m.room.message", map[string]any{"msgtype": "m.text", "body": "  "}, ""},
-		{"poll", "m.poll.start", map[string]any{}, "Ann started a poll"},
-		{"encrypted", "m.room.encrypted", map[string]any{"algorithm": "m.megolm.v1.aes-sha2"}, "Ann sent a message"},
-		{"encrypted edit", "m.room.encrypted", map[string]any{"m.relates_to": map[string]any{"rel_type": "m.replace"}}, ""},
-		{"encrypted vote", "m.room.encrypted", map[string]any{"m.relates_to": map[string]any{"rel_type": "m.reference"}}, ""},
-		{"membership", "m.room.member", map[string]any{"membership": "invite"}, ""},
+		{"text", "m.room.message", `{"msgtype": "m.text", "body": "See you there"}`, "Ann: See you there"},
+		{"plugin with fallback", "m.room.message", `{"msgtype": "hyggr.wheel", "body": "Spun the wheel"}`, "Ann: Spun the wheel"},
+		{"picture", "m.room.message", `{"msgtype": "m.image", "body": "IMG_1.jpg"}`, "Ann sent a picture"},
+		{"edit", "m.room.message", `{"body": "* fixed", "m.relates_to": {"rel_type": "m.replace"}}`, ""},
+		{"empty", "m.room.message", `{"msgtype": "m.text", "body": "  "}`, ""},
+		{"content left out", "m.room.message", "", "Ann sent a message"},
+		{"poll", "m.poll.start", `{}`, "Ann started a poll"},
+		{"encrypted", "m.room.encrypted", `{"algorithm": "m.megolm.v1.aes-sha2"}`, "Ann sent a message"},
+		{"encrypted edit", "m.room.encrypted", `{"m.relates_to": {"rel_type": "m.replace"}}`, ""},
+		{"encrypted vote", "m.room.encrypted", `{"m.relates_to": {"rel_type": "m.reference"}}`, ""},
+		{"encrypted reaction", "m.room.encrypted", `{"m.relates_to": {"rel_type": "m.annotation"}}`, ""},
+		{"membership", "m.room.member", `{"membership": "invite"}`, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			n := base
-			n.Type, n.Content = tt.typ, tt.content
+			n.Type = tt.typ
+			if tt.content != "" {
+				if err := json.Unmarshal([]byte(tt.content), &n.Content); err != nil {
+					t.Fatal(err)
+				}
+			}
 			title, body, ok := summarize(n)
 			if tt.want == "" {
 				if ok {
@@ -60,7 +67,7 @@ func TestSummarize(t *testing.T) {
 		t.Error("a badge-only update (no event) should not notify")
 	}
 	n = base
-	n.Type, n.Content = "m.room.message", map[string]any{"body": strings.Repeat("é", 500)}
+	n.Type, n.Content = "m.room.message", &content{Body: strings.Repeat("é", 500)}
 	if _, body, _ := summarize(n); len([]rune(body)) != maxBodyRunes {
 		t.Errorf("long text is %d characters, want %d", len([]rune(body)), maxBodyRunes)
 	}
@@ -188,7 +195,7 @@ func TestGatewayDelivers(t *testing.T) {
 
 	rejected := post(t, g, notification{
 		EventID: "$e", RoomID: "!r:x", Type: "m.room.message", SenderDisplayName: "Ann", RoomName: "Picnic",
-		Content: map[string]any{"msgtype": "m.text", "body": "Bring a blanket"},
+		Content: &content{MsgType: "m.text", Body: "Bring a blanket"},
 		Devices: []device{sub.device(push.URL + "/sub1")},
 	})
 	if len(rejected) != 0 {
@@ -225,7 +232,7 @@ func TestGatewayRejects(t *testing.T) {
 	other.AppID = "some.other.app"
 	badKey.Pushkey = "not-a-key"
 	rejected := post(t, g, notification{
-		EventID: "$e", Type: "m.room.message", Content: map[string]any{"body": "hi"},
+		EventID: "$e", Type: "m.room.message", Content: &content{Body: "hi"},
 		Devices: []device{gone, busy, elsewhere, other, badKey},
 	})
 	if want := []string{gone.Pushkey, elsewhere.Pushkey, badKey.Pushkey}; strings.Join(rejected, ",") != strings.Join(want, ",") {

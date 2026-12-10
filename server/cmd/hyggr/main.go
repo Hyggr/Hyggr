@@ -46,13 +46,18 @@ func run() error {
 	startupCtx, cancelStartup := context.WithTimeout(ctx, 30*time.Second)
 
 	db, err := store.Open(startupCtx, cfg.DatabaseURL)
-	cancelStartup()
+	if err != nil {
+		cancelStartup()
+		return err
+	}
+	defer db.Close()
 
+	public, private, err := db.VAPIDKeys(startupCtx, push.GenerateKeys)
+	cancelStartup()
 	if err != nil {
 		return err
 	}
-
-	defer db.Close()
+	gateway := &push.Gateway{PublicKey: public, PrivateKey: private, Contact: pushContact(cfg.PublicURL)}
 
 	bot, err := startBot(ctx, cfg)
 	if err != nil {
@@ -72,12 +77,6 @@ func run() error {
 		}
 		go n.Run(ctx)
 	}
-
-	public, private, err := db.VAPIDKeys(ctx, push.GenerateKeys)
-	if err != nil {
-		return err
-	}
-	gateway := &push.Gateway{PublicKey: public, PrivateKey: private, Contact: pushContact(cfg.PublicURL)}
 
 	servers := []*http.Server{{
 		Addr:              cfg.Addr,

@@ -78,6 +78,8 @@ services:
       HYGGR_SMTP_USER: ${HYGGR_SMTP_USER:-}
       HYGGR_SMTP_PASSWORD: ${HYGGR_SMTP_PASSWORD:-}
       HYGGR_SMTP_FROM: ${HYGGR_SMTP_FROM:-}
+      # Where Synapse posts push notifications (see .env.example).
+      HYGGR_PUSH_GATEWAY_URL: ${HYGGR_PUSH_GATEWAY_URL:-}
 
   # HTTPS and the web app; forwards /api to the Go server and /_matrix and /_synapse/client to Synapse.
   caddy:

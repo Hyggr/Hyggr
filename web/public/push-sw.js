@@ -5,13 +5,25 @@
 // The same as eventPath in src/lib/format.ts, which this file can't import.
 const eventPath = (roomId) => `/event/${encodeURIComponent(roomId)}`;
 
+// Safari, and every browser on an iPhone or iPad, ends the push subscription
+// after a few pushes that show nothing.
+const mustShow =
+	/AppleWebKit/.test(self.navigator.userAgent) && !/Chrome\//.test(self.navigator.userAgent);
+
+function readPush(event) {
+	try {
+		return event.data?.json() ?? {};
+	} catch {
+		// Not from the gateway, e.g. DevTools' default test push.
+		return { body: event.data.text() };
+	}
+}
+
 self.addEventListener('push', (event) => {
-	const data = event.data?.json() ?? {};
+	const data = readPush(event);
 	event.waitUntil(
 		(async () => {
-			// Someone looking at that event already sees the message. (Browsers
-			// may still show a notification of their own if none is shown too
-			// often; that's rare.)
+			// Someone looking at that event already sees the message.
 			const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
 			const watching =
 				data.room_id &&
@@ -21,15 +33,28 @@ self.addEventListener('push', (event) => {
 						w.visibilityState === 'visible' &&
 						new URL(w.url).pathname === eventPath(data.room_id)
 				);
-			if (watching) return;
-			await self.registration.showNotification(data.title || 'Hyggr', {
+			// One notification per event, replaced by newer ones.
+			const tag = data.room_id || 'hyggr';
+			const options = {
 				body: data.body || '',
-				// One notification per event, replaced by newer ones.
-				tag: data.room_id || 'hyggr',
-				renotify: true,
+				tag,
 				icon: '/pwa-192.png',
 				badge: '/pwa-192.png',
 				data: { room_id: data.room_id || null }
+			};
+			if (watching) {
+				if (!mustShow) return;
+				// Shown silently and closed, only to keep the subscription.
+				await self.registration.showNotification(data.title || 'Hyggr', {
+					...options,
+					silent: true
+				});
+				for (const n of await self.registration.getNotifications({ tag })) n.close();
+				return;
+			}
+			await self.registration.showNotification(data.title || 'Hyggr', {
+				...options,
+				renotify: true
 			});
 			if (self.navigator.setAppBadge && data.unread) {
 				await self.navigator.setAppBadge(data.unread).catch(() => {});

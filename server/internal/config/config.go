@@ -2,6 +2,7 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"strconv"
@@ -91,7 +92,8 @@ func FromEnv() (Config, error) {
 	}
 	// Links are made by appending a path.
 	c.PublicURL = strings.TrimRight(c.PublicURL, "/")
-	c.PushGatewayURL = env("HYGGR_PUSH_GATEWAY_URL", c.PublicURL+push.Path)
+	// Empty counts as unset: compose passes an unset variable on as empty.
+	c.PushGatewayURL = cmp.Or(os.Getenv("HYGGR_PUSH_GATEWAY_URL"), c.PublicURL+push.Path)
 	c.PushGatewayAddr = env("HYGGR_PUSH_GATEWAY_ADDR", "")
 	if c.ServerName == "" {
 		return c, fmt.Errorf("HYGGR_SERVER_NAME must not be empty")

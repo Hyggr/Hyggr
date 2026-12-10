@@ -30,14 +30,20 @@ export const push = $state({
 	on: false
 });
 
+// Goes up with each check and change, so a check that finishes later doesn't
+// overwrite a newer answer.
+let generation = 0;
+
 /** Finds out whether push notifications are on here, for push.on. */
 export async function checkPush(): Promise<void> {
-	push.on = supported && Notification.permission === 'granted' && (await hasPusher());
+	const at = ++generation;
+	const on = supported && Notification.permission === 'granted' && (await hasPusher());
+	if (at === generation) push.on = on;
 }
 
 /** Whether this account has a pusher for this device's subscription. */
 async function hasPusher(): Promise<boolean> {
-	const key = (await currentSubscription())?.toJSON().keys?.p256dh;
+	const key = await currentPushkey();
 	if (!key) return false;
 	const { pushers } = await getClient().getPushers();
 	return pushers.some((p) => p.app_id === APP_ID && p.pushkey === key);
@@ -48,8 +54,14 @@ async function currentSubscription(): Promise<PushSubscription | null> {
 	return (await reg?.pushManager.getSubscription()) ?? null;
 }
 
+/** The pusher's pushkey for this device's subscription: the browser's public key. */
+async function currentPushkey(): Promise<string | undefined> {
+	return (await currentSubscription())?.toJSON().keys?.p256dh;
+}
+
 /** Turns push notifications on for this account on this device. */
 export async function enablePush(): Promise<void> {
+	generation++;
 	const loading = api.config();
 	loading.catch(() => {});
 	// Asked before waiting on anything: Safari and Firefox only ask right after the tap.
@@ -84,7 +96,7 @@ export async function enablePush(): Promise<void> {
 
 /** Turns push notifications off on this device. */
 export async function disablePush(): Promise<void> {
-	const key = (await currentSubscription())?.toJSON().keys?.p256dh;
+	const key = await currentPushkey();
 	if (key) {
 		// A null kind removes the pusher.
 		await getClient().setPusher({
@@ -93,7 +105,8 @@ export async function disablePush(): Promise<void> {
 			pushkey: key
 		} as unknown as IPusherRequest);
 	}
-	await forgetPushSubscription();
+	// With the pusher gone, push is off here even if the browser can't unsubscribe.
+	await forgetPushSubscription().catch(() => (push.on = false));
 }
 
 /**
@@ -102,6 +115,7 @@ export async function disablePush(): Promise<void> {
  */
 export async function forgetPushSubscription(): Promise<void> {
 	if (!supported) return;
+	generation++;
 	await (await currentSubscription())?.unsubscribe();
 	push.on = false;
 }
@@ -111,9 +125,10 @@ export async function closeNotifications(roomId: string): Promise<void> {
 	if (!supported) return;
 	const reg = await navigator.serviceWorker.getRegistration();
 	if (!reg) return;
-	for (const n of await reg.getNotifications({ tag: roomId })) n.close();
+	const shown = await reg.getNotifications();
+	for (const n of shown) if (n.tag === roomId) n.close();
 	// Pushes only ever raise the app's badge, so it's cleared once nothing is left to read.
-	if ('clearAppBadge' in navigator && (await reg.getNotifications()).length === 0) {
+	if ('clearAppBadge' in navigator && shown.every((n) => n.tag === roomId)) {
 		await navigator.clearAppBadge();
 	}
 }

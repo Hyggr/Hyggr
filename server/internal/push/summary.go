@@ -33,14 +33,19 @@ func summarize(n notification) (title, body string, ok bool) {
 	c := n.Content
 	switch n.Type {
 	case "m.room.message":
-		if relType(c) == "m.replace" {
+		if c == nil {
+			// A homeserver set not to include the content (push.include_content).
+			body = who + " sent a message"
+			break
+		}
+		if c.RelatesTo.RelType == "m.replace" {
 			return "", "", false
 		}
-		if sent, ok := sentFile[str(c, "msgtype")]; ok {
+		if sent, ok := sentFile[c.MsgType]; ok {
 			body = who + sent
 			break
 		}
-		text := strings.TrimSpace(str(c, "body"))
+		text := strings.TrimSpace(c.Body)
 		if text == "" {
 			return "", "", false
 		}
@@ -48,9 +53,14 @@ func summarize(n notification) (title, body string, ok bool) {
 	case "m.poll.start", "org.matrix.msc3381.poll.start":
 		body = who + " started a poll"
 	case "m.room.encrypted":
-		// The gateway can't read it. Relations stay readable, and edits and
-		// references (such as poll votes) only update something already there.
-		if rt := relType(c); rt == "m.replace" || rt == "m.reference" {
+		// The gateway can't read it. Relations stay readable, and edits,
+		// reactions and references (such as poll votes) only update something
+		// already there.
+		if c == nil {
+			body = who + " sent a message"
+			break
+		}
+		if rt := c.RelatesTo.RelType; rt == "m.replace" || rt == "m.annotation" || rt == "m.reference" {
 			return "", "", false
 		}
 		body = who + " sent a message"
@@ -58,16 +68,6 @@ func summarize(n notification) (title, body string, ok bool) {
 		return "", "", false
 	}
 	return truncate(title, maxTitleRunes), truncate(body, maxBodyRunes), true
-}
-
-func relType(content map[string]any) string {
-	rel, _ := content["m.relates_to"].(map[string]any)
-	return str(rel, "rel_type")
-}
-
-func str(m map[string]any, key string) string {
-	s, _ := m[key].(string)
-	return s
 }
 
 func truncate(s string, n int) string {

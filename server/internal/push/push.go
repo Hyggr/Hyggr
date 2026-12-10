@@ -52,17 +52,27 @@ type Gateway struct {
 
 // notification is what a homeserver posts, as far as the gateway reads it.
 type notification struct {
-	EventID           string         `json:"event_id"`
-	RoomID            string         `json:"room_id"`
-	Type              string         `json:"type"`
-	Sender            string         `json:"sender"`
-	SenderDisplayName string         `json:"sender_display_name"`
-	RoomName          string         `json:"room_name"`
-	Content           map[string]any `json:"content"`
+	EventID           string   `json:"event_id"`
+	RoomID            string   `json:"room_id"`
+	Type              string   `json:"type"`
+	Sender            string   `json:"sender"`
+	SenderDisplayName string   `json:"sender_display_name"`
+	RoomName          string   `json:"room_name"`
+	Content           *content `json:"content"` // nil when the homeserver leaves it out
 	Counts            struct {
 		Unread int `json:"unread"`
 	} `json:"counts"`
 	Devices []device `json:"devices"`
+}
+
+// content is the part of an event's content the gateway reads; decoding only
+// these fields skips the rest, however large.
+type content struct {
+	MsgType   string `json:"msgtype"`
+	Body      string `json:"body"`
+	RelatesTo struct {
+		RelType string `json:"rel_type"`
+	} `json:"m.relates_to"`
 }
 
 // device is one pusher. For Web Push the pushkey is the browser's public key
@@ -89,7 +99,9 @@ func (g *Gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Notification notification `json:"notification"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+	// Well above the largest event: the homeserver retries a refused notification
+	// for up to a day, holding back the device's later ones meanwhile.
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"errcode": "M_NOT_JSON", "error": "invalid notification"})
 		return
 	}
