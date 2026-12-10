@@ -166,7 +166,7 @@
 
 	/**
 	 * Show the sender's name only above the first of consecutive messages from
-	 * them. A notice or change line in between starts a new run.
+	 * them. A notice in between starts a new run.
 	 */
 	function showSender(i: number) {
 		const m = messages[i];
@@ -175,7 +175,6 @@
 			!m.own &&
 			(!before ||
 				before.notice !== undefined ||
-				before.change !== undefined ||
 				before.undecryptable ||
 				before.senderId !== m.senderId)
 		);
@@ -225,8 +224,8 @@
 						🔒 {count === 1 ? "1 message you can't read" : `${count} messages you can't read`}
 					</li>
 				{/if}
-			{:else if message.change}
-				<!-- The place may be a long link, so it wraps rather than widening the chat. -->
+			{:else if message.notice && !message.notice.parentId}
+				<!-- E.g. a change to the place, which may be a long link: it wraps rather than widening the chat. -->
 				<li
 					data-message-id={message.id}
 					class={[
@@ -238,7 +237,7 @@
 					{message.own ? 'You' : message.senderName}
 					{message.body}
 				</li>
-			{:else if message.notice}
+			{:else if message.notice?.parentId}
 				{@const parentId = message.notice.parentId}
 				<li data-message-id={message.id} class="flex justify-center">
 					<button

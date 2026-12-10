@@ -94,20 +94,16 @@ export interface ChatMessage {
 		related: RelatedEvent[];
 	};
 	/**
-	 * Set when it's a plugin follow-up shown as its own row (Plugin.notices),
-	 * e.g. a wheel spun again. body is then what the sender did.
+	 * Set when it's shown as a row of its own rather than a bubble: a plugin
+	 * follow-up (Plugin.notices), e.g. a wheel spun again, or a change to the
+	 * date or place. body is then what the sender did.
 	 */
 	notice?: {
-		/** The message it follows up. */
-		parentId: string;
+		/** The message it follows up, if any. */
+		parentId?: string;
 	};
 	/** Set when this device can't decrypt it, e.g. it's older than the device. */
 	undecryptable?: true;
-	/**
-	 * Set when it announces a change to the date or place (lib/eventChange.ts),
-	 * shown as a line of its own. body is then what the sender did.
-	 */
-	change?: EventChange;
 }
 
 export interface Rsvp {
@@ -494,7 +490,6 @@ function toMessage(
 	let custom: ChatMessage['custom'];
 	let notice: ChatMessage['notice'];
 	let undecryptable: true | undefined;
-	let change: EventChange | undefined;
 	if (ev.isDecryptionFailure()) {
 		// Usually this device never got the key, e.g. the message was sent before
 		// it joined. The SDK then makes it a text message with its error as body.
@@ -519,11 +514,12 @@ function toMessage(
 		if (content.msgtype === EVENT_CHANGE) {
 			// Anyone can send one; only those who may change the details are believed.
 			const sender = ev.getSender();
-			change = parseChange(content) ?? undefined;
+			const change = parseChange(content);
 			if (!change || !sender || !room.currentState.maySendStateEvent(HYGGR_EVENT, sender)) {
 				return null;
 			}
 			body = describeChange(change);
+			notice = {};
 		} else if (typeof content.msgtype === 'string' && content.msgtype.startsWith('hyggr.')) {
 			custom = { msgtype: content.msgtype, content, related: [] };
 		}
@@ -546,7 +542,6 @@ function toMessage(
 		custom,
 		notice,
 		undecryptable,
-		change,
 		state:
 			ev.status === EventStatus.NOT_SENT
 				? 'failed'

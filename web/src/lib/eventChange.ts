@@ -4,7 +4,7 @@
 // line; other Matrix apps show its body.
 
 import { EventType, RelationType, type MatrixClient } from 'matrix-js-sdk';
-import { formatDate } from './format.ts';
+import { dateTimeOptions, formatDate } from './format.ts';
 
 /** The msgtype of a change message. */
 export const EVENT_CHANGE = 'hyggr.event_change';
@@ -29,7 +29,7 @@ export function parseChange(content: Record<string, unknown>): EventChange | nul
 		if (value !== null && typeof value !== 'string') return null;
 		change[key] = value;
 	}
-	return 'date' in change || 'location' in change ? change : null;
+	return Object.keys(change).length > 0 ? change : null;
 }
 
 /** "changed the date to Fri, 21 June at 12:30 and the place to Café Europa", or "removed the place". */
@@ -39,13 +39,15 @@ export function describeChange(
 ): string {
 	const changed: string[] = [];
 	const removed: string[] = [];
-	if ('date' in change) {
-		if (change.date) changed.push(`the date to ${format(change.date)}`);
-		else removed.push('the date');
-	}
-	if ('location' in change) {
-		if (change.location) changed.push(`the place to ${change.location}`);
-		else removed.push('the place');
+	const fields = [
+		['date', 'the date', format],
+		['location', 'the place', (place: string) => place]
+	] as const;
+	for (const [key, name, show] of fields) {
+		if (!(key in change)) continue;
+		const value = change[key];
+		if (value) changed.push(`${name} to ${show(value)}`);
+		else removed.push(name);
 	}
 	const parts = [];
 	if (changed.length) parts.push(`changed ${changed.join(' and ')}`);
@@ -118,14 +120,7 @@ function lastOwnChange(
 function bodyDate(date: string): string {
 	const d = new Date(date);
 	if (Number.isNaN(d.getTime())) return date;
-	return d.toLocaleString('en-GB', {
-		weekday: 'short',
-		day: 'numeric',
-		month: 'long',
-		hour: '2-digit',
-		minute: '2-digit',
-		timeZoneName: 'short'
-	});
+	return d.toLocaleString('en-GB', { ...dateTimeOptions, timeZoneName: 'short' });
 }
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

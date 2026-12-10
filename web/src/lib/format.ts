@@ -4,14 +4,17 @@ export function formatDate(date: string | null): string {
 	if (!date) return 'Date not decided yet';
 	const d = new Date(date);
 	if (Number.isNaN(d.getTime())) return date;
-	return d.toLocaleString(undefined, {
-		weekday: 'short',
-		day: 'numeric',
-		month: 'long',
-		hour: '2-digit',
-		minute: '2-digit'
-	});
+	return dateTimeFormat.format(d);
 }
+
+export const dateTimeOptions: Intl.DateTimeFormatOptions = {
+	weekday: 'short',
+	day: 'numeric',
+	month: 'long',
+	hour: '2-digit',
+	minute: '2-digit'
+};
+const dateTimeFormat = new Intl.DateTimeFormat(undefined, dateTimeOptions);
 
 const clockFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
 const dayFormat = new Intl.DateTimeFormat(undefined, {

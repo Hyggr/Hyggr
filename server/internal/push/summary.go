@@ -3,6 +3,8 @@ package push
 import (
 	"cmp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Hyggr/Hyggr/server/internal/text"
 )
@@ -50,8 +52,10 @@ func summarize(n notification) (title, body string, ok bool) {
 		if said == "" {
 			return "", "", false
 		}
-		if change, ok := changeSummary(c.MsgType, said); ok {
-			body = who + " " + change
+		// A change message's body is what its sender did, e.g. "Changed the date to …".
+		if c.MsgType == "hyggr.event_change" {
+			first, size := utf8.DecodeRuneInString(said)
+			body = who + " " + string(unicode.ToLower(first)) + said[size:]
 			break
 		}
 		body = who + ": " + said
@@ -73,18 +77,4 @@ func summarize(n notification) (title, body string, ok bool) {
 		return "", "", false
 	}
 	return text.Truncate(title, maxTitleRunes), text.Truncate(body, maxBodyRunes), true
-}
-
-// changeSummary turns a change message's body, e.g. "Changed the date to …" or
-// "Removed the place", into what its sender did: "changed the date to …".
-func changeSummary(msgtype, body string) (string, bool) {
-	if msgtype != "hyggr.event_change" {
-		return "", false
-	}
-	for _, verb := range []string{"Changed ", "Removed "} {
-		if rest, ok := strings.CutPrefix(body, verb); ok {
-			return strings.ToLower(verb) + rest, true
-		}
-	}
-	return "", false
 }
