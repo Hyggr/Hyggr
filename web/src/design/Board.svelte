@@ -757,7 +757,7 @@
 		{/snippet}
 		{@render component(
 			'tabs',
-			'A switch between tabs. Segmented (e.g. availability) or dots (the event page: one dot per page, the current one wider, something new in the glow colour). Arrow keys move between tabs.',
+			'A switch between tabs. Segmented (e.g. availability) or dots (the event page: one dot per page with its label, the current one wider, something new in the glow colour). Arrow keys move between tabs.',
 			tabRows
 		)}
 
