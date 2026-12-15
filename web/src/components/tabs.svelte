@@ -25,8 +25,8 @@
 		look = 'segmented'
 	}: {
 		/**
-		 * segmented: labelled tabs in a row. dots: a small dot per tab, like page
-		 * dots under a swipeable view; the labels are then only for screen readers.
+		 * segmented: labelled tabs in a row. dots: a small dot per tab with its
+		 * label next to it, like page dots under a swipeable view.
 		 */
 		look?: 'segmented' | 'dots';
 		/** Prefix for the tabs' and panels' IDs; unique on the page. */
@@ -60,10 +60,10 @@
 </script>
 
 {#if look === 'dots'}
-	<div role="tablist" aria-label={label} class="flex items-center justify-center">
+	<div role="tablist" aria-label={label} class="flex items-center justify-center gap-2">
 		{#each tabs as tab, i (tab.id)}
 			{@const active = tab.id === selected}
-			<!-- The padding keeps a finger-sized tap area around the small dot. -->
+			<!-- The padding keeps a finger-sized tap area around the small dot and label. -->
 			<button
 				bind:this={buttons[i]}
 				type="button"
@@ -71,14 +71,14 @@
 				id="{id}-tab-{tab.id}"
 				aria-controls="{id}-panel-{tab.id}"
 				aria-selected={active}
-				aria-label={tab.label + (tab.dot ? ` (${tab.dot})` : '')}
 				tabindex={active ? 0 : -1}
 				onclick={() => (selected = tab.id)}
 				onkeydown={(e) => onKeydown(e, i)}
-				class="group rounded-full p-2 focus-visible:outline-2 focus-visible:outline-accent-primary"
+				class="group flex items-center gap-2 rounded-full px-3 py-2 focus-visible:outline-2 focus-visible:outline-accent-primary"
 			>
 				<!-- The current page is a wider bar; something new on another page shows in the glow colour. -->
 				<span
+					aria-hidden="true"
 					class={'block h-2 rounded-full transition-all duration-200 ' +
 						(active
 							? 'w-5 bg-accent-primary'
@@ -86,6 +86,13 @@
 								? 'w-2 bg-accent-glow'
 								: 'w-2 bg-secondary/40 group-hover:bg-secondary')}
 				></span>
+				<span
+					class={'text-label-sm whitespace-nowrap ' +
+						(active ? 'text-primary' : 'text-secondary group-hover:text-primary')}>{tab.label}</span
+				>
+				{#if tab.dot}
+					<span class="sr-only">({tab.dot})</span>
+				{/if}
 			</button>
 		{/each}
 	</div>
