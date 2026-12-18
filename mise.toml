@@ -12,6 +12,8 @@ staticcheck = "2026.2.2"
 jactionlint = "2.5.0"
 # Used by jactionlint to check the shell scripts in the workflows.
 shellcheck = "0.11.0"
+# Load and stress tests (loadtest/).
+k6 = "2.4.0"
 
 # Point the goose CLI at the local "hyggr" database and our migrations, so
 # plain `goose status` etc. work from any directory in the repo.
@@ -161,6 +163,18 @@ description = "Run database integration tests against local PostgreSQL"
 dir = "server"
 env = { HYGGR_TEST_DATABASE_URL = "postgres://hyggr:hyggr@127.0.0.1:5432/hyggr?sslmode=disable" }
 run = "go test -count=1 -tags=database ./..."
+
+[tasks.loadtest]
+description = "Load test the running app with k6, e.g. `mise run loadtest stress` (smoke, baseline, load or stress); needs `mise run up` and `mise run dev:server`"
+usage = 'arg "<name>" default="smoke"'
+run = [
+  "mkdir -p loadtest/results",
+  "k6 run --summary-export=loadtest/results/{{usage.name}}.json loadtest/{{usage.name}}.js",
+]
+
+[tasks.securitytest]
+description = "Run the security and privacy tests (securitytest/) against the running app; needs `mise run up` and `mise run dev:server`"
+run = "node --test --test-concurrency=1 --test-reporter=spec securitytest/"
 
 # CI runs these too (.github/workflows/actions.yml), so run it before pushing.
 [tasks.check]

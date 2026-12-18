@@ -30,3 +30,6 @@ Thumbs.db
 
 # Screenshots and page snapshots from the Playwright MCP server (.mcp.json)
 .playwright-mcp/
+
+# Load test results (mise run loadtest)
+loadtest/results/
